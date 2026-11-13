@@ -1,6 +1,6 @@
 ---
 name: django-rules
-description: `rules` is a tiny yet powerful app for handling object-level permissions in Django.
+description: django-rules is a tiny yet powerful app for handling object-level permissions in Django.
 ---
 
 rules is a tiny but powerful app providing object-level permissions to Django, without requiring a database. At its core, it is a generic framework for building rule-based systems, similar to [decision trees](http://wikipedia.org/wiki/Decision_tree). It can also be used as a standalone library in other contexts and frameworks.

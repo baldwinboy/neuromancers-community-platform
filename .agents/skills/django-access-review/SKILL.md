@@ -1,7 +1,7 @@
 ---
 name: django-access-review
 description: 'Django access control and IDOR security review. Use when reviewing Django views, DRF viewsets, ORM queries, or any Python/Django code handling user authorization. Trigger keywords: "IDOR", "access control", "authorization", "Django permissions", "object permissions", "tenant isolation", "broken access".'
-allowed-tools: Read, Grep, Glob, Bash, Task
+allowed-tools: Read Grep Glob Bash Task
 license: LICENSE
 ---
 
@@ -316,7 +316,6 @@ if document.owner != request.user:
 # Server-side (safe)
 def perform_create(self, serializer):
     serializer.save(owner=self.request.user)
-
 
 # From request (investigate)
 serializer.save(**request.data)  # Does request.data include owner?

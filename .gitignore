@@ -278,3 +278,9 @@ neuromancers_network/media/
 .envs/*
 !.envs/.local/
 !.envs/.production/
+
+# Agents
+.claude
+.continue
+.qwen
+.windsurf
