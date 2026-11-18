@@ -324,6 +324,234 @@ Blocked on: Full-suite and lint/type-check handovers.
 
 ---
 
+# Epic: Configurable demo-data generation controls
+
+## Locked decisions
+
+- Admins set counts for peers, seekers and total meetings per peer; 1:1 / Group / Approval
+  types are split deterministically from the meeting total.
+- Per-field maximum is `999`; minimum is `0`. No aggregate total-user cap.
+- Defaults remain `peer_count=2`, `seeker_count=2`, `meetings_per_peer=3`, preserving
+  today's seeded dataset exactly.
+- No database migration; all changes are forms, service, view, command and tests.
+
+## Status overview
+
+| ID | Story | Status | Blocked by |
+|---|---|---|---|
+| DEMO-1 | Add configurable count fields to `DemoSeedForm` | Ready | — |
+| DEMO-2 | Pass counts from the admin view into the seed service | Blocked | DEMO-1 |
+| DEMO-3 | Honor `meetings_per_peer` and harden seed service | Ready | — |
+| DEMO-4 | Add CLI parity flags | Blocked | DEMO-3 |
+| DEMO-5 | Test coverage for configurable seeding | Blocked | DEMO-1 to DEMO-4 |
+| DEMO-6 | End-to-end verification and release gate | Blocked | DEMO-5 |
+
+---
+
+## DEMO-1 — Add configurable count fields to `DemoSeedForm`
+
+**Status:** Ready (not started)
+**Blocked by:** None
+**Blocks:** DEMO-2, DEMO-5
+
+### Task
+
+As a superuser, I want to choose how many peers, seekers and meetings are generated so
+that demo data matches the scenario I am testing.
+
+### Acceptance criteria
+
+- [ ] `DemoSeedForm` adds `peer_count`, `seeker_count` and `meetings_per_peer`.
+- [ ] Each field is an `IntegerField` with `min_value=0`, `max_value=999`.
+- [ ] Defaults are `2`, `2`, `3` respectively.
+- [ ] Labels/help text explain that meetings split across 1:1 / Group / Approval and that
+      extras become additional 1:1 meetings.
+- [ ] `clean()` rejects `include_paused_peer=True` when `peer_count == 0`.
+- [ ] No aggregate user cap is enforced.
+- [ ] The existing `email_base`, `password` and `confirm` fields are unchanged.
+- [ ] The admin template requires no change (`{{ seed_form.as_p }}`).
+
+### Expected file changes
+
+- `neuromancers_network/core/forms.py`
+
+---
+
+## DEMO-2 — Pass counts from the admin view into the seed service
+
+**Status:** Blocked (not started)
+**Blocked by:** DEMO-1
+**Blocks:** DEMO-5
+
+### Task
+
+As a superuser, I want the count values I submit to be applied when demo data is seeded.
+
+### Acceptance criteria
+
+- [ ] `DemoDataView.seed()` passes `peer_count`, `seeker_count` and `meetings_per_peer`
+      from `cleaned_data` to `seed_demo_data(...)`.
+- [ ] Form errors still re-render the page with submitted values intact.
+- [ ] The success message continues to report users and meetings.
+- [ ] No change to superuser/feature-flag guards.
+
+### Expected file changes
+
+- `neuromancers_network/core/views/demo_data.py`
+
+---
+
+## DEMO-3 — Honor `meetings_per_peer` and harden the seed service
+
+**Status:** Ready (not started)
+**Blocked by:** None
+**Blocks:** DEMO-4, DEMO-5
+
+### Task
+
+As a superuser, I want meetings split across the demo types and seeds to tolerate any
+peer/seeker/meeting count so that configuration never crashes or silently misbehaves.
+
+### Acceptance criteria
+
+- [ ] `seed_demo_data()` accepts `meetings_per_peer: int = 3`.
+- [ ] `0` meetings creates no meetings and no activity for that peer.
+- [ ] `1` meeting = 1:1 pay-after-join; `2` = adds Group; `3` = adds Approval-required.
+- [ ] `n > 3` adds `n - 3` extra 1:1 meetings with deterministic titles.
+- [ ] Activity at the default `3` reproduces current bookings, requests, review, refund and
+      pending-approval records exactly.
+- [ ] Zero seekers create meetings only; no bookings/reviews/refunds and no exception.
+- [ ] `seeker_count != 2` no longer raises: replace `seeker_a, seeker_b = seekers` with
+      safe indexing.
+- [ ] `pause_index = min(2, peer_count)` so `include_paused_peer` works with one peer and is
+      a no-op with zero peers.
+- [ ] Extra meetings receive deterministic `cs_demo_extra_<peer>_<n>` booking IDs.
+- [ ] Counts outside `0..999` raise `DemoDataError` (service-level guard, not only the form).
+- [ ] Re-seeding remains idempotent for existing records.
+
+### Expected file changes
+
+- `neuromancers_network/core/demo_data.py`
+
+### Notes
+
+Lowering counts on re-seed does not delete previously seeded records; use cleanup to reset.
+This is existing behavior and is tracked in the backlog.
+
+---
+
+## DEMO-4 — Add CLI parity flags
+
+**Status:** Blocked (not started)
+**Blocked by:** DEMO-3
+**Blocks:** DEMO-5
+
+### Task
+
+As an operator, I want the management command to expose the same controls as the admin form.
+
+### Acceptance criteria
+
+- [ ] `demo_data seed` accepts `--peers`, `--seekers` and `--meetings` (type `int`).
+- [ ] Defaults are `2`, `2`, `3`.
+- [ ] Values are passed through to `seed_demo_data(...)`.
+- [ ] Out-of-range values surface as `CommandError` via `DemoDataError`.
+- [ ] Existing `--email`, `--password`, `--no-paused`, `--dry-run`, `--yes` behavior is unchanged.
+
+### Expected file changes
+
+- `neuromancers_network/core/management/commands/demo_data.py`
+
+---
+
+## DEMO-5 — Test coverage for configurable seeding
+
+**Status:** Blocked (not started)
+**Blocked by:** DEMO-1 to DEMO-4
+**Blocks:** DEMO-6
+
+### Task
+
+As a maintainer, I want tests proving each count is honored and each edge case is safe.
+
+### Acceptance criteria
+
+- [ ] Service test: `peer_count=3`, `seeker_count=1`, `meetings_per_peer=5` asserts users,
+      peers, seekers, meetings and bookings; also guards the seeker-unpack regression.
+- [ ] Service test: `meetings_per_peer=1` creates one meeting and no approval/refund.
+- [ ] Service test: `seeker_count=0` creates meetings without activity.
+- [ ] Service test: negative and `>999` counts raise `DemoDataError`.
+- [ ] Service test: `peer_count=1` with `include_paused_peer=True` pauses the only peer.
+- [ ] Existing default-path test remains unchanged and passes.
+- [ ] View test: valid counts POST successfully; invalid `peer_count` re-renders with an error.
+- [ ] Form test: paused peer with `peer_count=0` is rejected.
+
+### Expected file changes
+
+- `neuromancers_network/core/tests/test_demo_data.py`
+- `neuromancers_network/core/tests/test_demo_data_view.py`
+
+---
+
+## DEMO-6 — End-to-end verification and release gate
+
+**Status:** Blocked (not started)
+**Blocked by:** DEMO-5
+**Blocks:** Release
+
+### Task
+
+Prove the controls work from the admin UI and CLI without regressing existing demo data.
+
+### Acceptance criteria
+
+- [ ] Focused tests pass for demo data and the demo-data view.
+- [ ] `ruff` passes on all changed files.
+- [ ] `mypy` passes.
+- [ ] `manage.py check` passes.
+- [ ] No migration is created by `makemigrations --check`.
+- [ ] Manual smoke test: seed with custom counts and confirm the status table matches.
+- [ ] Manual smoke test: cleanup removes the seeded data.
+- [ ] Manual smoke test: CLI `--peers/--seekers/--meetings` produces the same result.
+
+### Expected file changes
+
+- Test files only, unless verification uncovers defects.
+
+### Verification handovers
+
+```text
+HANDOVER
+Purpose:   Lint and type-check changed demo-data files.
+Command:   uv run ruff check neuromancers_network/core/forms.py neuromancers_network/core/demo_data.py neuromancers_network/core/views/demo_data.py neuromancers_network/core/management/commands/demo_data.py
+Cwd:       /Users/giraffe/neuromancers_network
+Env:       —
+Expected:  "All checks passed!"
+Verify:    exit code 0
+Blocked on: Focused demo-data tests.
+```
+
+```text
+HANDOVER
+Purpose:   Run focused demo-data tests.
+Command:   uv run pytest neuromancers_network/core/tests/test_demo_data.py neuromancers_network/core/tests/test_demo_data_view.py -q
+Cwd:       /Users/giraffe/neuromancers_network
+Env:       test DB available
+Expected:  all selected tests pass
+Verify:    exit code 0
+Blocked on: Full-suite and manual smoke tests.
+```
+
+---
+
+## Epic backlog (not scheduled in this release)
+
+- Delete previously seeded users/meetings when re-seeding with lower counts.
+- Optional aggregate total-user guardrail (removed in favour of the `999` per-field ceiling).
+- Batch or background large seeds; `999 × 999` meetings inside one atomic transaction is `PERF-SENSITIVE` and unmeasured.
+
+---
+
 ## Backlog (not scheduled in this release)
 
 These are explicitly out of the current local-only scope:
