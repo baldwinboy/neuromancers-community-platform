@@ -1459,6 +1459,674 @@ Blocked on: Release gate review and browser performance check.
 
 ---
 
+# Epic: Calendar management, external sync and conflict alerts
+
+## Locked decisions
+
+- The read-only ICS feed remains the outbound “add to calendar” path for every provider.
+- Google Calendar and Microsoft 365/Outlook use **read-only OAuth** connections.
+- Apple Calendar and other public calendars use a **public ICS link** (`webcal://` normalised to `https://`); no Apple OAuth.
+- Sync is **pull-only**: fetch external busy windows, detect overlaps, notify the member. No outbound event creation or two-way sync.
+- Only busy/tentative windows and opaque provider event ids are stored. Event titles, descriptions, attendees and locations are never stored.
+- One connection per provider per member.
+- Public calendar links and OAuth tokens are secrets: encrypted at rest, masked in the UI and never logged.
+- Manual “Sync now” is available for every connection and is queued through Celery.
+- Conflict alerts use the existing inbox event bus and email bridge, and respect member notification preferences.
+- Public-link fetching must be SSRF-protected: HTTPS only, public IPs only, redirect re-validation, size/time limits and content-type checks.
+- No new runtime dependency: stdlib `urllib.request`, existing `icalendar`, and `python-dateutil` (already an `icalendar` dependency).
+- Apple/public-link conflict detection is limited by what the published calendar exposes; no remote revoke is possible.
+
+## Status overview
+
+| ID | Story | Status | Blocked by |
+|---|---|---|---|
+| CAL-1 | Harden the ICS feed and add participant-safe downloads | Ready | — |
+| CAL-2 | Build the calendar management page and feed UX | Blocked | CAL-1, CAL-3 |
+| CAL-3 | Harden token rotation, revocation and audit | Ready | — |
+| CAL-4 | Add calendar integration settings and connection models | Ready | — |
+| CAL-5 | Implement Google OAuth connect and disconnect | Blocked | CAL-4 |
+| CAL-6 | Implement Microsoft OAuth connect and disconnect | Blocked | CAL-4 |
+| CAL-7 | Implement Apple/public-link connect, validation and ICS parsing | Blocked | CAL-4 |
+| CAL-8 | Build connected-calendar cards and the manual “Sync now” action | Blocked | CAL-2, CAL-5, CAL-6, CAL-7 |
+| CAL-9 | Implement scheduled and on-demand busy-block sync | Blocked | CAL-5, CAL-6, CAL-7 |
+| CAL-10 | Detect calendar conflicts and notify members | Blocked | CAL-8, CAL-9 |
+| CAL-11 | Seed the dashboard text, public-link notice and help content | Blocked | CAL-2, CAL-8 |
+| CAL-12 | Handle lifecycle, privacy, retention and documentation | Blocked | CAL-7, CAL-9, CAL-10 |
+| CAL-13 | End-to-end verification and release gate | Blocked | CAL-1 to CAL-12 |
+
+---
+
+## CAL-1 — Harden the ICS feed and add participant-safe downloads
+
+**Status:** Ready (not started)
+**Blocked by:** None
+**Blocks:** CAL-2
+
+### Task
+
+As a member, I want a standards-compliant calendar feed that includes every session I am part of, so that Google, Outlook and Apple Calendar can subscribe reliably.
+
+### Acceptance criteria
+
+- [ ] `build_ics()` includes bookings where the member is the seeker **or** the meeting peer.
+- [ ] Only active bookings (`PENDING`, `PAID`) and published meetings are included.
+- [ ] One event is emitted per active approved/paid session.
+- [ ] Each event includes `DTSTAMP`, a stable domain-qualified `UID`, `STATUS:CONFIRMED`, `TRANSP:OPAQUE`, `SEQUENCE`, `CALSCALE:GREGORIAN`, `PRODID` and `X-WR-CALNAME`.
+- [ ] Timestamps are normalised to UTC; floating or naive datetimes never leak into the feed.
+- [ ] Sessions with a missing start, zero duration or negative window are skipped.
+- [ ] Cancelled sessions and archived meetings are excluded.
+- [ ] The feed is served `inline` by default for subscriptions.
+- [ ] `?download=1` returns `Content-Disposition: attachment` with a stable filename.
+- [ ] Feed responses send `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`.
+- [ ] Unknown or inactive tokens return `404` without revealing token state.
+- [ ] A participant-scoped single-booking download is available at `/calendar/bookings/<pk>.ics`.
+- [ ] Single-booking downloads authorise through `meetings.selectors.booking_for_viewer`.
+- [ ] Tests cover peer bookings, seeker bookings, metadata, UTC conversion, invalid windows, cancelled sessions and inactive tokens.
+
+### Expected file changes
+
+- `neuromancers_network/core/ical.py`
+- `neuromancers_network/core/views/calendar.py`
+- `config/urls.py`
+- `neuromancers_network/core/tests/test_calendar_feed.py`
+
+### Notes
+
+No migration. The feed remains read-only and token-authenticated. Do not add event titles from external calendars to this feed.
+
+---
+
+## CAL-2 — Build the calendar management page and feed UX
+
+**Status:** Blocked (not started)
+**Blocked by:** CAL-1, CAL-3
+**Blocks:** CAL-8, CAL-11
+
+### Task
+
+As a member, I want one page where I can copy, download, subscribe to, rotate and disconnect my calendar feed.
+
+### Acceptance criteria
+
+- [ ] `/dashboard/calendar/` is login-required and renders in the existing DaisyUI chrome.
+- [ ] The page shows the member’s feed URL in a read-only field with a copy button.
+- [ ] The page offers a “Download .ics” button.
+- [ ] The page offers Google, Outlook and Apple subscription links using `webcal://`.
+- [ ] Rotation is a POST form with a no-JS/CSP-safe confirmation.
+- [ ] Disconnection is a POST form with a no-JS/CSP-safe confirmation.
+- [ ] The page shows whether the feed is active or disconnected.
+- [ ] The page includes a placeholder connected-calendars section for CAL-8.
+- [ ] The page explains that the feed URL is a secret.
+- [ ] The page is keyboard accessible and responsive.
+- [ ] All new strings are wrapped in `{% trans %}`.
+- [ ] Tests cover login requirement, feed visibility, download link, rotate/revoke forms and inactive state.
+
+### Expected file changes
+
+- `neuromancers_network/core/views/calendar.py`
+- `neuromancers_network/core/templates/core/calendar_management.html` (new)
+- `config/urls.py`
+- `neuromancers_network/core/tests/test_calendar_feed.py` or a new `test_calendar_views.py`
+
+### Notes
+
+The management page is the single home for calendar controls. The seeded dashboard tab should link to it rather than duplicate every action.
+
+---
+
+## CAL-3 — Harden token rotation, revocation and audit
+
+**Status:** Ready (not started)
+**Blocked by:** None
+**Blocks:** CAL-2
+
+### Task
+
+As a member, I want rotating or disconnecting my feed to immediately invalidate the old link and leave an audit trail.
+
+### Acceptance criteria
+
+- [ ] Rotation replaces the UUID, sets `is_active=True`, and the previous URL returns `404`.
+- [ ] Rotation creates a token when none exists.
+- [ ] Revocation is idempotent and never raises when the token is already inactive.
+- [ ] Revocation leaves the existing token row intact but inactive.
+- [ ] Rotation writes an `AccountAuditLog` row with action `calendar.feed.rotate`.
+- [ ] Revocation writes an `AccountAuditLog` row with action `calendar.feed.revoke`.
+- [ ] Audit entries never store the token value.
+- [ ] Both actions return a user-facing success message.
+- [ ] Anonymous access is denied.
+- [ ] Tests cover rotation, old-link invalidation, idempotent revocation, missing tokens and audit rows.
+
+### Expected file changes
+
+- `neuromancers_network/core/actions.py`
+- `neuromancers_network/core/audience.py` if predicate adjustments are needed
+- `neuromancers_network/core/tests/test_calendar_actions.py`
+
+### Notes
+
+The actions already exist; this story hardens behaviour, adds audit coverage and removes the current already-revoked `PermissionDenied` path.
+
+---
+
+## CAL-4 — Add calendar integration settings and connection models
+
+**Status:** Ready (not started)
+**Blocked by:** None
+**Blocks:** CAL-5, CAL-6, CAL-7, CAL-9
+
+### Task
+
+As an operator, I want calendar sync to be configurable and connection secrets stored safely.
+
+### Acceptance criteria
+
+- [ ] `IntegrationSettings` adds `calendar_sync_enabled`, default `False`.
+- [ ] It adds Google client id and encrypted client secret.
+- [ ] It adds Microsoft client id, encrypted client secret and tenant, default `common`.
+- [ ] It adds bounded `calendar_sync_interval_minutes` and `calendar_conflict_horizon_days`.
+- [ ] The settings panel includes the exact Google and Microsoft redirect URIs.
+- [ ] `CalendarConnection` supports providers `google`, `microsoft` and `apple`.
+- [ ] OAuth tokens and `public_feed_url` use encrypted fields.
+- [ ] `CalendarConnection` has `status`, `last_synced_at`, `last_sync_requested_at`, `last_error` and `sync_cursor`.
+- [ ] `CalendarConnection` enforces one connection per `(user, provider)`.
+- [ ] `CalendarBusyBlock` stores only provider event id, start, end, all-day flag and availability.
+- [ ] `CalendarConflict` links user, meeting request, connection and busy block.
+- [ ] `CalendarConflict` has status, overlap window, `notified_at`, `resolved_at` and `event_ref`.
+- [ ] Unique constraints and indexes match the plan.
+- [ ] Models are exported from `core/models/__init__.py`.
+- [ ] `makemigrations --check` reports no pending changes after the migration is generated.
+- [ ] The migration contains only additive tables/fields and is reversible.
+
+### Expected file changes
+
+- `neuromancers_network/core/models/settings.py`
+- `neuromancers_network/core/models/calendar.py`
+- `neuromancers_network/core/models/__init__.py`
+- New migration under `neuromancers_network/core/migrations/`
+- `neuromancers_network/core/tests/test_secrets.py` or a new calendar model test
+
+### Verification handovers
+
+```text
+HANDOVER
+Purpose:   Generate the calendar settings and connection migrations.
+Command:   just manage makemigrations core
+Cwd:       /Users/giraffe/neuromancers_network
+Env:       local compose environment
+Expected:  one additive calendar migration
+Verify:    inspect the migration and run just manage makemigrations --check
+Blocked on: Migration review before migrate.
+```
+
+### Notes
+
+Do not enable sync by default. Do not store titles, descriptions, attendees or locations.
+
+---
+
+## CAL-5 — Implement Google OAuth connect and disconnect
+
+**Status:** Blocked (not started)
+**Blocked by:** CAL-4
+**Blocks:** CAL-8, CAL-9
+
+### Task
+
+As a member, I want to connect Google Calendar so that overlapping sessions can be flagged.
+
+### Acceptance criteria
+
+- [ ] `GET /calendar/connect/google/` is login-required.
+- [ ] The endpoint refuses when sync is disabled or credentials are missing.
+- [ ] OAuth uses a single-use state bound to the member, provider and 10-minute expiry.
+- [ ] OAuth uses PKCE with an S256 challenge.
+- [ ] Google requests `openid email` and `calendar.events.readonly`.
+- [ ] Google requests `access_type=offline` and `prompt=consent`.
+- [ ] `GET /calendar/connect/google/callback/` validates and pops state exactly once.
+- [ ] The callback exchanges the code, fetches the account email and stores encrypted tokens.
+- [ ] Reconnecting replaces the existing Google connection rather than creating a duplicate.
+- [ ] A successful connect queues an immediate sync and redirects to `/dashboard/calendar/`.
+- [ ] `POST /calendar/disconnect/google/` is owner-only and CSRF-protected.
+- [ ] Disconnect attempts remote revocation with a timeout and always deletes the local connection.
+- [ ] Disconnect cascades busy blocks and conflicts and writes an audit row.
+- [ ] Authorization codes, tokens and raw provider responses never appear in logs or HTML.
+- [ ] Connect and callback endpoints are rate limited.
+- [ ] Tests cover denied consent, expired/reused state, missing config, successful connect, reconnect and disconnect.
+
+### Expected file changes
+
+- `neuromancers_network/core/calendar_sync/http.py` (new)
+- `neuromancers_network/core/calendar_sync/providers/google.py` (new)
+- `neuromancers_network/core/calendar_sync/services.py` (new)
+- `neuromancers_network/core/views/calendar.py`
+- `config/urls.py`
+- `neuromancers_network/core/tests/test_calendar_oauth.py` (new)
+
+### Notes
+
+Use stdlib `urllib.request` with explicit timeouts. Do not log provider error bodies at info level.
+
+---
+
+## CAL-6 — Implement Microsoft OAuth connect and disconnect
+
+**Status:** Blocked (not started)
+**Blocked by:** CAL-4
+**Blocks:** CAL-8, CAL-9
+
+### Task
+
+As a member, I want to connect Microsoft 365 or Outlook so that overlapping sessions can be flagged.
+
+### Acceptance criteria
+
+- [ ] `GET /calendar/connect/microsoft/` is login-required and refuses unconfigured sync.
+- [ ] OAuth uses state, PKCE and the configured tenant.
+- [ ] Microsoft requests `openid profile email offline_access` and `Calendars.Read`.
+- [ ] The callback validates single-use state and exchanges the code.
+- [ ] The callback fetches the account email and stores encrypted tokens.
+- [ ] Reconnecting replaces the existing Microsoft connection.
+- [ ] A successful connect queues an immediate sync and redirects to `/dashboard/calendar/`.
+- [ ] Disconnect is owner-only, CSRF-protected and deletes cached blocks/conflicts.
+- [ ] The UI explains that Microsoft has no standard token-revoke endpoint and that the member may remove consent in their Microsoft account.
+- [ ] Tokens and codes never appear in logs or HTML.
+- [ ] Connect and callback endpoints are rate limited.
+- [ ] Tests cover tenant selection, denied consent, expired state, connect, reconnect and disconnect.
+
+### Expected file changes
+
+- `neuromancers_network/core/calendar_sync/providers/microsoft.py` (new)
+- Shared `core/calendar_sync/http.py` and `services.py`
+- `neuromancers_network/core/views/calendar.py`
+- `config/urls.py`
+- `neuromancers_network/core/tests/test_calendar_oauth.py`
+
+### Notes
+
+Microsoft consent can require a tenant administrator. Document that in CAL-12.
+
+---
+
+## CAL-7 — Implement Apple/public-link connect, validation and ICS parsing
+
+**Status:** Blocked (not started)
+**Blocked by:** CAL-4
+**Blocks:** CAL-8, CAL-9, CAL-12
+
+### Task
+
+As a member whose calendar is a public Apple Calendar link, I want to paste that link and sync it so that my sessions can be checked for overlaps.
+
+### Acceptance criteria
+
+- [ ] The connect form accepts `webcal://`, `webcals://` and `https://` calendar links.
+- [ ] `webcal://` and `webcals://` are normalised to `https://`.
+- [ ] `http://`, URLs with credentials, fragments and non-standard ports are rejected.
+- [ ] The fetcher rejects loopback, private, link-local, multicast and metadata addresses.
+- [ ] Redirects are capped and re-validated against the same SSRF rules.
+- [ ] Requests have a 10-second timeout and a 5 MB response cap.
+- [ ] The response must be `text/calendar` or start with `BEGIN:VCALENDAR`.
+- [ ] HTML login/error pages produce a safe “This does not look like a calendar link” error.
+- [ ] The public URL is stored encrypted and masked after saving.
+- [ ] A successful connect stores the connection with status `active`.
+- [ ] Parsing ignores `STATUS:CANCELLED` and `TRANSP:TRANSPARENT` events.
+- [ ] `RRULE` occurrences are expanded and `EXDATE` is applied.
+- [ ] Per-event occurrence count and total VEVENT count are capped.
+- [ ] Timezone-aware events are converted to UTC; floating times use the member profile timezone, then UTC.
+- [ ] All-day events are stored with `is_all_day=True`.
+- [ ] Only busy/tentative blocks and opaque event ids are persisted.
+- [ ] Invalid or unreachable links set `status=needs_reauth` with a safe member-facing message.
+- [ ] Replacing the link refreshes blocks and clears the error.
+- [ ] Disconnect deletes the link, blocks and conflicts, and explains that sharing must be turned off in Apple Calendar.
+- [ ] Tests cover webcal normalisation, SSRF attempts, redirects, size limits, invalid content, recurring events, EXDATE, timezones and disconnect.
+
+### Expected file changes
+
+- `neuromancers_network/core/calendar_sync/providers/apple.py` (new)
+- `neuromancers_network/core/calendar_sync/http.py`
+- `neuromancers_network/core/calendar_sync/services.py`
+- `neuromancers_network/core/views/calendar.py`
+- `config/urls.py`
+- `neuromancers_network/core/tests/test_calendar_apple.py` (new)
+
+### Notes
+
+`python-dateutil` is already an `icalendar` dependency. Do not use `requests`. Public links are secrets: never log them or show them in full after save.
+
+---
+
+## CAL-8 — Build connected-calendar cards and the manual “Sync now” action
+
+**Status:** Blocked (not started)
+**Blocked by:** CAL-2, CAL-5, CAL-6, CAL-7
+**Blocks:** CAL-10, CAL-11
+
+### Task
+
+As a member, I want to see each connected calendar, its status and a button to re-sync it.
+
+### Acceptance criteria
+
+- [ ] The management page shows separate Google, Microsoft and Apple/public-link cards.
+- [ ] Unconfigured OAuth providers show a disabled “Not configured by an administrator” state.
+- [ ] Each card shows connection status, account email or masked public link, and last sync time.
+- [ ] `needs_reauth` shows a “Reconnect” or “Replace link” action.
+- [ ] `POST /calendar/connections/<pk>/sync/` is owner-only and CSRF-protected.
+- [ ] Manual sync is rate limited per connection, e.g. once every five minutes.
+- [ ] Manual sync sets `last_sync_requested_at` and enqueues `sync_calendar_connection`.
+- [ ] The page shows “Sync started” or a queued status without blocking the request.
+- [ ] The Apple card includes the public-link form, privacy warning and “Sync now” button.
+- [ ] The page shows upcoming conflicts when CAL-10 is implemented.
+- [ ] No token, refresh token or full public URL is rendered.
+- [ ] Tests cover ownership, CSRF, rate limit, enqueueing and disabled-provider states.
+
+### Expected file changes
+
+- `neuromancers_network/core/templates/core/calendar_management.html`
+- `neuromancers_network/core/views/calendar.py`
+- `config/urls.py`
+- `neuromancers_network/core/tests/test_calendar_views.py`
+
+### Notes
+
+The manual sync is asynchronous to avoid tying up web workers. The periodic sync remains the fallback.
+
+---
+
+## CAL-9 — Implement scheduled and on-demand busy-block sync
+
+**Status:** Blocked (not started)
+**Blocked by:** CAL-5, CAL-6, CAL-7
+**Blocks:** CAL-10, CAL-12
+
+### Task
+
+As the system, I want to refresh each connection on a schedule and on demand so that conflict checks use current external availability.
+
+### Acceptance criteria
+
+- [ ] `sync_calendar_connections` selects due active/error connections and dispatches one task per connection.
+- [ ] `sync_calendar_connection(connection_id)` refreshes the token when it expires within five minutes.
+- [ ] Token refresh uses `select_for_update` to prevent concurrent refresh races.
+- [ ] The sync window is bounded, e.g. `now - 1 day` to `now + calendar_conflict_horizon_days`.
+- [ ] Busy blocks for the window are replaced transactionally with `bulk_create`.
+- [ ] Successful sync sets `last_synced_at` and clears `last_error`.
+- [ ] `401`/`403` and invalid refresh tokens set `needs_reauth` without retrying forever.
+- [ ] `429`, `5xx` and timeouts retry with bounded backoff.
+- [ ] Other failures set `error` and store a truncated, non-secret message.
+- [ ] A periodic-task data migration schedules the sync using the existing `django_celery_beat` pattern.
+- [ ] `prune_calendar_data` removes blocks and resolved conflicts outside the retention window.
+- [ ] The manual sync endpoint and the periodic task share the same service.
+- [ ] Tests cover replacement, idempotency, reauth, retry, pruning and group/1:1 windows.
+
+### Expected file changes
+
+- `neuromancers_network/core/tasks.py`
+- `neuromancers_network/core/calendar_sync/services.py`
+- New core migration for `PeriodicTask`
+- `neuromancers_network/core/tests/test_calendar_sync.py` (new)
+
+### Verification handovers
+
+```text
+HANDOVER
+Purpose:   Apply the calendar migrations and periodic task.
+Command:   just manage migrate
+Cwd:       /Users/giraffe/neuromancers_network
+Env:       local compose environment
+Expected:  calendar tables and the sync PeriodicTask exist
+Verify:    just manage showmigrations core
+Blocked on: Focused sync tests.
+```
+
+### Notes
+
+Sync is `PERF-SENSITIVE` at connection × event scale. Keep the window bounded and pagination capped; do not claim measured performance without a benchmark.
+
+---
+
+## CAL-10 — Detect calendar conflicts and notify members
+
+**Status:** Blocked (not started)
+**Blocked by:** CAL-8, CAL-9
+**Blocks:** CAL-12, CAL-13
+
+### Task
+
+As a member, I want to be told when a booked session overlaps another calendar commitment so that I can act before the session starts.
+
+### Acceptance criteria
+
+- [ ] Detection considers approved/paid sessions where the member is seeker or meeting peer.
+- [ ] 1:1 sessions use `requested_start_time` and `requested_duration_minutes`.
+- [ ] Group sessions fall back to `meeting.scheduled_at` and `meeting.duration_minutes`.
+- [ ] Overlap uses half-open intervals: `session.start < block.end and block.start < session.end`.
+- [ ] All-day blocks are stored but excluded from alerts by default.
+- [ ] `CalendarConflict` rows are unique per meeting request and busy block.
+- [ ] Conflicts resolve when the overlap disappears or the session is cancelled/completed.
+- [ ] Dismissed conflicts do not reopen for the same unchanged block.
+- [ ] Reappearing conflicts respect a cooldown before notifying again.
+- [ ] `CALENDAR_CONFLICT = "calendar_conflict"` is added to `NotificationEventType`.
+- [ ] The payload includes meeting id, request id, title, session window, provider, conflict count and calendar URL.
+- [ ] One notification is emitted per session and connection per sync, not one per overlapping event.
+- [ ] The event ref is stable, e.g. `calendar.conflict.<session_pk>.<connection_pk>`.
+- [ ] `notified_at` is written when the notification is emitted.
+- [ ] The notification respects member opt-out preferences.
+- [ ] `calendar_conflict` is added to `WAGTAIL_DAISIE_NOTIFICATION_BRIDGES`.
+- [ ] A curated email template is added to `core/email_seed.yaml`.
+- [ ] The management page lists open conflicts and offers a dismiss action.
+- [ ] Tests cover creation, resolution, dismissal, dedupe, opt-out and cooldown.
+
+### Expected file changes
+
+- `neuromancers_network/core/calendar_sync/services.py`
+- `neuromancers_network/inbox/models/event_type.py`
+- `neuromancers_network/inbox/payloads.py`
+- `config/settings/base.py`
+- `neuromancers_network/core/email_seed.yaml`
+- `neuromancers_network/core/templates/core/calendar_management.html`
+- `neuromancers_network/inbox/tests/test_calendar_conflicts.py` (new)
+
+### Notes
+
+If the NOTIF epic lands first, use `channel_preferences`; otherwise use the current `disabled_event_types` opt-out. Do not make conflict alerts transactional.
+
+---
+
+## CAL-11 — Seed the dashboard text, public-link notice and help content
+
+**Status:** Blocked (not started)
+**Blocked by:** CAL-2, CAL-8
+**Blocks:** CAL-13
+
+### Task
+
+As a member, I want the dashboard and help content to explain when I need to sync, especially if my calendar is a public Apple Calendar link.
+
+### Acceptance criteria
+
+- [ ] The seeded Dashboard Calendar tab no longer presents the raw feed URL as the primary control.
+- [ ] The tab includes short text explaining automatic Google/Microsoft checks.
+- [ ] The tab includes the notice: “If your calendar is an Apple Calendar public link, open Manage calendar, paste the public link and press Sync now.”
+- [ ] The tab includes a “Manage calendar” button pointing to `/dashboard/calendar/`.
+- [ ] The `/dashboard/calendar/` intro repeats the public-link sync notice.
+- [ ] The help article “Your diary & calendar feed” explains:
+  - copy/download/subscribe;
+  - rotation and disconnection;
+  - Google/Microsoft connections;
+  - finding an Apple public calendar link;
+  - public-link privacy;
+  - when to press “Sync now”;
+  - how to stop sharing.
+- [ ] Seed tests assert the new text and URL.
+- [ ] Bootstrap’s existing `seed_dashboard --force` applies the change on deploy.
+- [ ] `seed_help_guide --force` applies the help change.
+
+### Expected file changes
+
+- `neuromancers_network/core/management/commands/seed_dashboard.py`
+- `neuromancers_network/core/help_seed.yaml`
+- `neuromancers_network/core/templates/core/calendar_management.html`
+- `neuromancers_network/core/tests/test_seed_pages.py`
+
+### Verification handovers
+
+```text
+HANDOVER
+Purpose:   Refresh the seeded dashboard and help content.
+Command:   just manage seed_dashboard --force
+           just manage seed_help_guide --force
+Cwd:       /Users/giraffe/neuromancers_network
+Env:       local compose environment
+Expected:  Calendar tab shows the Manage calendar button and public-link notice
+Verify:    open /dashboard/ and /dashboard/calendar/
+Blocked on: Seed regression tests.
+```
+
+### Notes
+
+Do not hard-code a member-specific connection state in the seed. The generic notice is static; the management page can conditionally show a stronger prompt when no Apple connection exists.
+
+---
+
+## CAL-12 — Handle lifecycle, privacy, retention and documentation
+
+**Status:** Blocked (not started)
+**Blocked by:** CAL-7, CAL-9, CAL-10
+**Blocks:** CAL-13
+
+### Task
+
+As an operator, I want calendar connections and conflict data handled safely across account deactivation, deletion, export and documentation.
+
+### Acceptance criteria
+
+- [ ] Account deactivation disables or deletes calendar connections and cached blocks/conflicts.
+- [ ] Account deletion purges connections, blocks and conflicts.
+- [ ] The data export includes connection provider/status metadata and conflict metadata, never tokens or public links.
+- [ ] The retention/prune policy is documented.
+- [ ] `docs/platform/configuration.md` documents OAuth setup, redirect URIs, tenant consent, sync interval and horizon.
+- [ ] `docs/platform/data-model.md` documents `CalendarConnection`, `CalendarBusyBlock` and `CalendarConflict`.
+- [ ] `docs/platform/providers/index.md` gains a calendar-sync section.
+- [ ] Member help explains the difference between ICS subscription and conflict sync.
+- [ ] Logs, Sentry events and audit rows never contain tokens, public links or provider response bodies.
+- [ ] Tests cover deactivation cleanup, deletion cleanup and export redaction.
+
+### Expected file changes
+
+- `neuromancers_network/users/services.py`
+- `neuromancers_network/moderation/export.py`
+- `docs/platform/configuration.md`
+- `docs/platform/data-model.md`
+- `docs/platform/providers/index.md`
+- `neuromancers_network/users/tests/test_deactivation.py`
+- `neuromancers_network/core/tests/test_exports.py`
+
+### Notes
+
+The public calendar link is a credential. Treat it with the same care as an OAuth refresh token in exports and logs.
+
+---
+
+## CAL-13 — End-to-end verification and release gate
+
+**Status:** Blocked (not started)
+**Blocked by:** CAL-1 to CAL-12
+**Blocks:** Release
+
+### Task
+
+As a maintainer, I want proof that feed download, rotation, OAuth sync, Apple public-link sync and conflict alerts work together without regressions.
+
+### Acceptance criteria
+
+- [ ] Focused calendar, inbox, user and seed tests pass.
+- [ ] Full test suite passes.
+- [ ] `manage.py check` passes.
+- [ ] `ruff` passes.
+- [ ] `mypy` passes.
+- [ ] `makemigrations --check` reports no pending changes.
+- [ ] Migrations have run in the target environment.
+- [ ] `seed_dashboard --force`, `seed_help_guide --force` and `seed_email_templates` have run.
+- [ ] Manual smoke test: download the ICS feed and subscribe in Google, Outlook and Apple Calendar.
+- [ ] Manual smoke test: rotate the feed; the old URL returns 404 and the new URL works.
+- [ ] Manual smoke test: disconnect the feed; the URL returns 404.
+- [ ] Manual smoke test: connect Google and Microsoft; confirm the account email and last-sync status.
+- [ ] Manual smoke test: connect an Apple public calendar link; press Sync now; confirm busy blocks and conflicts.
+- [ ] Manual smoke test: an invalid/expired public link shows a safe reconnect prompt.
+- [ ] Manual smoke test: an overlapping session produces one in-app notification and, when enabled, an email.
+- [ ] Manual smoke test: resolving/dismissing a conflict removes it from the open list.
+- [ ] Manual smoke test: deactivating an account disables or removes connections and stops sync.
+- [ ] Security check: DB stores ciphertext for OAuth tokens and public links; HTML and logs never show them.
+- [ ] Release notes call out the new Integration Settings, migrations and seed commands.
+
+### Expected file changes
+
+- Test files only, unless verification uncovers defects.
+
+### Verification handovers
+
+```text
+HANDOVER
+Purpose:   Run focused calendar, inbox, user and seed regression tests.
+Command:   just pytest neuromancers_network/core/tests \
+             neuromancers_network/inbox/tests \
+             neuromancers_network/users/tests
+Cwd:       /Users/giraffe/neuromancers_network
+Env:       test database available
+Expected:  all selected tests pass
+Verify:    exit code 0
+Blocked on: Full-suite and lint/type-check handovers.
+```
+
+```text
+HANDOVER
+Purpose:   Apply migrations and refresh seeded calendar content.
+Command:   just manage migrate
+           just manage seed_dashboard --force
+           just manage seed_help_guide --force
+           just manage seed_email_templates
+Cwd:       /Users/giraffe/neuromancers_network
+Env:       staging/local environment with a database backup
+Expected:  calendar tables, periodic task and seeded content are present
+Verify:    just manage showmigrations core
+           open /dashboard/ and /dashboard/calendar/
+Blocked on: Manual OAuth and public-link smoke tests.
+```
+
+```text
+HANDOVER
+Purpose:   Lint, type-check and run Django checks.
+Command:   uv run ruff check neuromancers_network/core neuromancers_network/inbox neuromancers_network/users config/settings/base.py
+           uv run ruff format --check neuromancers_network/core neuromancers_network/inbox neuromancers_network/users config/settings/base.py
+           uv run mypy neuromancers_network/core neuromancers_network/inbox neuromancers_network/users
+           uv run manage.py check
+           uv run manage.py makemigrations --check
+Cwd:       /Users/giraffe/neuromancers_network
+Env:       local virtualenv; no secrets
+Expected:  no lint, format, type, check or pending-migration errors
+Verify:    paste the output
+Blocked on: Release gate review.
+```
+
+---
+
+## Calendar epic backlog (not scheduled in this release)
+
+- Outbound event creation in Google/Microsoft calendars.
+- Two-way event sync and external edit conflict resolution.
+- Multiple public links or multiple calendars per provider.
+- Apple CalDAV with app-specific passwords.
+- Selecting non-primary external calendars.
+- Incremental sync tokens and provider push notifications/webhooks.
+- Storing external event titles for conflict display.
+- Conflict-aware rescheduling suggestions.
+- Admin operations view of connections, sync health and failures.
+- Per-session manual sync and per-conflict snooze.
+
+---
+
 ## Backlog (not scheduled in this release)
 
 These are explicitly out of the current local-only scope:
