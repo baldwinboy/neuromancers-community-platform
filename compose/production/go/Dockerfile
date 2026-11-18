@@ -1,0 +1,59 @@
+FROM registry.access.redhat.com/hi/curl:8.23.0 AS curl
+
+# Build stage
+FROM registry.access.redhat.com/hi/go:1.27.4 AS builder
+
+ARG TARGETOS=linux
+ARG TARGETARCH
+ARG TAILWIND_CLI_EXTRA_VERSION=v2.10.35
+ARG TAILWIND_CLI_EXTRA_X64_SHA256=d934e20381ef90291436f6026f7345db1ecaa3f431785a3f0f941f72c0786373
+ARG TAILWIND_CLI_EXTRA_ARM64_SHA256=a7e0f2ea7e639ebef82d16c40819764d42bdb2d79c30ea3df1a2c783b4d6004a
+
+WORKDIR /build
+
+USER root
+
+COPY --from=curl /usr/bin/curl /usr/bin/curl
+
+RUN set -eux; \
+    case "${TARGETARCH}" in \
+        amd64) tw_arch=x64;   tw_sha256="${TAILWIND_CLI_EXTRA_X64_SHA256}"   ;; \
+        arm64) tw_arch=arm64; tw_sha256="${TAILWIND_CLI_EXTRA_ARM64_SHA256}" ;; \
+        *) echo "unsupported arch: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL --retry 3 -o /usr/local/bin/tailwindcss \
+        "https://github.com/dobicinaitis/tailwind-cli-extra/releases/download/${TAILWIND_CLI_EXTRA_VERSION}/tailwindcss-extra-linux-${tw_arch}"; \
+    printf '%s  %s\n' "${tw_sha256}" /usr/local/bin/tailwindcss | sha256sum -c -; \
+    chmod 0755 /usr/local/bin/tailwindcss
+
+COPY --from=src go.mod go.sum* ./
+
+RUN go mod download
+
+COPY --from=src main.go .
+
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build \
+    -trimpath \
+    -ldflags="-s -w" \
+    -o /app \
+    ./main.go
+
+# Runtime stage
+# tailwindcss-extra is dynamically linked; hi/static would fail with
+# "no such file or directory" because it has no ELF interpreter or libc.
+FROM registry.access.redhat.com/hi/core-runtime:2.43
+
+COPY --from=builder --chown=1001:1001 /app /app
+COPY --from=builder --chown=1001:1001 /usr/local/bin/tailwindcss /usr/local/bin/tailwindcss
+
+ENV ADDR=":6060" \
+    TMPDIR="/tmp"
+
+USER 1001
+
+EXPOSE 6060
+
+ENTRYPOINT ["/app"]
+
+# Clear the base image's CMD ["/bin/bash"].
+CMD []

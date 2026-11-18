@@ -4,6 +4,22 @@ volumes:
   neuromancers_network_local_redis_data: {}
 
 services:
+  go:
+    build:
+      context: ./compose/local/go
+      dockerfile: ./Dockerfile
+      additional_contexts:
+        - src=./go/tailwind
+    image: neuromancers_network_local_go
+    pull_policy: build
+    container_name: neuromancers_network_local_go
+    volumes:
+      - ./go/certs:/run/certs:ro
+    environment:
+      GO_SERVER_CERT_FILE_PATH: /run/certs/localhost.pem
+      GO_SERVER_KEY_FILE_PATH: /run/certs/localhost-key.pem
+    ports:
+      - "127.0.0.1:6060:6060"
   django: &django
     build:
       context: .

@@ -13612,7 +13612,7 @@ class FormPage(RoutablePageMixin, AbstractEmailForm):
         form_submission = None
         try:
             submission_id = int(request.GET["id"])
-        except (KeyError, TypeError):
+        except KeyError, TypeError:
             pass
         else:
             submission_class = self.get_submission_class()
@@ -18309,12 +18309,14 @@ Translates a nested dict structure into a flat form data dict
 with hyphen-separated keys.
 
 ```python
-nested_form_data({
-    'foo': 'bar',
-    'parent': {
-        'child': 'field',
-    },
-})
+nested_form_data(
+    {
+        "foo": "bar",
+        "parent": {
+            "child": "field",
+        },
+    }
+)
 # Returns: {'foo': 'bar', 'parent-child': 'field'}
 ```
 
@@ -18328,10 +18330,16 @@ the currently active rich text editor.
   * **features** – A list of features allowed in the rich text content (see [Limiting features in a rich text field](advanced_topics/customization/page_editing_interface.html.md#rich-text-features))
 
 ```python
-self.assertCanCreate(root_page, ContentPage, nested_form_data({
-    'title': 'About us',
-    'body': rich_text('<p>Lorem ipsum dolor sit amet</p>'),
-}))
+self.assertCanCreate(
+    root_page,
+    ContentPage,
+    nested_form_data(
+        {
+            "title": "About us",
+            "body": rich_text("<p>Lorem ipsum dolor sit amet</p>"),
+        }
+    ),
+)
 ```
 
 ### wagtail.test.utils.form_data.streamfield(items)
@@ -18341,9 +18349,15 @@ StreamField form data. Use this within a [`nested_form_data()`](advanced_topics/
 call, with the field name as the key.
 
 ```python
-nested_form_data({'content': streamfield([
-    ('text', 'Hello, world'),
-])})
+nested_form_data(
+    {
+        "content": streamfield(
+            [
+                ("text", "Hello, world"),
+            ]
+        )
+    }
+)
 # Returns:
 # {
 #     'content-count': '1',
@@ -18361,10 +18375,16 @@ it in to valid POST data. Use this within a [`nested_form_data()`](advanced_topi
 call, with the formset relation name as the key.
 
 ```python
-nested_form_data({'lines': inline_formset([
-    {'text': 'Hello'},
-    {'text': 'World'},
-])})
+nested_form_data(
+    {
+        "lines": inline_formset(
+            [
+                {"text": "Hello"},
+                {"text": "World"},
+            ]
+        )
+    }
+)
 # Returns:
 # {
 #     'lines-TOTAL_FORMS': '2',

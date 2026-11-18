@@ -284,3 +284,5 @@ neuromancers_network/media/
 .continue
 .qwen
 .windsurf
+
+go/certs/*.pem

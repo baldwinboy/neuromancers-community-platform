@@ -9,7 +9,12 @@ services:
     environment:
       TSDPROXY_TAILSCALE_DEFAULT_CLIENTID: ${TS_OAUTH_CLIENT_ID}
       TSDPROXY_TAILSCALE_DEFAULT_CLIENTSECRET: ${TS_OAUTH_CLIENT_SECRET}
-
+  go:
+    image: ghcr.io/baldwinboy/neuromancers-network-go:${DOCKER_TAG:?DOCKER_TAG must be set to a commit SHA}
+    expose:
+      - "6060"
+    networks:
+      - go_internal
   django:
     image: ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG:?DOCKER_TAG must be set to a commit SHA}
     depends_on:
@@ -39,6 +44,9 @@ services:
     volumes:
       - /var/log/django:/var/log/django
       - bootstrap-state:/var/lib/bootstrap
+    networks:
+      - default
+      - go_internal
 
   django-init:
     image: ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG:?DOCKER_TAG must be set to a commit SHA}
@@ -148,3 +156,7 @@ volumes:
   redis-data:
   gatus-data:
   bootstrap-state:
+
+networks:
+  go_internal:
+    internal: true

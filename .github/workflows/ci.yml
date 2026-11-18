@@ -39,6 +39,7 @@ jobs:
           base: ${{ github.ref }}
           filters: |
             build_and_deploy:
+              - 'go/**'
               - 'neuromancers_network/**'
               - 'config/**'
               - 'locale/**'
@@ -157,7 +158,7 @@ jobs:
         with:
           push: true
           files: docker-compose.production.yml
-          targets: django,postgres
+          targets: django,postgres,go
           set: |
             django.args.GIT_COMMIT_SHA=${{ github.sha }}
             django.tags=ghcr.io/${{ github.repository_owner }}/neuromancers-network:${{ github.sha }}
@@ -165,3 +166,5 @@ jobs:
             postgres.tags=ghcr.io/${{ github.repository_owner }}/neuromancers-network-postgres:${{ steps.image-meta.outputs.postgres_tag }}
             postgres.tags=ghcr.io/${{ github.repository_owner }}/neuromancers-network-postgres:${{ github.sha }}
             postgres.tags=ghcr.io/${{ github.repository_owner }}/neuromancers-network-postgres:${{ github.ref_name == 'main' && 'latest' || 'staging' }}
+            go.tags=ghcr.io/${{ github.repository_owner }}/neuromancers-network-go:${{ github.sha }}
+            go.tags=ghcr.io/${{ github.repository_owner }}/neuromancers-network-go:${{ github.ref_name == 'main' && 'latest' || 'staging' }}
