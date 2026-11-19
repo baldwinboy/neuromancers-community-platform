@@ -2127,6 +2127,962 @@ Blocked on: Release gate review.
 
 ---
 
+# Epic: Bootstrap gate served from an admin-designed S3 page
+
+## Locked decisions
+
+- `/status/` is a public Wagtail page managed by admins.
+- The S3 snapshot lives in the **private** bucket. Users never access S3 directly.
+- The snapshot is raw, self-contained HTML with JIT-compiled CSS inlined.
+- `BootstrapGateMiddleware` returns that HTML if available, otherwise the existing **plain-text** 503.
+- No redirect, presigned URL, public object, DB query, JIT call or sidecar call on the gate path.
+- Freeze on **publish** only, in Celery, with bounded retries. Publishing never fails because CSS/S3 failed.
+- The previous snapshot is retained unless a new snapshot is fully compiled, validated and uploaded.
+- The page is text-only: no images, embeds, forms, scripts, reusable blocks or external font links.
+- `wagtail_daisIE` JIT and the Go sidecar are external prerequisites. The exact JIT API is `UNVERIFIED`; `core/css_jit.py` is the only adapter.
+- Not in scope: `django-freeze`, `django-hurricane`, Podman. Do not add them.
+
+## Status overview
+
+| ID | Story | Status | Blocked by |
+|---|---|---|---|
+| BOOT-1 | Add the admin `ServiceStatusPage` model and editor | Ready | — |
+| BOOT-2 | Add the private S3 `bootstrap` storage alias | Ready | — |
+| BOOT-3 | Add the JIT CSS adapter and self-contained snapshot renderer | Blocked | BOOT-1, DaisIE JIT upgrade |
+| BOOT-4 | Freeze on publish via Celery and add the operator command | Blocked | BOOT-1, BOOT-2, BOOT-3 |
+| BOOT-5 | Serve the S3 snapshot from `BootstrapGateMiddleware` with plain-text fallback | Blocked | BOOT-2, BOOT-4 |
+| BOOT-6 | Cache bootstrap state in-process | Ready | — |
+| BOOT-7 | Add sidecar health, compile concurrency and streaming limits | Blocked | DaisIE JIT upgrade |
+| BOOT-8 | End-to-end bootstrap verification and release gate | Blocked | BOOT-1 to BOOT-7 |
+
+---
+
+## BOOT-1 — Add the admin `ServiceStatusPage` model and editor
+
+**Status:** Ready (not started)
+**Blocked by:** None
+**Blocks:** BOOT-3, BOOT-4
+
+### Task
+
+Give admins a publishable `/status/` page whose content is suitable for a self-contained bootstrap snapshot.
+
+### Acceptance criteria
+
+- [ ] `ServiceStatusPage` exists under Home, `max_count=1`, slug `status`, no subpages.
+- [ ] Body blocks are limited to `header`, `text`, `rich_text`, `list`, `link_list`, `divider`.
+- [ ] Image, embed, card, action, form, script and reusable blocks are unavailable.
+- [ ] `page_theme` is inherited from `StyledPageMixin`.
+- [ ] `last_frozen_at` is present and read-only in the editor.
+- [ ] The editor shows help text explaining the S3 freeze, plain-text fallback and text-only constraints.
+- [ ] `"core.ServiceStatusPage"` is added to `HomePage.subpage_types`.
+- [ ] `status` is not added to `WAGTAIL_RESERVED_ROUTES`.
+- [ ] The page renders at `/status/` while the site is up.
+- [ ] `manage.py check` and migration apply cleanly.
+
+### Expected file changes
+
+- `neuromancers_network/core/models/pages.py`
+- `neuromancers_network/core/models/__init__.py`
+- `neuromancers_network/core/page_blocks.py`
+- `neuromancers_network/core/templates/core/service_status_page.html`
+- `neuromancers_network/core/templates/core/includes/service_status_body.html`
+- one new `core` migration
+
+### Verification
+
+- Handover: `just makemigrations core`
+- Handover: `just manage migrate`
+- Handover: `just manage check`
+
+---
+
+## BOOT-2 — Add the private S3 `bootstrap` storage alias
+
+**Status:** Ready (not started)
+**Blocked by:** None
+**Blocks:** BOOT-4, BOOT-5
+
+### Task
+
+Store the snapshot in the existing private bucket without adding secrets or public exposure.
+
+### Acceptance criteria
+
+- [ ] `STORAGES["bootstrap"]` uses `FileSystemStorage` locally/tests and `S3Storage` in production.
+- [ ] Production uses `AWS_S3_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`.
+- [ ] `location="bootstrap"`, `file_overwrite=True`, `querystring_auth=True`.
+- [ ] S3 connect/read timeouts are 2 seconds; retries capped at 1.
+- [ ] No public ACL, no custom domain, no presigned URL.
+- [ ] `bootstrap-snapshots/` is gitignored.
+- [ ] `docs/infra/storage.md` documents the private prefix and retention behaviour.
+- [ ] No new environment variables or secrets are required.
+
+### Expected file changes
+
+- `config/settings/base.py`
+- `config/settings/production.py`
+- `.gitignore`
+- `docs/infra/storage.md`
+
+### Verification
+
+- Handover: write and read a test object through `storages["bootstrap"]` on staging.
+- Handover: confirm the object is not publicly reachable.
+
+---
+
+## BOOT-3 — Add the JIT CSS adapter and self-contained snapshot renderer
+
+**Status:** Blocked (not started)
+**Blocked by:** BOOT-1, DaisIE JIT upgrade
+**Blocks:** BOOT-4
+
+### Task
+
+Render the admin page with the same JIT CSS pipeline used by normal pages, then inline the compiled CSS into a fully self-contained HTML document.
+
+### Acceptance criteria
+
+- [ ] `core/css_jit.py` exposes `compile_css_for_html(html, *, theme=None) -> str`.
+- [ ] This module is the only place that imports the upgraded DaisIE JIT API.
+- [ ] The adapter returns complete CSS including theme variables and the page’s utility classes.
+- [ ] The adapter enforces a timeout and a maximum CSS size; partial CSS is never returned.
+- [ ] `render_service_status_snapshot(page, revision=None)` renders without request context processors.
+- [ ] The snapshot renderer injects the CSS into a single `<style>` element.
+- [ ] The output contains no `<link rel="stylesheet">`, `<script>`, `src=`, `/static/`, `go:6060`, `http://` or `https://`.
+- [ ] The output starts with `<!DOCTYPE html` or `<html>` and is at most 2 MB.
+- [ ] Theme fonts use system fallbacks; no font CDN links.
+- [ ] Tests use a fake JIT adapter and assert inline CSS, size and absence of external references.
+
+### Expected file changes
+
+- `neuromancers_network/core/css_jit.py` (new)
+- `neuromancers_network/core/bootstrap_page.py` (new)
+- `neuromancers_network/core/templates/core/service_status_page_frozen.html` (new)
+- `neuromancers_network/core/tests/test_css_jit.py`
+- `neuromancers_network/core/tests/test_bootstrap_page.py`
+
+### Notes
+
+The exact upgraded DaisIE API is `UNVERIFIED`. If DaisIE exposes a `render_with_css()` helper, make the adapter a thin wrapper. Do not implement the Go WebSocket protocol in this repo.
+
+---
+
+## BOOT-4 — Freeze on publish via Celery and add the operator command
+
+**Status:** Blocked (not started)
+**Blocked by:** BOOT-1, BOOT-2, BOOT-3
+**Blocks:** BOOT-5
+
+### Task
+
+Freeze the published page asynchronously, retry transient CSS/S3 failures, and give operators a manual rebuild/status path.
+
+### Acceptance criteria
+
+- [ ] `page_published` for `ServiceStatusPage` schedules the freeze with `transaction.on_commit`.
+- [ ] The freeze task is idempotent and has at most 3 retries with backoff.
+- [ ] It renders the published revision, not a later draft.
+- [ ] It writes `bootstrap/service-status.html` as raw UTF-8 HTML.
+- [ ] It updates `last_frozen_at` only after a successful upload.
+- [ ] Render/JIT/S3 failure leaves the previous object and timestamp unchanged.
+- [ ] Publish succeeds even when the sidecar or S3 is unavailable.
+- [ ] `manage.py freeze_bootstrap_page` rebuilds the latest live page or `--page-id`.
+- [ ] `--status` prints page ID, title, `last_frozen_at`, S3 modified time and byte size.
+- [ ] The Celery worker joins `go_internal` in Coolify and production compose.
+- [ ] The previous snapshot remains if the new snapshot fails validation.
+
+### Expected file changes
+
+- `neuromancers_network/core/tasks.py`
+- `neuromancers_network/core/apps.py`
+- `neuromancers_network/core/signals.py`
+- `neuromancers_network/core/management/commands/freeze_bootstrap_page.py`
+- `docker-compose.coolify.yml`
+- `docker-compose.production.yml`
+
+### Verification
+
+- Handover: publish a staging page and run `just manage freeze_bootstrap_page --status`.
+- Handover: stop the Go sidecar, publish, confirm the old snapshot is retained.
+
+---
+
+## BOOT-5 — Serve the S3 snapshot from `BootstrapGateMiddleware`
+
+**Status:** Blocked (not started)
+**Blocked by:** BOOT-2, BOOT-4
+**Blocks:** BOOT-8
+
+### Task
+
+Return the self-contained snapshot while bootstrap is incomplete; fall back to plain text if it is unavailable.
+
+### Acceptance criteria
+
+- [ ] Gate disabled, exempt paths and `COMPLETE` state pass through.
+- [ ] Pending/failed state returns the S3 bytes with `503`, `text/html; charset=utf-8`, `Retry-After: 30`, `Cache-Control: no-store`.
+- [ ] Missing, empty, oversized or invalid object returns exactly the existing plain-text 503.
+- [ ] No `Location` header, no S3 host, no presigned URL.
+- [ ] The gate calls no DB, JIT adapter or Go sidecar.
+- [ ] S3 reads are cached for 30 seconds per worker; failures are cached as `None` for 30 seconds.
+- [ ] `/api/health`, `/api/ready`, `/static/`, `/media/` and `/favicon.ico` remain exempt.
+- [ ] The gate path executes `django_assert_num_queries(0)`.
+
+### Expected file changes
+
+- `neuromancers_network/core/middleware.py`
+- `neuromancers_network/core/bootstrap_page.py`
+- `neuromancers_network/core/tests/test_bootstrap_gate.py`
+
+### Verification
+
+- Handover: staging `MIGRATING`, restart web, `curl -i` a normal page.
+- Handover: remove the staging S3 object, confirm plain-text fallback.
+
+---
+
+## BOOT-6 — Cache bootstrap state in-process
+
+**Status:** Ready (not started)
+**Blocked by:** None
+**Blocks:** BOOT-8
+
+### Task
+
+Remove the per-request `state.json` read while preserving fast visibility of bootstrap completion.
+
+### Acceptance criteria
+
+- [ ] `COMPLETE` is cached indefinitely per `(state_dir, revision)`.
+- [ ] `PENDING` and `FAILED_*` are cached for 1 second.
+- [ ] `write_status()` invalidates the current process cache.
+- [ ] `reset_status_cache()` exists for tests.
+- [ ] `read_status()` remains pure.
+- [ ] Tests cover complete, pending TTL, write invalidation and revision change.
+- [ ] Operator docs explain that simulating `MIGRATING` requires restarting the web container.
+
+### Expected file changes
+
+- `neuromancers_network/core/bootstrap_state.py`
+- `neuromancers_network/core/tests/test_bootstrap_state.py`
+- `docs/infra/operator-guide.md`
+
+### Verification
+
+- Handover: focused pytest for bootstrap state.
+- Handover: staging `MIGRATING` after web restart.
+
+---
+
+## BOOT-7 — Add sidecar health, compile concurrency and streaming limits
+
+**Status:** Blocked (not started)
+**Blocked by:** DaisIE JIT upgrade
+**Blocks:** BOOT-8
+
+### Task
+
+Make the Go CSS sidecar observable and bounded before normal pages and freeze depend on it.
+
+### Acceptance criteria
+
+- [ ] `GET /healthz` returns `200` when the Tailwind binary is available.
+- [ ] The `go` service has a healthcheck.
+- [ ] Concurrent compiles are capped by a semaphore sized to the sidecar’s CPU budget.
+- [ ] Saturation returns a distinct “busy” error rather than spawning unbounded Tailwind processes.
+- [ ] Generated CSS is streamed from the output file, not fully loaded into memory first.
+- [ ] The Django adapter uses a short timeout for live requests and a longer one for freeze.
+- [ ] The sidecar remains non-root (`USER 1001`) and keeps the Red Hat `hi` runtime.
+- [ ] Tests/verification cover health, saturation and a large streamed output.
+
+### Expected file changes
+
+- `go/tailwind/main.go`
+- `compose/production/go/Dockerfile` if runtime changes are needed
+- `docker-compose.coolify.yml`
+- `docker-compose.production.yml`
+- `neuromancers_network/core/css_jit.py`
+
+### Notes
+
+This story exists because JIT compilation is more expensive than serving a static stylesheet. Do not ship JIT without a cache and a concurrency cap.
+
+---
+
+## BOOT-8 — End-to-end bootstrap verification and release gate
+
+**Status:** Blocked (not started)
+**Blocked by:** BOOT-1 to BOOT-7
+**Blocks:** Release
+
+### Task
+
+Prove the complete publish → freeze → bootstrap → fallback path and document rollback.
+
+### Acceptance criteria
+
+- [ ] Publishing `/status/` produces a self-contained snapshot with inline CSS.
+- [ ] The snapshot contains no external URL, stylesheet link, script, image or sidecar reference.
+- [ ] `MIGRATING` serves the HTML snapshot with the required headers.
+- [ ] Missing/invalid S3 object serves exact plain text.
+- [ ] JIT failure, sidecar failure and S3 failure all leave the previous snapshot intact.
+- [ ] Publish succeeds in every failure case.
+- [ ] Gate path performs no DB query and never calls JIT/sidecar.
+- [ ] Rollback to the previous gate code restores plain-text 503.
+- [ ] Docs cover operator commands, failure modes and reverse-migration data loss.
+- [ ] `manage.py check` and focused tests pass.
+
+### Expected file changes
+
+- `docs/infra/operator-guide.md`
+- `docs/infra/deployment-pipeline.md`
+- `docs/infra/storage.md`
+- release notes
+
+### Verification handovers
+
+- Focused pytest for `test_bootstrap_*`, `test_css_jit` and `test_freeze_command`.
+- Staging deploy with `MIGRATING` and S3 object present/absent.
+- Staging publish with the sidecar stopped.
+- `just manage freeze_bootstrap_page --status`.
+
+---
+
+# Epic: Platform headroom and dependency reduction
+
+## Locked decisions
+
+- Every item is `REASONED`; no percentage or RSS claim is valid until measured.
+- One logical change per story.
+- No new dependency for caching; use the existing Redis cache.
+- Cache plain strings/dicts, never pickled model instances.
+- Cache only global data; no user-specific or full-page caching without a separate design.
+- `django-hurricane`, Podman and `django-freeze` are not part of this epic.
+- JIT compilation must be cached and concurrency-limited before normal traffic depends on it.
+- Remove dependencies/services with no caller in this repository or CI. Do not keep aspirational infrastructure.
+
+## Status overview
+
+| ID | Story | Status | Blocked by |
+|---|---|---|---|
+| OPT-1 | Record query and RSS baselines | Ready | — |
+| OPT-2 | Load localization once per request | Ready | — |
+| OPT-3 | Switch sessions to `cached_db` and add Redis timeouts | Ready | — |
+| OPT-4 | Cache the ban-enforcement flag | Ready | — |
+| OPT-5 | Cache and single-flight JIT CSS compilation | Blocked | DaisIE JIT upgrade, BOOT-7 |
+| OPT-6 | Cache base-template theme, favicon and setting chrome | Blocked | OPT-5 |
+| OPT-7 | Prefetch meeting/peer relations and cache review stats | Ready | — |
+| OPT-8 | Cache analytics, calendar feeds and taxonomy choices | Ready | — |
+| OPT-9 | Stream data exports and bulk-write ledgers/notifications | Ready | — |
+| OPT-10 | Cap process memory with Gunicorn/Celery/S3 settings | Ready | — |
+| OPT-11 | Add indexes only from measured query plans | Ready | OPT-1 |
+| OPT-12 | Verify headroom and publish the measurement report | Blocked | OPT-1 to OPT-11 |
+
+---
+
+## OPT-1 — Record query and RSS baselines
+
+**Status:** Ready (not started)
+**Blocked by:** None
+**Blocks:** OPT-11, OPT-12
+
+### Task
+
+Create a repeatable baseline before changing anything.
+
+### Acceptance criteria
+
+- [ ] `docs/platform/performance-baseline.md` records query counts for `/`, a `StandardPage` and `/dashboard/`.
+- [ ] It records Gunicorn/Celery RSS at idle and after a representative load.
+- [ ] It lists `PERF-SENSITIVE` paths and the exact commands used.
+- [ ] No production code is optimized in this story.
+- [ ] The baseline is reproducible from the documented handover.
+
+### Expected file changes
+
+- `docs/platform/performance-baseline.md` (new)
+- optional focused test helper only
+
+### Verification
+
+- Handover: staging `docker stats --no-stream`, cgroup `memory.peak`, debug-toolbar SQL counts.
+
+---
+
+## OPT-2 — Load localization once per request
+
+**Status:** Ready (not started)
+**Blocked by:** None
+
+### Task
+
+Remove the duplicate `get_localization()` Redis read in `LocalizationMiddleware`.
+
+### Acceptance criteria
+
+- [ ] `available_language_choices(data=None)` accepts an already-loaded dict.
+- [ ] `LocalizationMiddleware` passes the dict it already loaded.
+- [ ] One request performs one localization cache read.
+- [ ] Existing callers keep their current behaviour.
+- [ ] Tests assert the single fetch and unchanged language selection.
+
+### Expected file changes
+
+- `neuromancers_network/core/i18n.py`
+- `neuromancers_network/core/middleware.py`
+- `neuromancers_network/core/tests/test_middleware.py`
+
+---
+
+## OPT-3 — Switch sessions to `cached_db` and add Redis timeouts
+
+**Status:** Ready (not started)
+**Blocked by:** None
+
+### Task
+
+Reduce DB session reads while preserving the `django_session` rows used by active-session tooling.
+
+### Acceptance criteria
+
+- [ ] `SESSION_ENGINE="django.contrib.sessions.backends.cached_db"`.
+- [ ] `SESSION_CACHE_ALIAS="default"`.
+- [ ] Redis cache options include connect/socket timeouts.
+- [ ] `users/sessions.active_session_keys` and revocation still work against DB rows.
+- [ ] A Redis outage degrades to DB reads rather than failing authentication.
+- [ ] Tests cover login, session read and revocation.
+
+### Expected file changes
+
+- `config/settings/base.py`
+- `config/settings/production.py`
+- `neuromancers_network/users/tests/test_sessions.py`
+
+### Notes
+
+Do not use the pure `cache` session backend; it removes the DB rows that session management depends on.
+
+---
+
+## OPT-4 — Cache the ban-enforcement flag
+
+**Status:** Ready (not started)
+**Blocked by:** None
+
+### Task
+
+Stop querying `BanSettings` on every request when IP enforcement is disabled.
+
+### Acceptance criteria
+
+- [ ] `BanMiddleware` reads a cached boolean with a 60-second TTL.
+- [ ] `BanSettings` save/delete invalidates the cache.
+- [ ] Cache failure falls back to the DB.
+- [ ] Enforcement-off requests perform no `BanSettings` query once warm.
+- [ ] Tests cover off, on and invalidation.
+
+### Expected file changes
+
+- `neuromancers_network/moderation/middleware.py`
+- `neuromancers_network/moderation` signal wiring
+- `neuromancers_network/moderation/tests/` or `core/tests/test_middleware.py`
+
+---
+
+## OPT-5 — Cache and single-flight JIT CSS compilation
+
+**Status:** Blocked (not started)
+**Blocked by:** DaisIE JIT upgrade, BOOT-7
+
+### Task
+
+Ensure JIT compilation happens on cache misses, not on every request.
+
+### Acceptance criteria
+
+- [ ] Cache key includes class set, theme version and DaisIE/renderer version.
+- [ ] Compiled CSS is stored in Redis with a long TTL and versioned key.
+- [ ] A distributed lock prevents duplicate compiles for the same key.
+- [ ] Sidecar saturation returns a bounded error.
+- [ ] The freeze task reuses a warm cache entry.
+- [ ] Tests cover hit, miss, lock contention and invalidation.
+
+### Expected file changes
+
+- `neuromancers_network/core/css_jit.py`
+- Redis cache settings
+- `go/tailwind/main.go` integration if not handled by DaisIE
+
+### Notes
+
+If upgraded DaisIE already provides this cache, tune and test it instead of building a second layer.
+
+---
+
+## OPT-6 — Cache base-template theme, favicon and setting chrome
+
+**Status:** Blocked (not started)
+**Blocked by:** OPT-5
+
+### Task
+
+Remove repeated global queries from the base template after the JIT migration.
+
+### Acceptance criteria
+
+- [ ] Theme CSS, alternate-theme metadata and favicon output are cached only where JIT does not already provide equivalent caching.
+- [ ] Cached values are strings/dicts, not model instances.
+- [ ] Theme/favicon/settings save/delete signals invalidate relevant keys.
+- [ ] Cache miss falls back to the current computation.
+- [ ] Query-budget tests show a reduction without visual changes.
+
+### Expected file changes
+
+- `neuromancers_network/core/context_processors.py`
+- `neuromancers_network/templates/base.html`
+- `neuromancers_network/core/templatetags/` (new cache tags if still needed)
+- `neuromancers_network/core/apps.py`
+
+### Notes
+
+Reassess after DaisIE JIT. Some of this may be obsolete.
+
+---
+
+## OPT-7 — Prefetch meeting/peer relations and cache review stats
+
+**Status:** Ready (not started)
+**Blocked by:** None
+
+### Task
+
+Remove likely N+1s on feed and detail pages.
+
+### Acceptance criteria
+
+- [ ] `published_meetings` and `approved_peers` prefetch languages, countries and tags where templates read them.
+- [ ] `review_stats` is cached per peer for 60 seconds, or its queries are combined.
+- [ ] Query-budget tests cover a meeting feed, a peer feed and a detail page.
+- [ ] Hidden/blocked visibility rules are unchanged.
+
+### Expected file changes
+
+- `neuromancers_network/meetings/selectors.py`
+- `neuromancers_network/peers/selectors.py`
+- `neuromancers_network/core/tests/test_query_budget.py`
+
+---
+
+## OPT-8 — Cache analytics, calendar feeds and taxonomy choices
+
+**Status:** Ready (not started)
+**Blocked by:** None
+
+### Task
+
+Reduce repeated aggregate and choice queries.
+
+### Acceptance criteria
+
+- [ ] Platform metrics and chart series are cached per period/metric for 5 minutes.
+- [ ] Calendar ICS output is cached per token for 30–60 seconds.
+- [ ] Taxonomy choice functions are cached with invalidation or short TTL.
+- [ ] Admin changes become visible within the documented TTL.
+- [ ] Tests cover cache hits and invalidation.
+
+### Expected file changes
+
+- `neuromancers_network/analytics/metrics.py`
+- `neuromancers_network/analytics/blocks.py`
+- `neuromancers_network/core/views/calendar.py`
+- `neuromancers_network/taxonomy/selectors.py`
+
+---
+
+## OPT-9 — Stream data exports and bulk-write ledgers/notifications
+
+**Status:** Ready (not started)
+**Blocked by:** None
+
+### Task
+
+Bound Celery worker memory on large exports and batch writes.
+
+### Acceptance criteria
+
+- [ ] Data export ZIP is written to a temporary file or streamed to S3, not fully held in `BytesIO`.
+- [ ] Ledger backfill uses bounded batches.
+- [ ] Notification fan-out uses `bulk_create` where idempotency permits.
+- [ ] Idempotency and retry behaviour are preserved.
+- [ ] Tests cover large export memory bound and duplicate prevention.
+
+### Expected file changes
+
+- `neuromancers_network/moderation/export.py`
+- `neuromancers_network/analytics/services.py`
+- `neuromancers_network/inbox/signals.py` / tasks
+
+---
+
+## OPT-10 — Cap process memory with Gunicorn/Celery/S3 settings
+
+**Status:** Ready (not started)
+**Blocked by:** None
+
+### Task
+
+Add low-risk memory caps without changing application behaviour.
+
+### Acceptance criteria
+
+- [ ] `WEB_CONCURRENCY`/`NUM_THREADS` are chosen from measured vCPU/RSS, not guessed.
+- [ ] Gunicorn has `--max-requests` and jitter.
+- [ ] Celery worker has `--max-tasks-per-child`.
+- [ ] `MALLOC_ARENA_MAX=2` is set for the Django/Celery images.
+- [ ] `AWS_S3_MAX_MEMORY_SIZE` is reduced from 100 MB with upload tests.
+- [ ] No OOM or failed upload in staging.
+
+### Expected file changes
+
+- `compose/production/django/start`
+- `compose/production/django/celery/worker/start`
+- `docker-compose.coolify.yml`
+- `config/settings/production.py`
+
+---
+
+## OPT-11 — Add indexes only from measured query plans
+
+**Status:** Ready (not started)
+**Blocked by:** OPT-1
+
+### Task
+
+Use `EXPLAIN` to justify composite indexes.
+
+### Acceptance criteria
+
+- [ ] `EXPLAIN` evidence is recorded for each proposed index.
+- [ ] Candidates include provider room lookups, review aggregates and booking/request lists.
+- [ ] Migrations add only indexes that change the plan.
+- [ ] Duplicate/redundant indexes are removed.
+- [ ] Query-budget tests cover the affected paths.
+
+### Expected file changes
+
+- model `Meta.indexes`
+- one or more migrations
+- `docs/platform/performance-baseline.md`
+
+---
+
+## OPT-12 — Verify headroom and publish the measurement report
+
+**Status:** Blocked (not started)
+**Blocked by:** OPT-1 to OPT-11
+**Blocks:** Release
+
+### Task
+
+Compare the baseline with the actual results and reject regressions.
+
+### Acceptance criteria
+
+- [ ] Query counts, p95 and RSS are recorded before/after.
+- [ ] Any cache with negligible benefit is removed.
+- [ ] No claim is made without a command result.
+- [ ] Remaining candidates are moved to a backlog with reasons.
+- [ ] Rollback notes exist for each configuration change.
+
+### Expected file changes
+
+- `docs/platform/performance-baseline.md`
+- release notes
+
+---
+
+# Epic: Build context, dependency and image hygiene
+
+## Locked decisions
+
+- CI builds only what is deployed: `django`, `postgres`, `go`.
+- The legacy production compose ingress is retired; Coolify owns production ingress.
+- Any service or dependency with no caller in this repo/CI is removed.
+- Build context and final images contain runtime files only.
+- Layer count is a review criterion; target ≤10 layers in the Django run stage.
+- Prefer Red Hat hardened images (`registry.access.redhat.com/hi/*`) where the runtime and Python wheels work; otherwise pin the official image by digest and document the exception.
+- No floating `:latest`, `:dev` or `:stable` tags in production.
+- Runtime containers run non-root, with dropped capabilities and `no-new-privileges` where compatible.
+- CI publishes SBOM/provenance and verifies the image it deploys.
+
+## Status overview
+
+| ID | Story | Status | Blocked by |
+|---|---|---|---|
+| BLD-1 | Retire legacy production compose and unused services | Ready | — |
+| BLD-2 | Remove unused Python dependencies and apps | Ready | — |
+| BLD-3 | Exclude non-runtime files from build context and image | Ready | — |
+| BLD-4 | Optimise Dockerfile layers and runtime contents | Ready | BLD-3 |
+| BLD-5 | Adopt hardened/pinned base images where possible | Blocked | BLD-4 |
+| BLD-6 | Harden runtime containers | Blocked | BLD-4, BLD-5 |
+| BLD-7 | Add supply-chain attestations and build verification | Blocked | BLD-1 to BLD-6 |
+
+---
+
+## BLD-1 — Retire legacy production compose and unused services
+
+**Status:** Ready (not started)
+**Blocked by:** None
+**Blocks:** BLD-5, BLD-6, BLD-7
+
+### Task
+
+Make the deploy/build surface match what Coolify actually runs.
+
+### Acceptance criteria
+
+- [ ] `docker-bake.hcl` defines `django`, `postgres` and `go` targets for CI.
+- [ ] CI uses `files: docker-bake.hcl`; image tags/targets are unchanged.
+- [ ] Legacy `docker-compose.production.yml` services `traefik`, `flower` and `awscli` are removed.
+- [ ] `production_traefik` volume and port `5555` are removed.
+- [ ] `compose/production/traefik/`, `compose/production/aws/` and unused postgres maintenance scripts are deleted if no caller remains.
+- [ ] `docker-compose.ci.yml` is deleted if unused.
+- [ ] `flower` production service, start script and production dependency are removed or moved to dev.
+- [ ] `.github/dependabot.yml` no longer watches deleted directories.
+- [ ] Backups still work via the host AWS CLI and `infra/scripts/backup.sh`.
+- [ ] Docs no longer reference `/flower` or the legacy Traefik image.
+
+### Expected file changes
+
+- `docker-bake.hcl` (new)
+- `docker-compose.production.yml` (delete or reduce to build-only)
+- `docker-compose.ci.yml`
+- `compose/production/traefik/`
+- `compose/production/aws/`
+- `compose/production/postgres/maintenance/`
+- `.github/workflows/ci.yml`
+- `.github/dependabot.yml`
+- `docs/infra/secure-domain-plan.md`
+
+### Verification
+
+- Handover: `docker buildx bake -f docker-bake.hcl django postgres go --print`.
+- Handover: CI docker job succeeds and pushes the same tags.
+- Handover: backup workflow still completes.
+
+---
+
+## BLD-2 — Remove unused Python dependencies and apps
+
+**Status:** Ready (not started)
+**Blocked by:** None
+**Blocks:** BLD-7
+
+### Task
+
+Remove dependencies that do not participate in runtime, tests or CI.
+
+### Acceptance criteria
+
+- [ ] `rg` evidence is recorded for each removal.
+- [ ] `django-cors-headers` is removed if no CORS origins are configured or required.
+- [ ] `django-filter` is removed if no direct caller exists.
+- [ ] `django-model-utils` is removed if no caller exists.
+- [ ] `python-slugify` is removed if only Django’s `slugify` is used.
+- [ ] `django-smart-ratelimit` is removed or replaced by a local `client_ip` helper if its middleware is not enabled.
+- [ ] `flower` is dev-only or removed.
+- [ ] `django-auditlog` is audited; remove only if no tables/data are required, otherwise document why it stays.
+- [ ] `faker` stays if staging demo-data generation is required.
+- [ ] Removed apps are removed from `INSTALLED_APPS`/`MIDDLEWARE`.
+- [ ] `uv lock` is regenerated by the tool, never edited by hand.
+- [ ] Tests, `manage.py check` and image build pass.
+
+### Expected file changes
+
+- `pyproject.toml`
+- `uv.lock`
+- `config/settings/base.py`
+- `neuromancers_network/core/audit.py` if smart-ratelimit is replaced
+- `docs/platform/configuration.md`
+
+### Notes
+
+Removing `django-auditlog` may drop audit tables. Treat that as a data-loss decision, not a cleanup.
+
+---
+
+## BLD-3 — Exclude non-runtime files from build context and image
+
+**Status:** Ready (not started)
+**Blocked by:** None
+**Blocks:** BLD-4
+
+### Task
+
+Stop shipping repository tooling, docs, tests and local-only files.
+
+### Acceptance criteria
+
+- [ ] `.dockerignore` excludes `infra/`, `.claude/`, `.continue/`, `.qwen/`, `.windsurf/`, `.vscode/`, `package.json`, `package-lock.json`, `docker-compose*.yml`, `justfile`, `.env.example`, `.pre-commit-config.yaml`, `.readthedocs.yml`, `.actrc`.
+- [ ] `docs/`, `tests/`, `go/`, `node_modules/`, `staticfiles/` remain excluded.
+- [ ] Build-stage cleanup removes any remaining non-runtime files before the final copy.
+- [ ] `/app` contains no `infra/`, `tests/`, `docs/`, `go/`, `node_modules/` or package tooling.
+- [ ] Docker build context size is recorded before/after.
+- [ ] Runtime scripts under `compose/` are copied explicitly; the rest of `compose/` is not in the image.
+
+### Expected file changes
+
+- `.dockerignore`
+- `compose/production/django/Dockerfile`
+- `compose/local/django/Dockerfile`
+- docs with context-size evidence
+
+### Verification
+
+- Handover: `docker build` and `docker run --rm <image> find /app -maxdepth 2`.
+- Handover: record build-context size.
+
+---
+
+## BLD-4 — Optimise Dockerfile layers and runtime contents
+
+**Status:** Ready (not started)
+**Blocked by:** BLD-3
+**Blocks:** BLD-5, BLD-6
+
+### Task
+
+Reduce rebuild surface and run-stage layers without changing behaviour.
+
+### Acceptance criteria
+
+- [ ] All `COPY + sed + chmod` script pairs are replaced by `COPY --chmod=0755` or a single normalisation step.
+- [ ] `.gitattributes` enforces LF for container scripts.
+- [ ] User creation, log/state directories and ownership are combined into one layer.
+- [ ] `compilemessages` runs in the build stage; `gettext` is not in the runtime image.
+- [ ] Runtime uses `libpq5`, not `libpq-dev`.
+- [ ] `wait-for-it` is removed if the entrypoint can use a bounded shell wait.
+- [ ] `collectstatic` moves to the build stage where feasible; runtime does not write `/app/staticfiles`.
+- [ ] Redundant `RUN chown` after `COPY --chown` is removed.
+- [ ] Django run stage has ≤10 layers, verified with `docker history`.
+- [ ] Image size and build time are recorded before/after.
+- [ ] `manage.py check`, focused tests and a container smoke test pass.
+
+### Expected file changes
+
+- `compose/production/django/Dockerfile`
+- `compose/local/django/Dockerfile`
+- `compose/local/docs/Dockerfile` where applicable
+- `.gitattributes`
+- `compose/production/django/start`
+- `compose/production/django/entrypoint`
+
+### Verification
+
+- Handover: `docker history --no-trunc <image>`.
+- Handover: `docker run --rm <image> python manage.py check`.
+- Handover: staging deploy.
+
+---
+
+## BLD-5 — Adopt hardened/pinned base images where possible
+
+**Status:** Blocked (not started)
+**Blocked by:** BLD-4
+**Blocks:** BLD-6, BLD-7
+
+### Task
+
+Extend the Red Hat hardened-image approach beyond the Go sidecar without breaking Python 3.14 or native wheels.
+
+### Acceptance criteria
+
+- [ ] Go continues to use `registry.access.redhat.com/hi/*` and is pinned by digest.
+- [ ] `hi/python` or a UBI minimal Python 3.14 equivalent is evaluated for Django.
+- [ ] If compatible, Django runtime switches; if not, the Debian slim image is pinned by digest and the reason is documented.
+- [ ] Postgres and Redis are evaluated for `hi/*` equivalents; otherwise official images are digest-pinned.
+- [ ] `tsdproxy:dev`, `gatus:stable` and `redis:8.8` are replaced with pinned release digests.
+- [ ] No production image uses a floating tag.
+- [ ] Native wheels (`psycopg[c]`, Pillow, argon2) and `uv` installs are verified.
+- [ ] Container smoke tests pass on amd64 and arm64 where applicable.
+
+### Expected file changes
+
+- all Dockerfiles
+- `docker-compose.coolify.yml`
+- `docker-compose.production.yml`/bake file
+- `.github/dependabot.yml`
+- `docs/infra/deployment-pipeline.md`
+
+### Notes
+
+Red Hat hardened image availability/licensing and Python 3.14 support are `UNVERIFIED`; the story is complete only with an explicit compatibility result and a documented fallback.
+
+---
+
+## BLD-6 — Harden runtime containers
+
+**Status:** Blocked (not started)
+**Blocked by:** BLD-4, BLD-5
+
+### Task
+
+Apply least privilege to the Django, Celery and Go containers.
+
+### Acceptance criteria
+
+- [ ] Django/Celery run as the existing non-root `django` user.
+- [ ] Go runs as `USER 1001`.
+- [ ] `cap_drop: ["ALL"]` where compatible.
+- [ ] `security_opt: ["no-new-privileges:true"]`.
+- [ ] `read_only: true` where compatible, with explicit writable `tmpfs`/volumes for `/tmp`, logs and bootstrap state.
+- [ ] No secrets are baked into images or compose defaults.
+- [ ] Postgres/Redis exceptions are documented if they cannot be read-only.
+- [ ] Healthchecks still work.
+- [ ] Staging smoke tests and a deploy/rollback pass.
+
+### Expected file changes
+
+- `docker-compose.coolify.yml`
+- `docker-compose.production.yml`/bake file
+- `compose/production/django/Dockerfile`
+- `compose/production/go/Dockerfile`
+- docs
+
+---
+
+## BLD-7 — Add supply-chain attestations and build verification
+
+**Status:** Blocked (not started)
+**Blocked by:** BLD-1 to BLD-6
+**Blocks:** Release
+
+### Task
+
+Make image contents and provenance verifiable before deploy.
+
+### Acceptance criteria
+
+- [ ] CI bake publishes SBOM and provenance attestations.
+- [ ] Images are pinned by digest in deploy verification.
+- [ ] A vulnerability scan runs on `django`, `postgres` and `go`.
+- [ ] The CI build reports image size, layer count and build time.
+- [ ] Deploy verifies the expected digest/SHA, not only the tag.
+- [ ] Removed services are absent from bake targets.
+- [ ] Docs record how to reproduce and verify the build.
+- [ ] Release gate fails on missing SBOM or provenance.
+
+### Expected file changes
+
+- `.github/workflows/ci.yml`
+- `.github/workflows/deploy.yml`
+- `docker-bake.hcl`
+- `docs/infra/deployment-pipeline.md`
+
+---
+
 ## Backlog (not scheduled in this release)
 
 These are explicitly out of the current local-only scope:
