@@ -106,6 +106,7 @@ THIRD_PARTY_APPS = [
 ALLAUTH_APPS = [
     "allauth",
     "allauth.account",
+    "allauth.usersessions",
 ]
 
 WAGTAIL_APPS = [
@@ -221,6 +222,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
+    "allauth.usersessions.middleware.UserSessionsMiddleware",
     "wagtail.contrib.redirects.middleware.RedirectMiddleware",
 ]
 # htmx support for daisIE feeds, actions and form blocks.
@@ -229,6 +231,8 @@ MIDDLEWARE.append("django_htmx.middleware.HtmxMiddleware")
 MIDDLEWARE.append("wagtail_daisIE.middleware.ArbitraryCSSMiddleware")
 # IP-ban enforcement (shadow mode until enabled in Ban Settings).
 MIDDLEWARE.append("neuromancers_network.moderation.middleware.BanMiddleware")
+
+SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
 
 # STATIC
 # ------------------------------------------------------------------------------
@@ -452,6 +456,8 @@ ACCOUNT_FORMS = {
     "add_email": "neuromancers_network.users.forms.AddEmailForm",
 }
 
+USERSESSIONS_TRACK_ACTIVITY = True
+
 # dj-stripe
 # ------------------------------------------------------------------------------
 # https://dj-stripe.dev/dj-stripe/2.11/reference/settings/#djstripe_foreign_key_to_field
@@ -492,6 +498,7 @@ WAGTAIL_RESERVED_ROUTES = [
     "3rdparty",
     ".well-known",
     "admin",
+    "account",
     "accounts",
     "api",
     "clients",

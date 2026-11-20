@@ -82,7 +82,8 @@ urlpatterns = [
     # Media
     *static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT),
     # Allauth
-    path("", include("allauth.urls")),
+    path("account/sessions", include("allauth.usersessions.urls")),
+    path("", include("allauth.account.urls")),
     # Wagtail Pages (catch-all)
     path("", include(wagtail_urls)),
 ]

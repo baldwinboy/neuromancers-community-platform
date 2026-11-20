@@ -33,7 +33,7 @@
 
 ## SESS-1 — Install and configure `allauth.usersessions`
 
-**Status:** Ready (not started)
+**Status:** Done
 **Blocked by:** None
 **Blocks:** SESS-2, SESS-3
 
@@ -43,17 +43,17 @@ Install the allauth user-sessions app, enable tracking, and make the session bac
 
 ### Acceptance criteria
 
-- [ ] `allauth.usersessions` is present in `ALLAUTH_APPS`.
-- [ ] `allauth.usersessions.middleware.UserSessionsMiddleware` is installed after `allauth.account.middleware.AccountMiddleware`.
-- [ ] `USERSESSIONS_TRACK_ACTIVITY = True`.
-- [ ] `SESSION_ENGINE = "django.contrib.sessions.backends.db"` is explicit.
-- [ ] `"account"` is present in `WAGTAIL_RESERVED_ROUTES`.
-- [ ] `"sessions"` is **not** reserved; it remains the public `MeetingIndexPage`.
-- [ ] `manage.py migrate` applies `usersessions.0001_initial`.
-- [ ] `manage.py check` passes.
-- [ ] An authenticated request creates a `UserSession` row.
-- [ ] A Wagtail admin login creates a `UserSession` row on the next request.
-- [ ] The public `/sessions/` page is unaffected.
+- [X] `allauth.usersessions` is present in `ALLAUTH_APPS`.
+- [X] `allauth.usersessions.middleware.UserSessionsMiddleware` is installed after `allauth.account.middleware.AccountMiddleware`.
+- [X] `USERSESSIONS_TRACK_ACTIVITY = True`.
+- [X] `SESSION_ENGINE = "django.contrib.sessions.backends.db"` is explicit.
+- [X] `"account"` is present in `WAGTAIL_RESERVED_ROUTES`.
+- [X] `"sessions"` is **not** reserved; it remains the public `MeetingIndexPage`.
+- [X] `manage.py migrate` applies `usersessions.0001_initial`.
+- [X] `manage.py check` passes.
+- [X] An authenticated request creates a `UserSession` row.
+- [X] A Wagtail admin login creates a `UserSession` row on the next request.
+- [X] The public `/sessions/` page is unaffected.
 
 ### Expected file changes
 
@@ -74,7 +74,7 @@ Install the allauth user-sessions app, enable tracking, and make the session bac
 
 ## SESS-2 — Mount session management at `/account/sessions/` without shadowing `/sessions/`
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** SESS-1
 **Blocks:** SESS-4, SESS-5
 
@@ -84,12 +84,12 @@ Replace the blanket `allauth.urls` include with explicit allauth URLconfs so acc
 
 ### Acceptance criteria
 
-- [ ] `reverse("account_login")` remains `/login/`.
-- [ ] `reverse("usersessions_list")` is `/account/sessions/`.
-- [ ] `/sessions/` resolves to the existing `MeetingIndexPage`, not the allauth session list.
-- [ ] `/account/sessions/` requires authentication.
-- [ ] A comment documents that MFA/socialaccount URLconfs must be added explicitly if those apps are enabled.
-- [ ] A regression test asserts the public `/sessions/` page is not shadowed.
+- [X] `reverse("account_login")` remains `/login/`.
+- [X] `reverse("usersessions_list")` is `/account/sessions/`.
+- [X] `/sessions/` resolves to the existing `MeetingIndexPage`, not the allauth session list.
+- [X] `/account/sessions/` requires authentication.
+- [X] A comment documents that MFA/socialaccount URLconfs must be added explicitly if those apps are enabled.
+- [X] A regression test asserts the public `/sessions/` page is not shadowed.
 
 ### Expected file changes
 
