@@ -3092,3 +3092,621 @@ These are explicitly out of the current local-only scope:
 - Including `UserSession` metadata in the member data export.
 - Upstream `django-allauth` changes: configurable `USERSESSIONS_URL_PREFIX`, `end_all_sessions` browser flow, per-session browser UI.
 - Upstream `wagtail-daisIE` changes: admin-designable sessions page and DaisyUI element overrides for tables/badges.
+
+---
+
+# Epic: Content seed rewrite, destructive content reset and UI/UX standards
+
+## Locked decisions
+
+- Wagtail/DaisIE content is reset to a known, code-owned state: pages, form pages/fields/submissions, feeds, menus, themes, help, email templates, allauth overrides, auth-page overrides, error pages and reusable blocks.
+- Users, profiles, meetings, bookings, refunds, reviews, payments, notifications, calendar tokens, settings and media are **not** reset.
+- `Care Providers` is the first feed seeded after resetting the feed identity sequence, so it receives `id = 1`.
+- Feeds gain an explicit `title` upstream. `title` is Title Case; `name` is its slugified stable key.
+- The home page is the only exception to the column layout: the marquee sits outside the centred column.
+- All other page bodies are one `ColumnBlock` with `w-full`, `max-w-7xl`, `ml-auto`, `mr-auto`, `p-4`.
+- Seeded content uses the theme’s default background and foreground. No page-level or block-level colour overrides are seeded unless explicitly listed.
+- Retired pages: `meetings`, `diary`, `explore` and `edit-profile`.
+- Keep the marketing `join-the-network` page. Restore the application form as `care-provider-application`.
+- Keep only the `sessions` meeting index.
+- Keep both `neuromancers` and `Other Mode` themes.
+- Seed the new Care Provider Application copy and fields from this roadmap; do not reuse the dead form page’s fields.
+- Populate the missing booking form.
+- Terms URL and application support email are code constants with explicit TODO comments.
+- Coordinate with PROF-8 (remove `edit-profile`), NOTIF-4/NOTIF-6 (notifications feed/page/menu) and CAL-11 (calendar seed content). This epic must not reintroduce retired UI.
+
+## Coordination notes
+
+- This epic is destructive. Take a database snapshot before running `reset_content --yes` in any shared environment.
+- `reset_content` must not use `TRUNCATE ... CASCADE`; use ORM deletion plus explicit sequence reset for feeds.
+- Allauth page overrides are treated as DaisIE content: wiped and reseeded from the imported staging snapshot.
+- The application form content includes placeholders for `CARE_PROVIDER_TERMS_URL` and `PEER_APPLICATION_SUPPORT_EMAIL`; changing them later must not require editing multiple seed modules.
+- `seed_pages --force` and `seed_dashboard --force` remain valid deployment commands during the transition, but both delegate to the shared seed package.
+- The epic must not change the external contract of `/sessions/` or any account URLs.
+
+## Status overview
+
+| ID | Story | Status | Blocked by |
+|---|---|---|---|
+| SEED-1 | Add `Feed.title` upstream and bump the dependency | Ready | — |
+| SEED-2 | Introduce the shared seed package and content-column helpers | Ready | — |
+| SEED-3 | Add the destructive `reset_content` command | Blocked | SEED-2 |
+| SEED-4 | Seed both DaisyUI themes | Blocked | SEED-2 |
+| SEED-5 | Rewrite feed definitions with title/name and fixed IDs | Blocked | SEED-1, SEED-2 |
+| SEED-6 | Rewrite the page tree and retire legacy pages | Blocked | SEED-2, SEED-5 |
+| SEED-7 | Seed the Care Provider Application and success page | Blocked | SEED-6 |
+| SEED-8 | Seed the missing booking form | Blocked | SEED-6 |
+| SEED-9 | Seed the home page and menu changes | Blocked | SEED-6 |
+| SEED-10 | Apply the column layout and default-colour standards | Blocked | SEED-2, SEED-6 |
+| SEED-11 | Seed help, email, auth-page overrides and error pages | Blocked | SEED-3, SEED-4 |
+| SEED-12 | Documentation and operational notes | Blocked | SEED-1 to SEED-11 |
+| SEED-13 | End-to-end verification and release gate | Blocked | SEED-1 to SEED-12 |
+
+---
+
+## SEED-1 — Add `Feed.title` upstream and bump the dependency
+
+**Status:** Ready (not started)
+**Blocked by:** None
+**Blocks:** SEED-5, SEED-13
+
+### Task
+
+As a maintainer, I want feeds to have a human-readable title separate from their stable slug key so that seeded feed names are not kebab-case in the UI.
+
+### Acceptance criteria
+
+- [ ] `wagtail_daisIE.feeds.models.Feed` has a `title` field.
+- [ ] `name` remains the unique stable key and is slugified.
+- [ ] `Feed.__str__` returns `title or name`.
+- [ ] The Wagtail admin feed list and chooser display `title`.
+- [ ] A data migration backfills `title` from `name` using `kebab_to_sentence`.
+- [ ] Admin validation prevents duplicate titles where it would be ambiguous.
+- [ ] Upstream tests cover title/name distinction, `__str__`, admin display and backfill.
+- [ ] The project dependency pin and `uv.lock` are updated via the normal dependency handover.
+- [ ] `manage.py check` and `makemigrations --check` pass after the bump.
+
+### Expected file changes
+
+- `/Users/giraffe/daisie/wagtail_daisIE/feeds/models.py`
+- `/Users/giraffe/daisie/wagtail_daisIE/feeds/migrations/`
+- `/Users/giraffe/daisie/tests/`
+- `pyproject.toml`
+- `uv.lock` (generated)
+
+### Notes
+
+This is an upstream prerequisite. Do not add a project-local migration against a third-party table.
+
+---
+
+## SEED-2 — Introduce the shared seed package and content-column helpers
+
+**Status:** Ready (not started)
+**Blocked by:** None
+**Blocks:** SEED-3, SEED-4, SEED-5, SEED-6, SEED-10
+
+### Task
+
+As a maintainer, I want one seed package and one content-column helper so that every seeder uses the same block, layout and link conventions.
+
+### Acceptance criteria
+
+- [ ] New `neuromancers_network/core/seed/` package exists with `blocks.py`, `feeds.py`, `pages.py`, `forms.py`, `menus.py`, `themes.py`, `auth_pages.py`, `errors.py` and `content.py`.
+- [ ] `blocks.py` exposes `stream_data()`, `block()`, `link_destination()` and `content_column()`.
+- [ ] `content_column()` emits `w-full`, `max-w-7xl`, `ml-auto`, `mr-auto` and `p-4`.
+- [ ] `link_destination(url)` returns `link_dynamic` for strings containing `{{ ... }}`, otherwise `link_url`.
+- [ ] A `default_design()` helper returns an empty design value and is the default for seeded text, cards and containers.
+- [ ] The package contains no Django model imports at module import time where a circular import is possible.
+- [ ] Existing `seed_pages` and `seed_dashboard` helpers are migrated to the shared builders without changing their command names.
+- [ ] Tests cover column values, dynamic-vs-static links and empty default designs.
+
+### Expected file changes
+
+- `neuromancers_network/core/seed/` (new package)
+- `neuromancers_network/core/management/commands/seed_pages.py`
+- `neuromancers_network/core/management/commands/seed_dashboard.py`
+- `neuromancers_network/core/tests/test_seed_blocks.py` (new)
+
+### Notes
+
+This story creates primitives only. Do not change the live page tree or feed content yet.
+
+---
+
+## SEED-3 — Add the destructive `reset_content` command
+
+**Status:** Blocked (not started)
+**Blocked by:** SEED-2
+**Blocks:** SEED-11, SEED-13
+
+### Task
+
+As an operator, I want a single auditable command that wipes and reseeds all Wagtail/DaisIE content so that a fresh deployment can be reproduced exactly.
+
+### Acceptance criteria
+
+- [ ] `python manage.py reset_content --dry-run` reports counts and changes nothing.
+- [ ] `python manage.py reset_content --yes` is required for a real run.
+- [ ] The command deletes all descendants of the live `HomePage` and keeps root + home.
+- [ ] The command deletes all feeds, menus, themes, help rows, email templates, allauth overrides, auth-page overrides, error pages and reusable blocks.
+- [ ] Form pages, form fields and form submissions are removed through page deletion; orphan submissions are also removed.
+- [ ] Users, meetings, bookings, payments, notifications, calendar tokens, settings and media are untouched.
+- [ ] The feed identity sequence is reset after feed deletion.
+- [ ] Reseeding order is: themes → feeds → pages/forms → menus → help → email → error pages.
+- [ ] `Care Providers` is seeded first after the sequence reset.
+- [ ] The whole wipe-and-seed operation is atomic.
+- [ ] `ReferenceIndex.rebuild()` and the search index rebuild run after seeding.
+- [ ] `validate_detail_pages(records=True)` runs last.
+- [ ] A failure rolls back the reset rather than leaving partial content.
+- [ ] Tab completion/dry-run output includes the models and counts being removed.
+
+### Expected file changes
+
+- `neuromancers_network/core/management/commands/reset_content.py` (new)
+- `neuromancers_network/core/seed/content.py`
+- `neuromancers_network/core/tests/test_reset_content.py` (new)
+
+### Notes
+
+Use `connection.ops.sequence_reset_sql(no_style(), [Feed])`, not a raw `TRUNCATE ... CASCADE`. The destructive test must assert that non-content tables are unchanged.
+
+---
+
+## SEED-4 — Seed both DaisyUI themes
+
+**Status:** Blocked (not started)
+**Blocked by:** SEED-2
+**Blocks:** SEED-11, SEED-13
+
+### Task
+
+As a maintainer, I want both current themes to exist after a reset so that page and email rendering does not fall back to a missing theme.
+
+### Acceptance criteria
+
+- [ ] `neuromancers` is seeded as the default light theme.
+- [ ] `Other Mode` is seeded as a dark theme.
+- [ ] Both themes recreate their colours, backgrounds, effects, radii and sizes from the imported snapshot.
+- [ ] `neuromancers` recreates the Handjet and Atkinson Hyperlegible font CDN entries and roles.
+- [ ] Theme seeding is idempotent and uses `update_or_create` by theme name.
+- [ ] No page or email is seeded before the default theme exists.
+- [ ] `seed_theme` is available as a standalone command.
+- [ ] Tests assert both themes and their required child rows exist.
+
+### Expected file changes
+
+- `neuromancers_network/core/seed/themes.py` (new)
+- `neuromancers_network/core/management/commands/seed_theme.py` (new)
+- `neuromancers_network/core/tests/test_seed_themes.py` (new)
+
+### Notes
+
+Keep the snapshot’s `Other Mode` preferences unless a separate design decision changes them. Do not run this after page/email seeding.
+
+---
+
+## SEED-5 — Rewrite feed definitions with title/name and fixed IDs
+
+**Status:** Blocked (not started)
+**Blocked by:** SEED-1, SEED-2
+**Blocks:** SEED-6, SEED-13
+
+### Task
+
+As a member, I want one coherent, human-readable set of feeds so that listings share a single Care Providers source and never show kebab-case labels.
+
+### Acceptance criteria
+
+- [ ] Feed specs are defined once in `core/seed/feeds.py`; `seed_pages` and `seed_dashboard` no longer duplicate feed lists.
+- [ ] Every feed has an explicit Title Case `title` and a slugified `name`.
+- [ ] The following feeds exist:
+  - Care Providers / `care-providers`
+  - Sessions / `sessions`
+  - My Bookings / `my-bookings`
+  - Host Bookings / `host-bookings`
+  - My Refunds / `my-refunds`
+  - My Reviews / `my-reviews`
+  - Provider Reviews / `provider-reviews`
+  - Bookmarked Care Providers / `bookmarked-care-providers`
+  - Bookmarked Meetings / `bookmarked-meetings`
+  - Notifications / `notifications`
+  - Host Meetings / `host-meetings`
+  - Host Requests / `host-requests`
+  - Host Refunds / `host-refunds`
+  - Blocked Members / `blocked-members`
+- [ ] `Published Meetings`, `bookings-upcoming`, `unpaid-bookings`, `reviews-published`, `notifications-user`, old `host_*` feeds and `payment-history` are not seeded.
+- [ ] `Care Providers` is created first and has `pk == 1` after reset.
+- [ ] The Care Providers card uses profile picture, `display_title`, username, truncated bio, tags, languages, countries and a dynamic profile link.
+- [ ] All `{{ ... }}` destinations use `link_dynamic`.
+- [ ] Listing feeds use grid cards with images and `max_lines` truncation.
+- [ ] Account and notification feeds use list layouts.
+- [ ] Tests assert title/name mapping, `pk == 1`, no kebab titles and no `link_url` values containing `{{ ... }}`.
+
+### Expected file changes
+
+- `neuromancers_network/core/seed/feeds.py` (new)
+- `neuromancers_network/core/management/commands/seed_pages.py`
+- `neuromancers_network/core/management/commands/seed_dashboard.py`
+- `neuromancers_network/core/tests/test_seed_feeds.py` (new)
+
+### Notes
+
+Coordinate with NOTIF-4: the `notifications` feed is shared. Do not seed duplicate `notifications-user` and `notifications` feeds.
+
+---
+
+## SEED-6 — Rewrite the page tree and retire legacy pages
+
+**Status:** Blocked (not started)
+**Blocked by:** SEED-2, SEED-5
+**Blocks:** SEED-7, SEED-8, SEED-9, SEED-10, SEED-13
+
+### Task
+
+As a maintainer, I want one code-owned page tree so that a reset produces the agreed structure without dead or duplicate pages.
+
+### Acceptance criteria
+
+- [ ] `seed_pages` ensures `SearchPage`, `ProfileIndexPage`, `DashboardPage`, meeting/peer/review/tag indexes and all generated index pages.
+- [ ] The following pages exist with the stated slugs:
+  - `home`
+  - `search`
+  - `u`
+  - `dashboard`
+  - `sessions`
+  - `care-providers`
+  - `reviews`
+  - `tags`
+  - `join-the-network`
+  - `care-provider-application`
+  - `care-provider-application-received`
+  - `edit-application`
+  - `create-session`
+  - `edit-session`
+  - `booking`
+  - `request-refund`
+  - `write-review`
+  - `contact`
+- [ ] `join-the-network` remains a `StandardPage` containing the snapshot’s marketing content and a CTA to `care-provider-application`.
+- [ ] `meetings`, `diary`, `explore` and `edit-profile` are not seeded.
+- [ ] `SettingsPage` is not seeded.
+- [ ] Every page is published and assigned the `neuromancers` theme.
+- [ ] Detail templates and generated detail pages reconcile from existing records.
+- [ ] Page bodies reference feeds by object, not raw IDs.
+- [ ] Tests assert the exact seeded slugs, page types, live state and absence of retired slugs.
+
+### Expected file changes
+
+- `neuromancers_network/core/seed/pages.py` (new)
+- `neuromancers_network/core/management/commands/seed_pages.py`
+- `neuromancers_network/core/tests/test_seed_pages.py`
+- `neuromancers_network/core/tests/test_reset_content.py`
+
+### Notes
+
+Coordinate with PROF-8: even before PROF is merged, this epic must not seed `edit-profile` or the grouped profile/privacy UI.
+
+---
+
+## SEED-7 — Seed the Care Provider Application and success page
+
+**Status:** Blocked (not started)
+**Blocked by:** SEED-6
+**Blocks:** SEED-13
+
+### Task
+
+As a prospective care provider, I want the full application page and a clear confirmation page so that I can apply and understand what happens next.
+
+### Acceptance criteria
+
+- [ ] `care-provider-application` is a live `PeerApplicationFormPage`.
+- [ ] The page body is a content column containing the supplied introduction, “Your Details” and “Your Application” sections.
+- [ ] The introduction uses `PEER_APPLICATION_SUPPORT_EMAIL`.
+- [ ] The terms notice links to `CARE_PROVIDER_TERMS_URL`.
+- [ ] Both constants have explicit TODO comments and appear in one seed module.
+- [ ] The following fields exist in this order with the stated types:
+  - `name` / “Your Name/s” / singleline / required
+  - `pronouns` / “Pronouns” / singleline / optional
+  - `location` / “Location” / singleline / required
+  - `date_of_birth` / “Date of Birth” / date / required
+  - `account_email` / “Your Account Email” / email / required
+  - `account_username` / “Care Network Username” / singleline / required
+  - `heard_about` / “Where did you hear about Our Care Network?” / radio / required
+  - `terms_agreement` / “I agree to the Care Provider Terms” / checkbox / required
+  - `care_work_options` / “Choose the option/s which best describe your care work” / checkboxes / required
+  - `lived_experience` / “Who are you? What lived experience do you bring to Our Care Network?” / multiline / required
+  - `approach` / “How do you approach your care work? How would you describe the work you do in your own words?” / multiline / required
+  - `training` / “How have you developed your knowledge and expertise?” / multiline / required
+  - `experience` / “What experience do you have in practicing this care work?” / multiline / required
+  - `experience_links` / “Links or evidence” / multiline / optional
+  - `experience_files` / “Supporting files” / attachments / optional
+  - `neu_values` / “What about NEUROMANCERS’ work and values speaks to you?” / multiline / required
+- [ ] `account_email` has help text “You’ll receive confirmation and updates to this email.”
+- [ ] `heard_about` choices are Internet Search, Instagram, Word of Mouth and Other.
+- [ ] `care_work_options` contains the fourteen supplied options.
+- [ ] `neu_values` uses `model_field="reason"`.
+- [ ] The supplied help text is attached to the four long-answer fields.
+- [ ] `experience_files` uses the configured attachments upload handler and is optional.
+- [ ] `care-provider-application-received` exists with the supplied thank-you copy.
+- [ ] The application form redirects to `care-provider-application-received` after success.
+- [ ] The application fields are placed inside the application column without duplicating below the form.
+- [ ] Tests cover page type, live state, field order, choices, required flags, model mapping, placeholders and success redirect.
+
+### Expected file changes
+
+- `neuromancers_network/core/seed/forms.py`
+- `neuromancers_network/core/seed/pages.py`
+- `neuromancers_network/core/forms_pages.py`
+- `neuromancers_network/peers/tests/test_application_form.py`
+- `neuromancers_network/core/tests/test_seed_pages.py`
+
+### Notes
+
+The old dead `care-provider-application` fields are not reused. The old `test-booking-form` and its fields are not reused.
+
+---
+
+## SEED-8 — Seed the missing booking form
+
+**Status:** Blocked (not started)
+**Blocked by:** SEED-6
+**Blocks:** SEED-13
+
+### Task
+
+As a care seeker, I want a working booking form so that I can request a session with a care provider.
+
+### Acceptance criteria
+
+- [ ] `booking` is a live `BookingFormPage`.
+- [ ] The page body is a content column with a terms display using `{{ meeting.terms }}`.
+- [ ] The following fields exist in order:
+  - `meeting` / “Meeting” / singleline / required
+  - `requested_start_time` / “Preferred start” / datetime / required
+  - `requested_duration_minutes` / “Duration (minutes)” / number / optional
+  - `access_needs` / “Access needs” / multiline / optional
+  - `agree_to_terms` / “I agree to the meeting terms” / checkbox / required
+- [ ] No editable `peer_terms` field is seeded.
+- [ ] The meeting detail template links to the booking page.
+- [ ] The form uses the standard column/form width.
+- [ ] Tests assert the page type, live state, field order/types and terms fallback behaviour.
+
+### Expected file changes
+
+- `neuromancers_network/core/seed/forms.py`
+- `neuromancers_network/core/seed/pages.py`
+- `neuromancers_network/core/detail_template_seed.py`
+- `neuromancers_network/meetings/tests/test_booking_form.py`
+
+### Notes
+
+Do not reuse `test-booking-form`. Its page is dead and has no fields.
+
+---
+
+## SEED-9 — Seed the home page and menu changes
+
+**Status:** Blocked (not started)
+**Blocked by:** SEED-6
+**Blocks:** SEED-13
+
+### Task
+
+As a visitor, I want the agreed home page and menu labels so that navigation matches the current product language.
+
+### Acceptance criteria
+
+- [ ] The home marquee text is exactly “THIS IS NOT A DIRECTORY”.
+- [ ] The marquee is the first home body block and is outside the content column.
+- [ ] Every remaining home block is inside one content column.
+- [ ] “Your all-in-one stop…and accessible support.” has `design.typography.text_align = "text-center"`.
+- [ ] No home block or page background overrides the theme’s default background/foreground.
+- [ ] Navigation label “Become A Care Provider” becomes “Join the Network”.
+- [ ] Navigation label “Your Account” becomes “My Account”.
+- [ ] Footer label “Your Account” becomes “My Account”.
+- [ ] “Join the Network” points to `join-the-network`.
+- [ ] “My Account” points to `dashboard` with `authenticated` audience.
+- [ ] No menu item points to `meetings`, `diary`, `explore` or `edit-profile`.
+- [ ] Tests assert the exact marquee, label text, destinations and audiences.
+
+### Expected file changes
+
+- `neuromancers_network/core/seed/pages.py`
+- `neuromancers_network/core/seed/menus.py`
+- `neuromancers_network/core/tests/test_seed_pages.py`
+- `neuromancers_network/core/tests/test_seed_menus.py`
+
+### Notes
+
+The marketing page remains the destination for “Join the Network”; the application form is reached through its CTA.
+
+---
+
+## SEED-10 — Apply the column layout and default-colour standards
+
+**Status:** Blocked (not started)
+**Blocked by:** SEED-2, SEED-6
+**Blocks:** SEED-13
+
+### Task
+
+As a visitor, I want every page to have a consistent readable layout and theme defaults so that no content is off-screen, unbounded or invisible.
+
+### Acceptance criteria
+
+- [ ] Every seeded page body is exactly one `ColumnBlock`.
+- [ ] The column is `w-full max-w-7xl ml-auto mr-auto p-4`.
+- [ ] Home is the only page with a top-level marquee before the column.
+- [ ] Index pages, detail templates, dashboard and form page editorial content use the same column.
+- [ ] No seeded block has a non-empty `design.background` or `design.typography.text_color` unless explicitly allowed.
+- [ ] The home page has no `page_background` override.
+- [ ] The home card with the former gradient/text-colour conflict uses default background and foreground.
+- [ ] `ProjectDaisieFormPage.get_placed_field_names()` recurses into `column` blocks for `form_field` and `form_field_wrapper`.
+- [ ] Duplicate detection uses the same recursive field list.
+- [ ] Nested form fields render once inside the column and are not repeated below the form.
+- [ ] Feed cards use images where available and `max_lines` truncation.
+- [ ] Tests walk every seeded page and block design and fail on unintended colour/background overrides.
+- [ ] Tests cover nested form-field placement and duplicate detection.
+
+### Expected file changes
+
+- `neuromancers_network/core/seed/blocks.py`
+- `neuromancers_network/core/seed/pages.py`
+- `neuromancers_network/core/seed/forms.py`
+- `neuromancers_network/core/forms_pages.py`
+- `neuromancers_network/core/tests/test_seed_layout.py` (new)
+- `neuromancers_network/core/tests/test_seed_pages.py`
+
+### Notes
+
+The form page template currently renders unplaced fields after `page.body`; the recursive placement change is required before form fields can live inside the column.
+
+---
+
+## SEED-11 — Seed help, email, auth-page overrides and error pages
+
+**Status:** Blocked (not started)
+**Blocked by:** SEED-3, SEED-4
+**Blocks:** SEED-13
+
+### Task
+
+As an operator, I want all remaining DaisIE content regenerated after a reset so that the site is fully usable without manual content entry.
+
+### Acceptance criteria
+
+- [ ] `reset_content` deletes and reseeds help content: 5 categories, 68 articles and 51 glossary terms.
+- [ ] `seed_email_templates --force` runs after the default theme exists.
+- [ ] The 72 email templates and 20 allauth overrides are recreated.
+- [ ] `AllauthPageOverride` rows are recreated from the snapshot-backed seed module.
+- [ ] Six DaisIE error pages are recreated.
+- [ ] Reusable blocks are explicitly empty.
+- [ ] Tests assert the counts and the theme/email FK relationships.
+
+### Expected file changes
+
+- `neuromancers_network/core/seed/auth_pages.py`
+- `neuromancers_network/core/seed/errors.py`
+- `neuromancers_network/core/seed/content.py`
+- `neuromancers_network/core/management/commands/reset_content.py`
+- `neuromancers_network/core/tests/test_seed_content.py`
+
+### Notes
+
+If the agreed scope excludes allauth page overrides, remove them from the wipe and document the exception before implementation. The default assumption in this epic is that they are content and are reseeded.
+
+---
+
+## SEED-12 — Documentation and operational notes
+
+**Status:** Blocked (not started)
+**Blocked by:** SEED-1 to SEED-11
+**Blocks:** SEED-13
+
+### Task
+
+As an operator or maintainer, I want the reset, seeding and content standards documented so that a destructive reset and a normal deployment are predictable.
+
+### Acceptance criteria
+
+- [ ] `docs/platform/configuration.md` documents `reset_content`, `seed_content`, `seed_theme` and the fresh-environment workflow.
+- [ ] `docs/infra/operator-guide.md` documents the required backup, maintenance window, dry-run and verification for a production reset.
+- [ ] Documentation lists the exact wipe and preserve scopes.
+- [ ] Documentation states that `Care Providers` is feed `pk == 1`.
+- [ ] Documentation explains feed `title` vs `name`.
+- [ ] Documentation explains the `max-w-7xl`, `mx-auto`, `p-4` column standard and the home marquee exception.
+- [ ] Documentation records the application terms/support placeholders.
+- [ ] Documentation lists the retired pages and the removal of `edit-profile`.
+- [ ] Release notes call out the destructive reset and the need to snapshot first.
+- [ ] No documentation claims that a failed reset is automatically recoverable without a backup.
+
+### Expected file changes
+
+- `docs/platform/configuration.md`
+- `docs/infra/operator-guide.md`
+- `docs/platform/data-model.md`
+- `README.md` if the local bootstrap instructions change
+
+---
+
+## SEED-13 — End-to-end verification and release gate
+
+**Status:** Blocked (not started)
+**Blocked by:** SEED-1 to SEED-12
+**Blocks:** Release
+
+### Task
+
+As a maintainer, I want proof that a reset produces the agreed content and that the new seed path is safe to deploy.
+
+### Acceptance criteria
+
+- [ ] Focused seed, reset, form, feed, theme, menu and layout tests pass.
+- [ ] `ruff` passes on changed files.
+- [ ] `mypy` passes.
+- [ ] `manage.py check` passes.
+- [ ] `makemigrations --check` reports no pending changes.
+- [ ] `reset_content --dry-run` on staging reports the expected counts.
+- [ ] `reset_content --yes` on staging produces the agreed page tree.
+- [ ] `Care Providers` is feed `pk == 1`.
+- [ ] Both themes exist.
+- [ ] The application form has all fields and redirects to the success page.
+- [ ] The booking form submits successfully with the expected fields.
+- [ ] The home marquee and centred intro render correctly.
+- [ ] No retired slug resolves as a live page.
+- [ ] No seeded text is invisible against its background.
+- [ ] The staging snapshot is retained and restorable.
+- [ ] Production reset follows the documented backup and maintenance procedure.
+
+### Verification handovers
+
+```text
+HANDOVER
+Purpose:   Run the destructive staging reset and verify the new content tree.
+Command:   just manage reset_content --dry-run
+           just manage reset_content --yes
+Cwd:       /Users/giraffe/neuromancers_network
+Env:       staging environment with a fresh database snapshot taken
+Expected:  reset completes; Care Providers is feed 1; both themes exist;
+           application and booking pages are live; retired pages are absent
+Verify:    open /sessions/, /u/, /join-the-network/, /care-provider-application/,
+           /booking/ and the home page; inspect feed IDs in the Wagtail admin
+Blocked on: Focused test and lint handovers.
+```
+
+```text
+HANDOVER
+Purpose:   Run focused seed, reset, form, feed and theme tests.
+Command:   just pytest neuromancers_network/core/tests/test_seed_pages.py \
+             neuromancers_network/core/tests/test_reset_content.py \
+             neuromancers_network/core/tests/test_seed_feeds.py \
+             neuromancers_network/core/tests/test_seed_themes.py \
+             neuromancers_network/core/tests/test_seed_layout.py \
+             neuromancers_network/peers/tests/test_application_form.py \
+             neuromancers_network/meetings/tests/test_booking_form.py
+Cwd:       /Users/giraffe/neuromancers_network
+Env:       test database available
+Expected:  all selected tests pass
+Verify:    exit code 0
+Blocked on: Full-suite and manual smoke tests.
+```
+
+```text
+HANDOVER
+Purpose:   Lint, type-check and run Django checks on the seed rewrite.
+Command:   uv run ruff check neuromancers_network/core neuromancers_network/peers neuromancers_network/meetings
+           uv run mypy neuromancers_network/core neuromancers_network/peers neuromancers_network/meetings
+           uv run manage.py check
+           uv run manage.py makemigrations --check
+Cwd:       /Users/giraffe/neuromancers_network
+Env:       local virtualenv; no secrets
+Expected:  no lint, type, check or pending-migration errors
+Verify:    paste the output
+Blocked on: Release gate review.
+```
+
+### Notes
+
+This is a destructive-content epic. Do not run the production reset without a verified backup and a maintenance window.
