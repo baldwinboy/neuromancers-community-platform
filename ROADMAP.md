@@ -24,10 +24,11 @@
 | SESS-2 | Mount session management at `/account/sessions/` | Blocked | SESS-1 |
 | SESS-3 | Implement true session revocation service | Blocked | SESS-1 |
 | SESS-4 | Add session endpoints, actions and logout cleanup | Blocked | SESS-2, SESS-3 |
-| SESS-5 | Build sessions listing and dashboard entry point | Blocked | SESS-2, SESS-4 |
+| SESS-5 | Seed a CMS-editable session page and expose revocation actions | Blocked | SESS-2, SESS-4 |
 | SESS-6 | Revoke sessions on account deactivation | Blocked | SESS-3 |
 | SESS-7 | Documentation, migration and operational notes | Blocked | SESS-1 to SESS-6 |
-| SESS-8 | End-to-end verification and release gate | Blocked | SESS-1 to SESS-7 |
+| SESS-8 | End-to-end verification and release gate | Blocked | SESS-1 to SESS-7, SESS-9 |
+| SESS-9 | Add Data + Security session and blocked-member entry points | Blocked | SESS-5 |
 
 ---
 
@@ -174,40 +175,123 @@ The current `account_logout` uses bare Django `logout()`; move it to the allauth
 
 ---
 
-## SESS-5 — Build sessions listing and dashboard entry point
+## SESS-5 — Seed a CMS-editable session page and expose revocation actions
 
 **Status:** Blocked (not started)
 **Blocked by:** SESS-2, SESS-4
+**Blocks:** SESS-8, SESS-9
+
+### Task
+
+Create the session-management surface as a CMS-editable `StandardPage` backed by a
+generic `wagtail_daisIE` Feed over a safe session projection, and expose the two
+session-revocation operations as `wagtail_daisIE` actions.
+
+Do not add or maintain `usersession_list.html`. Do not add Dashboard or
+Data + Security links/buttons in this story; that is SESS-9.
+
+### Acceptance criteria
+
+- [ ] A read-only `UserSessionCard` unmanaged model maps `usersessions_usersession` and
+      exposes only `id`, `user`, `created_at`, `ip`, `last_seen_at` and `user_agent`.
+      It does not expose `session_key` or `data`.
+- [ ] `my_sessions` is registered in `WAGTAIL_DAISIE_CONTEXT_MODELS`, scoped to
+      `request.user` via `neuromancers_network.users.selectors.session_cards`.
+- [ ] `session_cards` annotates `is_current` from `request.session.session_key` and
+      returns an empty queryset for anonymous requests.
+- [ ] `is_current_session` is registered in `WAGTAIL_DAISIE_FEED_CONDITIONS`.
+- [ ] The `my-sessions` Feed is seeded with a card design showing Browser, IP address,
+      Started, Last seen and a conditional Current badge, using only the safe
+      projection fields.
+- [ ] A live, authenticated `StandardPage` with slug `sessions-and-devices` and title
+      “Sessions & devices” is seeded with a header, introductory text and a
+      `FeedBlock` for `my-sessions`.
+- [ ] `seed_pages` creates the session Feed and page only when missing; an existing page
+      body is not overwritten.
+- [ ] `seed_dashboard --force` overwrites the `my-sessions` Feed item design on every
+      deploy. Page copy, `FeedBlock` layout overrides and other Feed presentation fields
+      remain admin-editable.
+- [ ] `account.revoke_other_sessions` is registered with the label
+      “Sign out other sessions”; `account.revoke_sessions` is registered with
+      “Sign out everywhere”.
+- [ ] Both actions remain authenticated, POST-only and CSRF-protected through the
+      `wagtail_daisIE` action endpoint.
+- [ ] `RevokeAllSessionsView` and the `usersessions_revoke_all` URL are removed;
+      revocation is reachable only through the `wagtail_daisIE` actions.
+- [ ] The new page is not linked from navigation or the Dashboard in this story.
+- [ ] No `usersession_list.html` is added or maintained.
+- [ ] Rendered HTML never contains a session key or `UserSession.data`.
+- [ ] Tests cover the safe projection, selector ownership/current flag, seeded Feed and
+      page, force-overwrite behavior, non-force page-body preservation, both action
+      endpoints, and absence of sensitive fields in page HTML.
+
+### Expected file changes
+
+- `neuromancers_network/users/models/session_card.py` (new)
+- `neuromancers_network/users/models/__init__.py`
+- `neuromancers_network/users/migrations/0016_usersessioncard.py` (generated, state-only)
+- `neuromancers_network/users/selectors.py` (new)
+- `neuromancers_network/users/conditions.py` (new)
+- `neuromancers_network/core/session_feed.py` (new)
+- `config/settings/base.py`
+- `neuromancers_network/core/management/commands/seed_pages.py`
+- `neuromancers_network/core/management/commands/seed_dashboard.py`
+- `neuromancers_network/core/tests/test_seed_pages.py`
+- `neuromancers_network/users/tests/test_sessions.py`
+- `neuromancers_network/users/views.py` (delete)
+- `config/urls.py` (remove import and revoke-all route)
+
+### Verification
+
+- Handover: `just manage makemigrations users`
+- Handover: `just manage migrate`
+- Handover: `just pytest --create-db neuromancers_network/core/tests/test_seed_pages.py neuromancers_network/users/tests/test_sessions.py`
+
+### Notes
+
+- Production bootstrap runs `seed_pages` (non-force) before `seed_dashboard --force`.
+  `seed_pages` creates the Feed when missing before seeding the page body;
+  `seed_dashboard --force` then reconciles the item design.
+- The Feed item design is code-owned so the session field projection stays safe.
+  Page-level copy, placement and FeedBlock layout overrides remain editable.
+- This story supersedes the SESS-4 direct revoke-all endpoint.
+- `usersessions_list` / `/account/sessions/` remains mounted by allauth but is unlinked
+  and is no longer the product surface.
+- Blocked-members page and Data + Security links are SESS-9.
+- SESS-7 documentation and SESS-8 manual smoke tests must use
+  `sessions-and-devices` and the SESS-9 entry points instead of `/account/sessions/`.
+
+---
+
+## SESS-9 — Add Data + Security session and blocked-member entry points
+
+**Status:** Blocked (not started)
+**Blocked by:** SESS-5
 **Blocks:** SESS-8
 
 ### Task
 
-Render the allauth session list in the DaisIE chrome, add the "sign out everywhere" action, and make the page discoverable from the Dashboard.
+Add the “Sign out other sessions” and “Sign out everywhere” action buttons to the
+Dashboard Data + Security tab, and link to the seeded `sessions-and-devices` page and a
+new blocked-members page.
 
 ### Acceptance criteria
 
-- [ ] Local `usersessions/usersession_list.html` extends `usersessions/base_manage.html`.
-- [ ] The page shows Started, IP, Browser, Last seen (when tracked) and a Current badge.
-- [ ] The page never renders `session_key` or `session.data`.
-- [ ] One form posts to `{% url 'usersessions_list' %}` for "Sign out other sessions".
-- [ ] A separate form posts to `{% url 'usersessions_revoke_all' %}` for "Sign out everywhere".
-- [ ] The destructive action has a no-JS/CSP-safe confirmation.
-- [ ] The Dashboard Account tab includes "Sessions & devices" linked with `reverse("usersessions_list")`.
-- [ ] The Dashboard "Manage email" link uses `reverse("account_email")`.
-- [ ] The Dashboard "Change password" link uses `reverse("account_change_password")`.
-- [ ] Seed tests assert the new link and corrected URLs.
+- [ ] The Data + Security tab includes action buttons for `account.revoke_other_sessions`
+      and `account.revoke_sessions`.
+- [ ] The tab links to `sessions-and-devices` using `reverse()` or page reference.
+- [ ] A blocked-members page is seeded with the existing `blocked-users` Feed and linked
+      from Data + Security.
+- [ ] Seed tests assert both links and both action buttons.
 
 ### Expected file changes
 
-- `neuromancers_network/templates/usersessions/usersession_list.html` (new)
 - `neuromancers_network/core/management/commands/seed_dashboard.py`
+- `neuromancers_network/core/management/commands/seed_pages.py`
 - `neuromancers_network/core/tests/test_seed_pages.py`
 
-### Notes
-
-Production bootstrap runs `seed_dashboard --force`, so the Dashboard changes apply on deploy. Admin edits to the seeded Dashboard body are overwritten by that existing behavior.
-
 ---
+
 
 ## SESS-6 — Revoke sessions on account deactivation
 
