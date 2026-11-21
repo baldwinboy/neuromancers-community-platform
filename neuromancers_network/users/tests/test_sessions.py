@@ -1,11 +1,17 @@
 import logging
 
 import pytest
+from allauth.usersessions.models import UserSession
 from django.contrib.auth import SESSION_KEY
-from django.contrib.sessions.backends.db import SessionStore
+from django.contrib.auth.models import AnonymousUser
+from django.contrib.sessions.backends.db import SessionStore as DBSessionStore
 from django.contrib.sessions.models import Session
+from django.test import RequestFactory
 
+from neuromancers_network.users.sessions import _end_sessions
 from neuromancers_network.users.sessions import active_session_keys
+from neuromancers_network.users.sessions import end_other_sessions
+from neuromancers_network.users.sessions import end_sessions_for_user
 from neuromancers_network.users.sessions import revoke_sessions
 from neuromancers_network.users.tests.factories import UserFactory
 
@@ -13,13 +19,178 @@ pytestmark = pytest.mark.django_db
 
 
 def _make_session(user) -> str:
-    store = SessionStore()
+    store = DBSessionStore()
     store[SESSION_KEY] = str(user.pk)
     store.create()
     return store.session_key
 
 
-class TestRevokeSessions:
+def _make_tracked_session(user) -> str:
+    key = _make_session(user)
+    UserSession.objects.create(
+        user=user,
+        session_key=key,
+        ip="127.0.0.1",
+        user_agent="pytest",
+    )
+    return key
+
+
+def _request_for(user, session_key=None):
+    request = RequestFactory().get("/")
+    if session_key is not None:
+        request.session = DBSessionStore(session_key)
+    else:
+        request.session = DBSessionStore()
+    request.user = user
+    return request
+
+
+class TestEndSessionsForUser:
+    def test_ends_tracked_and_untracked(self):
+        user = UserFactory()
+        other_user = UserFactory()
+
+        tracked = _make_tracked_session(user)
+        untracked = _make_session(user)
+        foreign = _make_tracked_session(other_user)
+
+        ended = end_sessions_for_user(user)
+
+        expected_ended = 2
+        assert ended == expected_ended
+        assert not UserSession.objects.filter(user=user).exists()
+        assert not Session.objects.filter(
+            session_key__in=[tracked, untracked],
+        ).exists()
+        assert UserSession.objects.filter(user=other_user).exists()
+        assert Session.objects.filter(session_key=foreign).exists()
+
+    def test_logs_corrupt_row(self, caplog):
+        user = UserFactory()
+        valid = _make_session(user)
+        corrupt_key = "corrupt-key-2"
+        Session.objects.create(
+            session_key=corrupt_key,
+            session_data="garbage",
+            expire_date=Session.objects.get(session_key=valid).expire_date,
+        )
+
+        with caplog.at_level(
+            logging.WARNING,
+            logger="django.security.SuspiciousSession",
+        ):
+            ended = end_sessions_for_user(user)
+
+        assert ended == 1
+        assert not Session.objects.filter(session_key=valid).exists()
+        assert Session.objects.filter(session_key=corrupt_key).exists()
+        assert "Session data corrupted" in caplog.text
+
+    def test_logs_out_current_request(self):
+        user = UserFactory()
+        current = _make_tracked_session(user)
+        _make_session(user)
+
+        request = _request_for(user, current)
+        ended = end_sessions_for_user(user, request=request)
+
+        expected_ended = 2
+        assert ended == expected_ended
+        assert not UserSession.objects.filter(user=user).exists()
+        assert not request.user.is_authenticated
+        assert getattr(request.session, "session_key", None) is None
+
+    def test_leaves_other_users_request_signed_in(self):
+        user = UserFactory()
+        actor = UserFactory()
+        _make_session(user)
+
+        actor_session = _make_session(actor)
+        request = _request_for(actor, actor_session)
+
+        ended = end_sessions_for_user(user, request=request)
+
+        assert ended == 1
+        assert request.user.is_authenticated
+        assert request.user.pk == actor.pk
+        assert Session.objects.filter(session_key=actor_session).exists()
+
+    def test_is_idempotent(self):
+        user = UserFactory()
+        _make_session(user)
+
+        first = end_sessions_for_user(user)
+        second = end_sessions_for_user(user)
+
+        assert first == 1
+        assert second == 0
+
+    def test_non_db_engine_skips_untracked(self, monkeypatch, caplog):
+        user = UserFactory()
+        key = _make_session(user)
+
+        monkeypatch.setattr(
+            "neuromancers_network.users.sessions.settings.SESSION_ENGINE",
+            "django.contrib.sessions.backends.cache",
+        )
+
+        with caplog.at_level(
+            logging.WARNING,
+            logger="neuromancers_network.users.sessions",
+        ):
+            ended = end_sessions_for_user(user)
+
+        assert ended == 0
+        assert Session.objects.filter(session_key=key).exists()
+        assert "not DB-backed" in caplog.text
+
+    def test_anonymous_user_returns_zero(self):
+        assert end_sessions_for_user(AnonymousUser()) == 0
+
+
+class TestEndOtherSessions:
+    def test_preserves_current_tracked(self):
+        user = UserFactory()
+        current = _make_tracked_session(user)
+        other = _make_tracked_session(user)
+
+        request = _request_for(user, current)
+        ended = end_other_sessions(request, user)
+
+        assert ended == 1
+        assert UserSession.objects.filter(session_key=current).exists()
+        assert Session.objects.filter(session_key=current).exists()
+        assert not UserSession.objects.filter(session_key=other).exists()
+        assert not Session.objects.filter(session_key=other).exists()
+        assert request.user.is_authenticated
+
+    def test_preserves_current_untracked(self):
+        user = UserFactory()
+        current = _make_session(user)
+        other = _make_tracked_session(user)
+
+        request = _request_for(user, current)
+        ended = end_other_sessions(request, user)
+
+        assert ended == 1
+        assert Session.objects.filter(session_key=current).exists()
+        assert not Session.objects.filter(session_key=other).exists()
+
+    def test_excludes_current_from_untracked_scan(self):
+        user = UserFactory()
+        current = _make_session(user)
+        other = _make_session(user)
+
+        request = _request_for(user, current)
+        ended = end_other_sessions(request, user)
+
+        assert ended == 1
+        assert Session.objects.filter(session_key=current).exists()
+        assert not Session.objects.filter(session_key=other).exists()
+
+
+class TestActiveSessionKeys:
     def test_lists_only_owned_sessions(self):
         user = UserFactory()
         mine = _make_session(user)
@@ -27,6 +198,22 @@ class TestRevokeSessions:
 
         assert active_session_keys(user) == [mine]
 
+    def test_streams_beyond_batch_size(self, monkeypatch):
+        user = UserFactory()
+        keys = [_make_session(user) for _ in range(5)]
+        monkeypatch.setattr(
+            "neuromancers_network.users.sessions._SESSION_SCAN_BATCH_SIZE",
+            2,
+        )
+
+        result = active_session_keys(user)
+
+        assert sorted(result) == sorted(keys)
+        expected_count = 5
+        assert len(result) == expected_count
+
+
+class TestRevokeSessionsShim:
     def test_revoke_all(self):
         user = UserFactory()
         first = _make_session(user)
@@ -35,7 +222,9 @@ class TestRevokeSessions:
 
         revoke_sessions(user)
 
-        assert not Session.objects.filter(session_key__in=[first, second]).exists()
+        assert not Session.objects.filter(
+            session_key__in=[first, second],
+        ).exists()
         assert Session.objects.filter(session_key=other).exists()
 
     def test_keep_current(self):
@@ -48,21 +237,12 @@ class TestRevokeSessions:
         assert Session.objects.filter(session_key=current).exists()
         assert not Session.objects.filter(session_key=other).exists()
 
-    def test_caps_active_session_keys(self, monkeypatch, caplog):
+    def test_repeated_calls_via_end_sessions(self):
         user = UserFactory()
-        cap = 2
-        for _index in range(3):
-            _make_session(user)
-        monkeypatch.setattr(
-            "neuromancers_network.users.sessions.MAX_ACTIVE_SESSION_KEYS",
-            cap,
-        )
+        _make_session(user)
 
-        with caplog.at_level(
-            logging.WARNING,
-            logger="neuromancers_network.users.sessions",
-        ):
-            keys = active_session_keys(user)
+        first = _end_sessions(user)
+        second = _end_sessions(user)
 
-        assert len(keys) == cap
-        assert "Capped active session keys" in caplog.text
+        assert first == 1
+        assert second == 0
