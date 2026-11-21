@@ -121,27 +121,29 @@ def account_reactivate(request, data):
 
 def account_logout(request, data):
     """Sign the member out and return to the home page."""
-    from django.contrib.auth import logout  # noqa: PLC0415
+    from allauth.account.internal.flows.logout import logout as allauth_logout  # noqa: PLC0415
     from django.shortcuts import redirect  # noqa: PLC0415
 
-    logout(request)
+    allauth_logout(request, show_message=False)
     return redirect("/")
 
 
 def account_revoke_sessions(request, data):
     """Sign the member out of every device."""
-    from neuromancers_network.users.sessions import revoke_sessions  # noqa: PLC0415
+    from django.shortcuts import redirect  # noqa: PLC0415
+
+    from neuromancers_network.users.sessions import end_sessions_for_user  # noqa: PLC0415
 
     user = require_authenticated(request)
-    revoke_sessions(user)
-    return redirect_back(request)
+    end_sessions_for_user(user, request=request)
+    return redirect("/")
 
 
 def account_revoke_other_sessions(request, data):
     """Sign the member out of every device except this one."""
-    from neuromancers_network.users.sessions import revoke_sessions  # noqa: PLC0415
+
+    from neuromancers_network.users.sessions import end_other_sessions  # noqa: PLC0415
 
     user = require_authenticated(request)
-    current = getattr(getattr(request, "session", None), "session_key", None)
-    revoke_sessions(user, keep_current=current)
+    end_other_sessions(request, user)
     return redirect_back(request)

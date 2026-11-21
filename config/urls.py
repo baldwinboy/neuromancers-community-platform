@@ -16,6 +16,7 @@ from neuromancers_network.meetings.views import PaymentCancelledView
 from neuromancers_network.meetings.views import PaymentSuccessView
 from neuromancers_network.moderation.views import AccountDeletionCancelView
 from neuromancers_network.moderation.views import DataExportDownloadView
+from neuromancers_network.users.views import RevokeAllSessionsView
 
 from .api import api
 
@@ -82,6 +83,11 @@ urlpatterns = [
     # Media
     *static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT),
     # Allauth
+    path(
+        "account/sessions/revoke-all/",
+        RevokeAllSessionsView.as_view(),
+        name="usersessions_revoke_all",
+    ),
     path("account/sessions", include("allauth.usersessions.urls")),
     path("", include("allauth.account.urls")),
     # Wagtail Pages (catch-all)

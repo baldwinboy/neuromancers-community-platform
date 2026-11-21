@@ -1,4 +1,5 @@
 import logging
+from unittest.mock import patch
 
 import pytest
 from allauth.usersessions.models import UserSession
@@ -6,13 +7,18 @@ from django.contrib.auth import SESSION_KEY
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.sessions.backends.db import SessionStore as DBSessionStore
 from django.contrib.sessions.models import Session
+from django.db import DatabaseError
+from django.test import Client
 from django.test import RequestFactory
+from django.urls import reverse
 
-from neuromancers_network.users.sessions import _end_sessions
+from neuromancers_network.users.actions import account_logout
+from neuromancers_network.users.actions import account_revoke_other_sessions
+from neuromancers_network.users.actions import account_revoke_sessions
 from neuromancers_network.users.sessions import active_session_keys
 from neuromancers_network.users.sessions import end_other_sessions
 from neuromancers_network.users.sessions import end_sessions_for_user
-from neuromancers_network.users.sessions import revoke_sessions
+from neuromancers_network.users.signals import delete_user_session_on_logout
 from neuromancers_network.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
@@ -213,36 +219,140 @@ class TestActiveSessionKeys:
         assert len(result) == expected_count
 
 
-class TestRevokeSessionsShim:
-    def test_revoke_all(self):
+class TestRevokeAllSessionsView:
+    def test_url(self):
+        assert reverse("usersessions_revoke_all") == "/account/sessions/revoke-all/"
+
+    def test_get_returns_405(self):
         user = UserFactory()
-        first = _make_session(user)
-        second = _make_session(user)
-        other = _make_session(UserFactory())
+        client = Client()
+        client.force_login(user)
+        response = client.get(reverse("usersessions_revoke_all"))
+        expected_status_code = 405
+        assert response.status_code == expected_status_code
 
-        revoke_sessions(user)
+    def test_anonymous_post_redirects_to_login(self):
+        response = Client().post(reverse("usersessions_revoke_all"))
+        expected_status_code = 302
+        assert response.status_code == expected_status_code
+        assert response["Location"].startswith("/login/")
 
+    def test_csrf_enforced(self):
+        user = UserFactory()
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(user)
+        response = client.post(reverse("usersessions_revoke_all"))
+        expected_status_code = 403
+        assert response.status_code == expected_status_code
+
+    def test_post_revokes_all_and_redirects_home(self):
+        user = UserFactory()
+        other = UserFactory()
+        other_key = _make_tracked_session(other)
+        tracked_key = _make_tracked_session(user)
+        untracked_key = _make_session(user)
+
+        client = Client()
+        client.force_login(user)
+        response = client.post(reverse("usersessions_revoke_all"))
+
+        expected_status_code = 302
+        assert response.status_code == expected_status_code
+        assert response["Location"] == "/"
+        assert not UserSession.objects.filter(user=user).exists()
         assert not Session.objects.filter(
-            session_key__in=[first, second],
+            session_key__in=[tracked_key, untracked_key],
         ).exists()
-        assert Session.objects.filter(session_key=other).exists()
+        assert UserSession.objects.filter(session_key=other_key).exists()
 
-    def test_keep_current(self):
+    def test_double_post_is_safe(self):
         user = UserFactory()
-        current = _make_session(user)
+        client = Client()
+        client.force_login(user)
+
+        first = client.post(reverse("usersessions_revoke_all"))
+        second = client.post(reverse("usersessions_revoke_all"))
+
+        expected_status_code = 302
+        assert first.status_code == expected_status_code
+        assert first["Location"] == "/"
+        expected_status_code = 302
+        assert second.status_code == expected_status_code
+        assert "/login/" in second["Location"]
+
+
+class TestSessionActions:
+    def test_account_revoke_sessions_redirects_home(self):
+        user = UserFactory()
+        _make_tracked_session(user)
+
+        request = _request_for(user, _make_tracked_session(user))
+        response = account_revoke_sessions(request, {})
+
+        expected_status_code = 302
+        assert response.status_code == expected_status_code
+        assert response["Location"] == "/"
+        assert not UserSession.objects.filter(user=user).exists()
+
+    def test_account_revoke_other_sessions_redirects_back(self):
+        user = UserFactory()
+        current = _make_tracked_session(user)
         other = _make_session(user)
 
-        revoke_sessions(user, keep_current=current)
+        request = _request_for(user, current)
+        request.META["HTTP_REFERER"] = "/dashboard/"
+        response = account_revoke_other_sessions(request, {})
 
+        expected_status_code = 302
+        assert response.status_code == expected_status_code
+        assert response["Location"] == "/dashboard/"
+        assert UserSession.objects.filter(session_key=current).exists()
         assert Session.objects.filter(session_key=current).exists()
         assert not Session.objects.filter(session_key=other).exists()
 
-    def test_repeated_calls_via_end_sessions(self):
+    def test_account_logout_uses_allauth_flow(self):
         user = UserFactory()
-        _make_session(user)
+        key = _make_tracked_session(user)
 
-        first = _end_sessions(user)
-        second = _end_sessions(user)
+        request = _request_for(user, key)
+        response = account_logout(request, {})
 
-        assert first == 1
-        assert second == 0
+        expected_status_code = 302
+        assert response.status_code == expected_status_code
+        assert response["Location"] == "/"
+        assert not request.user.is_authenticated
+        assert not UserSession.objects.filter(session_key=key).exists()
+
+
+class TestLogoutSignal:
+    def test_no_session_key_is_noop(self):
+        request = RequestFactory().get("/")
+        delete_user_session_on_logout(
+            sender=UserFactory().__class__,
+            request=request,
+            user=None,
+        )
+
+    def test_logs_database_errors(self, caplog):
+        user = UserFactory()
+        key = _make_tracked_session(user)
+        request = _request_for(user, key)
+
+        with (
+            patch.object(
+                UserSession.objects,
+                "filter",
+                side_effect=DatabaseError("boom"),
+            ),
+            caplog.at_level(
+                logging.ERROR,
+                logger="neuromancers_network.users.signals",
+            ),
+        ):
+            delete_user_session_on_logout(
+                sender=user.__class__,
+                request=request,
+                user=user,
+            )
+
+        assert "Failed to delete UserSession" in caplog.text

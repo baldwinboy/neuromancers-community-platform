@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from django.contrib.auth.base_user import AbstractBaseUser
+    from django.contrib.auth.models import AnonymousUser
     from django.http import HttpRequest
 
 logger = logging.getLogger(__name__)
@@ -57,7 +58,7 @@ def _decode_owned_session(
     store,
     raw_data: str,
     session_key: str,
-    user: AbstractBaseUser,
+    user: AbstractBaseUser | AnonymousUser,
 ) -> bool:
     """Return whether *session_key*'s decoded payload belongs to *user*."""
     try:
@@ -80,7 +81,7 @@ def _decode_owned_session(
 
 
 def _iter_owned_session_keys(
-    user: AbstractBaseUser,
+    user: AbstractBaseUser | AnonymousUser,
     *,
     skip_keys: frozenset[str] = frozenset(),
 ) -> Iterator[str]:
@@ -125,7 +126,7 @@ def _iter_owned_session_keys(
                 yield session_key
 
 
-def active_session_keys(user: AbstractBaseUser) -> list[str]:
+def active_session_keys(user: AbstractBaseUser | AnonymousUser) -> list[str]:
     """Session keys owned by *user*.
 
     The DB session store has no user index, so keys are found by decoding
@@ -135,7 +136,7 @@ def active_session_keys(user: AbstractBaseUser) -> list[str]:
 
 
 def _end_sessions(
-    user: AbstractBaseUser,
+    user: AbstractBaseUser | AnonymousUser,
     *,
     exclude_keys: set[str] | None = None,
 ) -> int:
@@ -173,7 +174,7 @@ def _end_sessions(
 
 
 def end_sessions_for_user(
-    user: AbstractBaseUser,
+    user: AbstractBaseUser | AnonymousUser,
     *,
     request: HttpRequest | None = None,
 ) -> int:
@@ -199,7 +200,10 @@ def end_sessions_for_user(
     return ended
 
 
-def end_other_sessions(request: HttpRequest, user: AbstractBaseUser) -> int:
+def end_other_sessions(
+    request: HttpRequest,
+    user: AbstractBaseUser | AnonymousUser,
+) -> int:
     """End all of *user*'s sessions except the one backing *request*.
 
     The current session key is excluded from both tracked and untracked
@@ -211,17 +215,4 @@ def end_other_sessions(request: HttpRequest, user: AbstractBaseUser) -> int:
         current_key = getattr(session, "session_key", None)
 
     excluded = {current_key} if current_key else set()
-    return _end_sessions(user, exclude_keys=excluded)
-
-
-def revoke_sessions(
-    user: AbstractBaseUser,
-    *,
-    keep_current: str | None = None,
-) -> int:
-    """Deprecated shim retained for the pre-SESS-4 action handlers.
-
-    Prefer ``end_sessions_for_user`` / ``end_other_sessions``.
-    """
-    excluded = {keep_current} if keep_current else set()
     return _end_sessions(user, exclude_keys=excluded)

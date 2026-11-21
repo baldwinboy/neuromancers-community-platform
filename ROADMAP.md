@@ -104,7 +104,7 @@ Do not include `allauth.urls` wholesale: it auto-mounts `path("sessions/", inclu
 
 ## SESS-3 — Implement true session revocation service
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** SESS-1
 **Blocks:** SESS-4, SESS-6
 
@@ -114,16 +114,16 @@ Replace the capped `django_session` scan with services that end both allauth-tra
 
 ### Acceptance criteria
 
-- [ ] `end_sessions_for_user(user, *, request=None) -> int` ends all tracked `UserSession` rows via `allauth.usersessions.adapter.get_adapter().end_sessions(...)`.
-- [ ] The same service ends untracked DB-backed sessions by decoding `_auth_user_id` and deleting through `SessionStore(key).delete()`.
-- [ ] The 100-session cap is removed; scanning is batched/streamed with bounded memory.
-- [ ] Corrupt/undecodable session rows are logged and skipped without breaking revocation.
-- [ ] If `request` belongs to the target user, the current request is logged out through `allauth.account.internal.flows.logout.logout(request, show_message=False)`.
-- [ ] If `request` belongs to another user, only the target user's sessions are ended.
-- [ ] `end_other_sessions(request, user) -> int` excludes the current session key from both tracked and untracked deletion.
-- [ ] Non-DB session engines are logged and skipped for the untracked fallback.
-- [ ] The operation is idempotent and returns the number of sessions ended.
-- [ ] Tests cover tracked sessions, untracked sessions, other users, current logout, current preservation for "other", and repeated calls.
+- [X] `end_sessions_for_user(user, *, request=None) -> int` ends all tracked `UserSession` rows via `allauth.usersessions.adapter.get_adapter().end_sessions(...)`.
+- [X] The same service ends untracked DB-backed sessions by decoding `_auth_user_id` and deleting through `SessionStore(key).delete()`.
+- [X] The 100-session cap is removed; scanning is batched/streamed with bounded memory.
+- [X] Corrupt/undecodable session rows are logged and skipped without breaking revocation.
+- [X] If `request` belongs to the target user, the current request is logged out through `allauth.account.internal.flows.logout.logout(request, show_message=False)`.
+- [X] If `request` belongs to another user, only the target user's sessions are ended.
+- [X] `end_other_sessions(request, user) -> int` excludes the current session key from both tracked and untracked deletion.
+- [X] Non-DB session engines are logged and skipped for the untracked fallback.
+- [X] The operation is idempotent and returns the number of sessions ended.
+- [X] Tests cover tracked sessions, untracked sessions, other users, current logout, current preservation for "other", and repeated calls.
 
 ### Expected file changes
 
@@ -138,7 +138,7 @@ Replace the capped `django_session` scan with services that end both allauth-tra
 
 ## SESS-4 — Add session endpoints, actions and logout cleanup
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** SESS-2, SESS-3
 **Blocks:** SESS-5
 
@@ -148,17 +148,17 @@ Wire the revocation services into HTTP endpoints and clean up `UserSession` rows
 
 ### Acceptance criteria
 
-- [ ] `RevokeAllSessionsView` is POST-only, login-required, CSRF-protected and acts only on `request.user`.
-- [ ] `usersessions_revoke_all` resolves to `/account/sessions/revoke-all/`.
-- [ ] `account_revoke_sessions` calls `end_sessions_for_user(user, request=request)` and redirects to `/`.
-- [ ] `account_revoke_other_sessions` calls `end_other_sessions(request, user)` and redirects back.
-- [ ] `account_logout` uses the allauth logout flow and redirects to `/`.
-- [ ] A `user_logged_out` receiver deletes the current `UserSession` row by `request.session.session_key`.
-- [ ] The receiver is connected with a stable `dispatch_uid` and logs DB failures without breaking logout.
-- [ ] GET on the revoke-all endpoint returns 405.
-- [ ] Anonymous POST redirects to login.
-- [ ] CSRF is enforced.
-- [ ] A double POST is safe/idempotent.
+- [X] `RevokeAllSessionsView` is POST-only, login-required, CSRF-protected and acts only on `request.user`.
+- [X] `usersessions_revoke_all` resolves to `/account/sessions/revoke-all/`.
+- [X] `account_revoke_sessions` calls `end_sessions_for_user(user, request=request)` and redirects to `/`.
+- [X] `account_revoke_other_sessions` calls `end_other_sessions(request, user)` and redirects back.
+- [X] `account_logout` uses the allauth logout flow and redirects to `/`.
+- [X] A `user_logged_out` receiver deletes the current `UserSession` row by `request.session.session_key`.
+- [X] The receiver is connected with a stable `dispatch_uid` and logs DB failures without breaking logout.
+- [X] GET on the revoke-all endpoint returns 405.
+- [X] Anonymous POST redirects to login.
+- [X] CSRF is enforced.
+- [X] A double POST is safe/idempotent.
 
 ### Expected file changes
 
