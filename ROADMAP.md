@@ -25,7 +25,7 @@
 | SESS-3 | Implement true session revocation service | Blocked | SESS-1 |
 | SESS-4 | Add session endpoints, actions and logout cleanup | Blocked | SESS-2, SESS-3 |
 | SESS-5 | Build sessions listing and dashboard entry point | Blocked | SESS-2, SESS-4 |
-| SESS-6 | Revoke sessions on account deactivation | Blocked | SESS-3 |
+| SESS-6 | Revoke sessions on account deactivation | Done | SESS-3 |
 | SESS-7 | Documentation, migration and operational notes | Blocked | SESS-1 to SESS-6 |
 | SESS-8 | End-to-end verification and release gate | Blocked | SESS-1 to SESS-7 |
 
@@ -211,7 +211,7 @@ Production bootstrap runs `seed_dashboard --force`, so the Dashboard changes app
 
 ## SESS-6 — Revoke sessions on account deactivation
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** SESS-3
 **Blocks:** SESS-8
 
@@ -221,12 +221,12 @@ Revoke all sessions when an account is deactivated, including self-deactivation,
 
 ### Acceptance criteria
 
-- [ ] `deactivate_account` calls `end_sessions_for_user(user, request=request)` after saving deactivation flags.
-- [ ] Self-deactivation logs out the current request immediately.
-- [ ] Moderator deactivation ends the target member's sessions but leaves the moderator signed in.
-- [ ] `request_account_deletion` inherits revocation because it calls `deactivate_account`.
-- [ ] Deactivation remains idempotent.
-- [ ] Tests cover tracked and untracked target sessions, plus the moderator-session preservation case.
+- [X] `deactivate_account` calls `end_sessions_for_user(user, request=request)` after saving deactivation flags.
+- [X] Self-deactivation logs out the current request immediately.
+- [X] Moderator deactivation ends the target member's sessions but leaves the moderator signed in.
+- [X] `request_account_deletion` inherits revocation because it calls `deactivate_account`.
+- [X] Deactivation remains idempotent.
+- [X] Tests cover tracked and untracked target sessions, plus the moderator-session preservation case.
 
 ### Expected file changes
 
