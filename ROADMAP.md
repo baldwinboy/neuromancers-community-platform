@@ -25,7 +25,7 @@
 | SESS-3 | Implement true session revocation service | Blocked | SESS-1 |
 | SESS-4 | Add session endpoints, actions and logout cleanup | Blocked | SESS-2, SESS-3 |
 | SESS-5 | Seed a CMS-editable session page and expose revocation actions | Blocked | SESS-2, SESS-4 |
-| SESS-6 | Revoke sessions on account deactivation | Blocked | SESS-3 |
+| SESS-6 | Revoke sessions on account deactivation | Done | SESS-3 |
 | SESS-7 | Documentation, migration and operational notes | Blocked | SESS-1 to SESS-6 |
 | SESS-8 | End-to-end verification and release gate | Blocked | SESS-1 to SESS-7, SESS-9 |
 | SESS-9 | Add Data + Security session and blocked-member entry points | Blocked | SESS-5 |
@@ -263,39 +263,10 @@ Data + Security links/buttons in this story; that is SESS-9.
 
 ---
 
-## SESS-9 — Add Data + Security session and blocked-member entry points
-
-**Status:** Blocked (not started)
-**Blocked by:** SESS-5
-**Blocks:** SESS-8
-
-### Task
-
-Add the “Sign out other sessions” and “Sign out everywhere” action buttons to the
-Dashboard Data + Security tab, and link to the seeded `sessions-and-devices` page and a
-new blocked-members page.
-
-### Acceptance criteria
-
-- [ ] The Data + Security tab includes action buttons for `account.revoke_other_sessions`
-      and `account.revoke_sessions`.
-- [ ] The tab links to `sessions-and-devices` using `reverse()` or page reference.
-- [ ] A blocked-members page is seeded with the existing `blocked-users` Feed and linked
-      from Data + Security.
-- [ ] Seed tests assert both links and both action buttons.
-
-### Expected file changes
-
-- `neuromancers_network/core/management/commands/seed_dashboard.py`
-- `neuromancers_network/core/management/commands/seed_pages.py`
-- `neuromancers_network/core/tests/test_seed_pages.py`
-
----
-
 
 ## SESS-6 — Revoke sessions on account deactivation
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** SESS-3
 **Blocks:** SESS-8
 
@@ -305,12 +276,12 @@ Revoke all sessions when an account is deactivated, including self-deactivation,
 
 ### Acceptance criteria
 
-- [ ] `deactivate_account` calls `end_sessions_for_user(user, request=request)` after saving deactivation flags.
-- [ ] Self-deactivation logs out the current request immediately.
-- [ ] Moderator deactivation ends the target member's sessions but leaves the moderator signed in.
-- [ ] `request_account_deletion` inherits revocation because it calls `deactivate_account`.
-- [ ] Deactivation remains idempotent.
-- [ ] Tests cover tracked and untracked target sessions, plus the moderator-session preservation case.
+- [X] `deactivate_account` calls `end_sessions_for_user(user, request=request)` after saving deactivation flags.
+- [X] Self-deactivation logs out the current request immediately.
+- [X] Moderator deactivation ends the target member's sessions but leaves the moderator signed in.
+- [X] `request_account_deletion` inherits revocation because it calls `deactivate_account`.
+- [X] Deactivation remains idempotent.
+- [X] Tests cover tracked and untracked target sessions, plus the moderator-session preservation case.
 
 ### Expected file changes
 
@@ -405,6 +376,34 @@ Expected:  all selected tests pass, no migration errors
 Verify:    exit code 0
 Blocked on: Full-suite and lint/type-check handovers.
 ```
+---
+
+## SESS-9 — Add Data + Security session and blocked-member entry points
+
+**Status:** Blocked (not started)
+**Blocked by:** SESS-5
+**Blocks:** SESS-8
+
+### Task
+
+Add the “Sign out other sessions” and “Sign out everywhere” action buttons to the
+Dashboard Data + Security tab, and link to the seeded `sessions-and-devices` page and a
+new blocked-members page.
+
+### Acceptance criteria
+
+- [ ] The Data + Security tab includes action buttons for `account.revoke_other_sessions`
+      and `account.revoke_sessions`.
+- [ ] The tab links to `sessions-and-devices` using `reverse()` or page reference.
+- [ ] A blocked-members page is seeded with the existing `blocked-users` Feed and linked
+      from Data + Security.
+- [ ] Seed tests assert both links and both action buttons.
+
+### Expected file changes
+
+- `neuromancers_network/core/management/commands/seed_dashboard.py`
+- `neuromancers_network/core/management/commands/seed_pages.py`
+- `neuromancers_network/core/tests/test_seed_pages.py`
 
 ---
 

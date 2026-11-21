@@ -1,6 +1,10 @@
 from datetime import timedelta
 
 import pytest
+from allauth.usersessions.models import UserSession
+from django.contrib.auth import SESSION_KEY
+from django.contrib.sessions.backends.db import SessionStore as DBSessionStore
+from django.contrib.sessions.models import Session
 from django.core.exceptions import PermissionDenied
 from django.test import RequestFactory
 from django.utils import timezone
@@ -38,10 +42,29 @@ def make_eligible_peer():
     return user
 
 
-def _request(user):
+def _request(user, session_key=None):
     request = RequestFactory().post("/")
+    request.session = DBSessionStore(session_key)
     request.user = user
     return request
+
+
+def _make_session(user) -> str:
+    store = DBSessionStore()
+    store[SESSION_KEY] = str(user.pk)
+    store.create()
+    return store.session_key
+
+
+def _make_tracked_session(user) -> str:
+    key = _make_session(user)
+    UserSession.objects.create(
+        user=user,
+        session_key=key,
+        ip="127.0.0.1",
+        user_agent="pytest",
+    )
+    return key
 
 
 class TestDeactivateAccount:
@@ -88,6 +111,74 @@ class TestDeactivateAccount:
         peer.refresh_from_db()
 
         assert is_eligible_peer(peer) is False
+
+
+class TestDeactivateAccountRevokesSessions:
+    def test_ends_tracked_and_untracked_target_sessions(self):
+        peer = UserFactory()
+        tracked = _make_tracked_session(peer)
+        untracked = _make_session(peer)
+
+        deactivate_account(peer)
+
+        assert not UserSession.objects.filter(user=peer).exists()
+        assert not Session.objects.filter(
+            session_key__in=[tracked, untracked],
+        ).exists()
+
+    def test_self_deactivation_logs_out_current_request(self):
+        user = UserFactory()
+        current = _make_tracked_session(user)
+        other = _make_session(user)
+        request = _request(user, current)
+
+        deactivate_account(user, actor=user, request=request)
+
+        assert not request.user.is_authenticated
+        assert not UserSession.objects.filter(user=user).exists()
+        assert not Session.objects.filter(
+            session_key__in=[current, other],
+        ).exists()
+
+    def test_moderator_deactivation_preserves_actor_session(self):
+        moderator = UserFactory(is_superuser=True)
+        member = UserFactory()
+        member_tracked = _make_tracked_session(member)
+        member_untracked = _make_session(member)
+        moderator_key = _make_tracked_session(moderator)
+        request = _request(moderator, moderator_key)
+
+        deactivate_account(member, actor=moderator, request=request)
+
+        assert not UserSession.objects.filter(user=member).exists()
+        assert not Session.objects.filter(
+            session_key__in=[member_tracked, member_untracked],
+        ).exists()
+        assert UserSession.objects.filter(session_key=moderator_key).exists()
+        assert Session.objects.filter(session_key=moderator_key).exists()
+        assert request.user.is_authenticated
+        assert request.user.pk == moderator.pk
+
+    def test_request_account_deletion_revokes_sessions(self):
+        user = UserFactory()
+        tracked = _make_tracked_session(user)
+        untracked = _make_session(user)
+
+        request_account_deletion(user)
+
+        assert not UserSession.objects.filter(user=user).exists()
+        assert not Session.objects.filter(
+            session_key__in=[tracked, untracked],
+        ).exists()
+
+    def test_repeat_deactivation_repairs_lingering_sessions(self):
+        user = UserFactory()
+        deactivate_account(user)
+        lingering = _make_session(user)
+
+        deactivate_account(user)
+
+        assert not Session.objects.filter(session_key=lingering).exists()
 
 
 class TestReactivateAccount:
