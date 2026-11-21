@@ -408,6 +408,615 @@ Blocked on: Full-suite and lint/type-check handovers.
 
 ---
 
+# Epic: Peer applications, peer status and application audiences
+
+## Locked decisions
+
+- Peer applications store all user-posted answers in `submission` only.
+- `is_approved` is one-way and immutable once `True`.
+- Approved applications are hidden from submitted application lists and retained for audit.
+- `ADDITIONAL_INFORMATION_NEEDED` is a first-class status.
+- Additional information is collected through a tracked one-question-at-a-time chain.
+- Peer/Verified Peer status is managed directly from `PeerProfile`, not by re-running application approval.
+- Dynamic `StandardFormPage` is preferred over `PeerApplicationFormPage` and edit forms.
+
+## Status overview
+
+| ID | Story | Status | Blocked by |
+|---|---|---|---|
+| PEER-1 | Make `submission` the only application answer store | Blocked | — |
+| PEER-2 | Replace application/edit form pages with `StandardFormPage` | Blocked | PEER-1 |
+| PEER-3 | Render `submission` accessibly in the CMS | Blocked | PEER-1 |
+| PEER-4 | Lock approval and copy immutable audit data | Blocked | PEER-1 |
+| PEER-5 | Reject, filter and unreject applications | Blocked | PEER-4 |
+| PEER-6 | Manage Peer/Verified Peer status from the Peer list | Blocked | — |
+| PEER-7 | Add application audiences and approval acknowledgement | Blocked | PEER-4 |
+| PEER-8 | Seed audience-aware application sections and redirects | Blocked | PEER-2, PEER-7 |
+| PEER-9 | Seed application copy and fields from `content/*.md` | Blocked | PEER-2, PEER-8 |
+| PEER-10 | Peer application verification and release gate | Blocked | PEER-1 to PEER-9 |
+
+---
+
+## PEER-1 — Make `submission` the only application answer store
+
+**Status:** Blocked (not started)
+**Blocked by:** None
+**Blocks:** PEER-2, PEER-3, PEER-4, PEER-10
+
+### Task
+
+Remove `reason` and any duplicate answer fields from `PeerApplication`. Add `ADDITIONAL_INFORMATION_NEEDED`. Store ordered schema + answers in `submission`, with migration/backfill from existing `reason`/`submission_record`.
+
+### Acceptance criteria
+
+- [ ] `reason` is removed.
+- [ ] `submission` is the only main-form answer store.
+- [ ] `ADDITIONAL_INFORMATION_NEEDED` is added.
+- [ ] `submission` preserves field order, labels, types and values.
+- [ ] Migration/backfill covers existing applications.
+- [ ] Context-model exclusions are updated.
+
+---
+
+## PEER-2 — Replace application/edit form pages with `StandardFormPage`
+
+**Status:** Blocked (not started)
+**Blocked by:** PEER-1
+**Blocks:** PEER-8, PEER-9, PEER-10
+
+### Task
+
+Assess `PeerApplicationFormPage`/`PeerApplicationEditFormPage`. If possible, drop both and use a dynamic `StandardFormPage` that creates/updates `PeerApplication.submission`.
+
+### Acceptance criteria
+
+- [ ] No `PeerApplicationFormPage` or `PeerApplicationEditFormPage` remains.
+- [ ] No `edit-application` page is seeded.
+- [ ] Exactly one `care-provider-application` page exists.
+- [ ] Form fields are admin-authored and dynamic.
+- [ ] All user-posted answers are stored only in `submission`.
+- [ ] One application per user is enforced.
+
+---
+
+## PEER-3 — Render `submission` accessibly in the CMS
+
+**Status:** Blocked (not started)
+**Blocked by:** PEER-1
+**Blocks:** PEER-10
+
+### Task
+
+Replace the current submission summary with an accessible renderer for the stored schema and answers.
+
+### Acceptance criteria
+
+- [ ] Admins see labels, order, types and answers.
+- [ ] Files are linked.
+- [ ] Legacy submissions render gracefully.
+- [ ] No raw JSON-only display.
+
+---
+
+## PEER-4 — Lock approval and copy immutable audit data
+
+**Status:** Blocked (not started)
+**Blocked by:** PEER-1
+**Blocks:** PEER-5, PEER-7, PEER-10
+
+### Task
+
+Make `is_approved` one-way, hide approved applications, and copy `submission`, approver and timestamp to an append-only audit model.
+
+### Acceptance criteria
+
+- [ ] Approved applications cannot be modified.
+- [ ] Approved applications do not appear in submitted lists.
+- [ ] Audit rows are append-only and read-only.
+- [ ] Audit data includes submission, approver and approval time.
+
+---
+
+## PEER-5 — Reject, filter and unreject applications
+
+**Status:** Blocked (not started)
+**Blocked by:** PEER-4
+**Blocks:** PEER-8, PEER-10
+
+### Task
+
+Support rejection, default hiding of rejected applications, show-only-rejected filtering, and
+unrejection to `PENDING` or `ADDITIONAL_INFORMATION_NEEDED`. Add a tracked
+one-question-at-a-time clarification chain.
+
+### Acceptance criteria
+
+- [ ] Rejected applications remain visible in the CMS.
+- [ ] Rejected applications are hidden by default.
+- [ ] A filter shows only rejected applications.
+- [ ] Unreject never moves an application to `APPROVED`.
+- [ ] Approve remains one-way.
+- [ ] `PeerApplicationQuestion` stores question, asked_by, asked_at, answer, answered_at,
+      answered_by.
+- [ ] Only one unanswered question is open at a time.
+- [ ] Admins request additional information through a user-friendly form with one
+      standard text question.
+- [ ] Applicants see the complete chain and answer with a standard text input.
+- [ ] Answering returns the application to `PENDING`.
+- [ ] Admin and applicant both see the chain.
+- [ ] The clarification chain is included in the approval audit snapshot.
+
+---
+
+## PEER-6 — Manage Peer/Verified Peer status from the Peer list
+
+**Status:** Blocked (not started)
+**Blocked by:** None
+**Blocks:** PEER-10
+
+### Task
+
+Add direct Peer and Verified Peer toggles/actions to the Peer list, independent of `PeerApplication`.
+
+### Acceptance criteria
+
+- [ ] Admins can grant/revoke Peer status.
+- [ ] Admins can verify/unverify Verified Peer status.
+- [ ] Actions do not require an application trigger.
+- [ ] Transitions are audited.
+
+---
+
+## PEER-7 — Add application audiences and approval acknowledgement
+
+**Status:** Blocked (not started)
+**Blocked by:** PEER-4
+**Blocks:** PEER-8, PEER-10
+
+### Task
+
+Add audiences for pending, additional information needed, rejected, no application, and approved-but-unacknowledged applications.
+
+### Acceptance criteria
+
+- [ ] All five audiences exist.
+- [ ] Each audience has a queryset for campaigns.
+- [ ] Approved-but-unacknowledged uses a durable DB field.
+- [ ] Acknowledgement can be marked when the approval notification is read.
+
+---
+
+## PEER-8 — Seed audience-aware application sections and redirects
+
+**Status:** Blocked (not started)
+**Blocked by:** PEER-2, PEER-7
+**Blocks:** PEER-9, PEER-10
+
+### Task
+
+Seed the application page with audience-gated sections and redirect policy.
+
+### Acceptance criteria
+
+- [ ] Anonymous users redirect to `/login`.
+- [ ] Approved peers redirect to the dashboard.
+- [ ] Non-peers see no-application, pending, rejected or additional-information sections.
+- [ ] The additional-information section shows the question chain and answer form.
+- [ ] `Manage Sessions` redirects anonymous users to login and non-peers to the dashboard.
+
+---
+
+## PEER-9 — Seed application copy and fields from `content/*.md`
+
+**Status:** Blocked (not started)
+**Blocked by:** PEER-2, PEER-8
+**Blocks:** PEER-10
+
+### Task
+
+Seed the application and success pages from the Markdown content files and the supplied field set.
+
+### Acceptance criteria
+
+- [ ] `content/peer-application.md` and its audience variants are used.
+- [ ] The supplied copy and field definitions are seeded.
+- [ ] Terms/support placeholders remain code constants.
+- [ ] No duplicate application form pages are seeded.
+
+---
+
+## PEER-10 — Peer application verification and release gate
+
+**Status:** Blocked (not started)
+**Blocked by:** PEER-1 to PEER-9
+**Blocks:** Release
+
+### Task
+
+Verify the complete peer application, clarification, approval, rejection, audience and admin-status flow.
+
+### Acceptance criteria
+
+- [ ] Focused tests pass.
+- [ ] Migrations apply cleanly.
+- [ ] Mypy and ruff pass for changed files.
+- [ ] Manual smoke covers application, clarification, approval, rejection, unreject and peer status.
+
+---
+
+# Epic: Support tickets and contact
+
+## Status overview
+
+| ID | Story | Status | Blocked by |
+|---|---|---|---|
+| SUP-1 | Add support message thread | Blocked | — |
+| SUP-2 | Manage tickets, replies and history through the CMS | Blocked | SUP-1 |
+| SUP-3 | Seed member Support pages and Help submenu link | Blocked | SUP-1 |
+| SUP-4 | Seed Contact Us page | Blocked | — |
+| SUP-5 | Support verification and release gate | Blocked | SUP-1 to SUP-4 |
+
+---
+
+## SUP-1 — Add support message thread
+
+**Status:** Blocked (not started)
+**Blocked by:** None
+**Blocks:** SUP-2, SUP-3, SUP-5
+
+### Task
+
+Replace the single `SupportTicket.response` with a `SupportMessage` thread and migrate existing responses.
+
+### Acceptance criteria
+
+- [ ] Tickets have an ordered message history.
+- [ ] Existing responses migrate to the first staff message.
+- [ ] Thread fields and ordering are tested.
+
+---
+
+## SUP-2 — Manage tickets, replies and history through the CMS
+
+**Status:** Blocked (not started)
+**Blocked by:** SUP-1
+**Blocks:** SUP-3, SUP-5
+
+### Task
+
+Make tickets fully manageable in the CMS with reply history and email copy.
+
+### Acceptance criteria
+
+- [ ] Admins can view the full thread.
+- [ ] Admins can reply with a standard text input.
+- [ ] Email copy is sent when notification preferences allow.
+- [ ] Status, assignment and resolution remain editable.
+
+---
+
+## SUP-3 — Seed member Support pages and Help submenu link
+
+**Status:** Blocked (not started)
+**Blocked by:** SUP-1
+**Blocks:** SUP-5
+
+### Task
+
+Seed a Support index and detail page and link them from the Help submenu as `Support`.
+
+### Acceptance criteria
+
+- [ ] Members see only their tickets.
+- [ ] Detail pages show the thread and a reply form.
+- [ ] Access is restricted to owner and staff.
+- [ ] Help submenu contains `Support`.
+
+---
+
+## SUP-4 — Seed Contact Us page
+
+**Status:** Blocked (not started)
+**Blocked by:** None
+**Blocks:** SUP-5
+
+### Task
+
+Seed the Contact page from `content/contact-us.md` with the required fields.
+
+### Acceptance criteria
+
+- [ ] Contact page copy is seeded.
+- [ ] Fields: name, account email, subject, account type, description.
+- [ ] Account type choices are Care Provider and Care Seeker.
+- [ ] Submission creates a `SupportTicket`.
+
+---
+
+## SUP-5 — Support verification and release gate
+
+**Status:** Blocked (not started)
+**Blocked by:** SUP-1 to SUP-4
+**Blocks:** Release
+
+### Task
+
+Verify support ticket creation, admin replies, member replies, email and access control.
+
+### Acceptance criteria
+
+- [ ] Focused tests pass.
+- [ ] Access control is verified.
+- [ ] Email and preferences are verified.
+
+---
+
+# Epic: Brand, menus, newsletter and legal content
+
+## Status overview
+
+| ID | Story | Status | Blocked by |
+|---|---|---|---|
+| BRAND-1 | Rename the site to `Our Care Network` | Blocked | — |
+| BRAND-2 | Rewrite navigation and footer | Blocked | BRAND-1 |
+| BRAND-3 | Add newsletter subscription suppression and unsubscribe tokens | Blocked | — |
+| BRAND-4 | Seed legal pages from `content/*.md` | Blocked | BRAND-5 |
+| BRAND-5 | Add the `content/*.md` source layer | Blocked | — |
+| BRAND-6 | Brand and content verification and release gate | Blocked | BRAND-1 to BRAND-5 |
+
+---
+
+## BRAND-1 — Rename the site to `Our Care Network`
+
+**Status:** Blocked (not started)
+**Blocked by:** None
+**Blocks:** BRAND-2, BRAND-6
+
+### Task
+
+Replace user-facing “NEUROMANCERS Network” with “Our Care Network” while retaining `NEUROMANCERS CIC` in legal copy.
+
+### Acceptance criteria
+
+- [ ] Site record, `WAGTAIL_SITE_NAME`, base template metadata and default email sender/subject use `Our Care Network`.
+- [ ] Legal copy keeps `NEUROMANCERS CIC` where it is the legal entity.
+- [ ] No user-facing `NEUROMANCERS Network` remains.
+
+---
+
+## BRAND-2 — Rewrite navigation and footer
+
+**Status:** Blocked (not started)
+**Blocked by:** BRAND-1
+**Blocks:** BRAND-6
+
+### Task
+
+Update labels, links, footer sections and the basket icon.
+
+### Acceptance criteria
+
+- [ ] Navigation: `Explore Network`, `Join the Network`, `My Account`.
+- [ ] Help Centre links to `https://help.ourcarenetwork.org`.
+- [ ] Contact Us links to the seeded Contact page.
+- [ ] Footer has About, Explore and Legal sections with the specified links.
+- [ ] `Home` is removed from Explore.
+- [ ] A basket icon links authenticated users to the cart page.
+- [ ] Newsletter signup remains manual and audience-backed.
+
+---
+
+## BRAND-3 — Add newsletter subscription suppression and unsubscribe tokens
+
+**Status:** Blocked (not started)
+**Blocked by:** None
+**Blocks:** BRAND-6
+
+### Task
+
+Hide newsletter signup for subscribed users and add per-email unsubscribe tokens.
+
+### Acceptance criteria
+
+- [ ] Subscribed users do not see the footer signup.
+- [ ] Each recipient email has a unique unsubscribe token.
+- [ ] Unsubscribe works without login and deactivates matching audience memberships.
+- [ ] Token/URL is available to email templates.
+- [ ] No `wagtail_daisIE` model change is required for token storage; signed tokens are sufficient.
+
+---
+
+## BRAND-4 — Seed legal pages from `content/*.md`
+
+**Status:** Blocked (not started)
+**Blocked by:** BRAND-5
+**Blocks:** BRAND-6
+
+### Task
+
+Seed Privacy, Safeguarding and Terms pages from Markdown content files.
+
+### Acceptance criteria
+
+- [ ] `content/privacy-policy.md`, `content/safeguarding.md` and `content/terms.md` are used.
+- [ ] Pages are public and linked from footer Legal.
+- [ ] No legal copy is hard-coded in Python.
+
+---
+
+## BRAND-5 — Add the `content/*.md` source layer
+
+**Status:** Blocked (not started)
+**Blocked by:** None
+**Blocks:** BRAND-4, PEER-9, SUP-4
+
+### Task
+
+Define and populate the Markdown content source layer.
+
+### Acceptance criteria
+
+- [ ] `content/README.md` documents front matter and conversion rules.
+- [ ] Content files exist for Home, Join the Network, Contact Us, Privacy Policy, Peer Application, pending, additional information needed, rejected, received, Terms and Safeguarding.
+- [ ] Home and Join the Network are extracted from the backup dump.
+- [ ] Copy and links are preserved; layout/design remains in seed code.
+- [ ] No content copy is hard-coded in Python.
+
+---
+
+## BRAND-6 — Brand and content verification and release gate
+
+**Status:** Blocked (not started)
+**Blocked by:** BRAND-1 to BRAND-5
+**Blocks:** Release
+
+### Task
+
+Verify brand, menus, footer, newsletter and legal content.
+
+### Acceptance criteria
+
+- [ ] Site name and menu/footer labels are verified.
+- [ ] Newsletter suppression and unsubscribe are verified.
+- [ ] Legal pages render from Markdown.
+- [ ] Focused tests pass.
+
+---
+
+# Epic: Cart and unpaid bookings
+
+## Status overview
+
+| ID | Story | Status | Blocked by |
+|---|---|---|---|
+| CART-1 | Seed unpaid-bookings feed, cart page and basket icon | Blocked | SEED-5 |
+| CART-2 | Add multi-select payment and pay action | Blocked | CART-1 |
+| CART-3 | Cart verification and release gate | Blocked | CART-1, CART-2 |
+
+---
+
+## CART-1 — Seed unpaid-bookings feed, cart page and basket icon
+
+**Status:** Blocked (not started)
+**Blocked by:** SEED-5
+**Blocks:** CART-2, CART-3
+
+### Task
+
+Seed the cart surface using the existing unpaid-bookings feed and action.
+
+### Acceptance criteria
+
+- [ ] `unpaid-bookings` feed is seeded.
+- [ ] Authenticated `cart` page exists.
+- [ ] Main-menu basket icon is visible only to authenticated users.
+- [ ] Feed uses `unpaid_bookings`.
+
+---
+
+## CART-2 — Add multi-select payment and pay action
+
+**Status:** Blocked (not started)
+**Blocked by:** CART-1
+**Blocks:** CART-3
+
+### Task
+
+Let users select one, many or all visible bookings and pay.
+
+### Acceptance criteria
+
+- [ ] Selection is limited to one provider and currency per checkout.
+- [ ] Mixed selections show a clear message and cannot start checkout.
+- [ ] `bookings.checkout_many` receives the selected IDs.
+- [ ] `All` selects all bookings in the current provider/currency group.
+
+---
+
+## CART-3 — Cart verification and release gate
+
+**Status:** Blocked (not started)
+**Blocked by:** CART-1, CART-2
+**Blocks:** Release
+
+### Task
+
+Verify cart feed, selection and payment behavior.
+
+### Acceptance criteria
+
+- [ ] Focused tests pass.
+- [ ] Multi-provider and multi-currency behavior is verified.
+
+---
+
+# Epic: Email campaigns and template coverage
+
+## Status overview
+
+| ID | Story | Status | Blocked by |
+|---|---|---|---|
+| EMAIL-1 | Support one user, many users, one/many audiences and all users | Blocked | NR-1 |
+| EMAIL-2 | Seed every auth and notification email template | Blocked | — |
+| EMAIL-3 | Email verification and release gate | Blocked | EMAIL-1, EMAIL-2 |
+
+---
+
+## EMAIL-1 — Support one user, many users, one/many audiences and all users
+
+**Status:** Blocked (not started)
+**Blocked by:** NR-1
+**Blocks:** EMAIL-3
+
+### Task
+
+Extend one-time campaign recipient selection and add CMS sending.
+
+### Acceptance criteria
+
+- [ ] One user, many users, one audience, many audiences and all users are supported.
+- [ ] CMS can send a one-off campaign.
+- [ ] Sending is idempotent and logged.
+- [ ] Many audiences depend on upstream NR-1.
+
+---
+
+## EMAIL-2 — Seed every auth and notification email template
+
+**Status:** Blocked (not started)
+**Blocked by:** None
+**Blocks:** EMAIL-3
+
+### Task
+
+Audit and seed every allauth email and notification event type.
+
+### Acceptance criteria
+
+- [ ] Every allauth email has a seeded template.
+- [ ] Every `NotificationEventType` has a seeded template.
+- [ ] Templates use the theme and standard user-friendly body copy.
+- [ ] Missing-template fallbacks are not used in normal operation.
+
+---
+
+## EMAIL-3 — Email verification and release gate
+
+**Status:** Blocked (not started)
+**Blocked by:** EMAIL-1, EMAIL-2
+**Blocks:** Release
+
+### Task
+
+Verify campaign recipient selection, sending and template coverage.
+
+### Acceptance criteria
+
+- [ ] Focused tests pass.
+- [ ] Template coverage audit passes.
+
+---
+
 # Epic: Configurable demo-data generation controls
 
 ## Locked decisions
@@ -3316,6 +3925,7 @@ As an operator, I want a single auditable command that wipes and reseeds all Wag
 - [ ] The command deletes all feeds, menus, themes, help rows, email templates, allauth overrides, auth-page overrides, error pages and reusable blocks.
 - [ ] Form pages, form fields and form submissions are removed through page deletion; orphan submissions are also removed.
 - [ ] Users, meetings, bookings, payments, notifications, calendar tokens, settings and media are untouched.
+- [ ] Peer applications, clarification threads, approval audits, support tickets and support messages are also untouched.
 - [ ] The feed identity sequence is reset after feed deletion.
 - [ ] Reseeding order is: themes → feeds → pages/forms → menus → help → email → error pages.
 - [ ] `Care Providers` is seeded first after the sequence reset.
@@ -3399,7 +4009,9 @@ As a member, I want one coherent, human-readable set of feeds so that listings s
   - Host Requests / `host-requests`
   - Host Refunds / `host-refunds`
   - Blocked Members / `blocked-members`
-- [ ] `Published Meetings`, `bookings-upcoming`, `unpaid-bookings`, `reviews-published`, `notifications-user`, old `host_*` feeds and `payment-history` are not seeded.
+- [ ] `Published Meetings`, `bookings-upcoming`, `reviews-published`, `notifications-user`, old `host_*` feeds and `payment-history` are not seeded.
+- [ ] `unpaid-bookings` is seeded by CART-1.
+- [ ] A support feed is seeded by SUP-3 if the support index uses one.
 - [ ] `Care Providers` is created first and has `pk == 1` after reset.
 - [ ] The Care Providers card uses profile picture, `display_title`, username, truncated bio, tags, languages, countries and a dynamic profile link.
 - [ ] All `{{ ... }}` destinations use `link_dynamic`.
@@ -3445,7 +4057,11 @@ As a maintainer, I want one code-owned page tree so that a reset produces the ag
   - `join-the-network`
   - `care-provider-application`
   - `care-provider-application-received`
-  - `edit-application`
+  - `cart`
+  - `privacy`
+  - `safeguarding`
+  - `terms`
+  - `support`
   - `create-session`
   - `edit-session`
   - `booking`
@@ -3473,7 +4089,7 @@ Coordinate with PROF-8: even before PROF is merged, this epic must not seed `edi
 
 ---
 
-## SEED-7 — Seed the Care Provider Application and success page
+## SEED-7 — Seed the dynamic Care Provider Application page
 
 **Status:** Blocked (not started)
 **Blocked by:** SEED-6
@@ -3481,56 +4097,54 @@ Coordinate with PROF-8: even before PROF is merged, this epic must not seed `edi
 
 ### Task
 
-As a prospective care provider, I want the full application page and a clear confirmation page so that I can apply and understand what happens next.
+As a prospective care provider, I want the application page and confirmation page seeded
+from the copy and field definitions in `content/peer-application.md` and its audience
+variants, using the generic dynamic form architecture.
 
 ### Acceptance criteria
 
-- [ ] `care-provider-application` is a live `PeerApplicationFormPage`.
-- [ ] The page body is a content column containing the supplied introduction, “Your Details” and “Your Application” sections.
+- [ ] `care-provider-application` is a live `StandardFormPage` (or equivalent generic
+      dynamic form page), not `PeerApplicationFormPage`.
+- [ ] No `edit-application` page is seeded.
+- [ ] The page body is a content column containing the supplied introduction, “Your
+      Details” and “Your Application” sections.
 - [ ] The introduction uses `PEER_APPLICATION_SUPPORT_EMAIL`.
 - [ ] The terms notice links to `CARE_PROVIDER_TERMS_URL`.
 - [ ] Both constants have explicit TODO comments and appear in one seed module.
-- [ ] The following fields exist in this order with the stated types:
-  - `name` / “Your Name/s” / singleline / required
-  - `pronouns` / “Pronouns” / singleline / optional
-  - `location` / “Location” / singleline / required
-  - `date_of_birth` / “Date of Birth” / date / required
-  - `account_email` / “Your Account Email” / email / required
-  - `account_username` / “Care Network Username” / singleline / required
-  - `heard_about` / “Where did you hear about Our Care Network?” / radio / required
-  - `terms_agreement` / “I agree to the Care Provider Terms” / checkbox / required
-  - `care_work_options` / “Choose the option/s which best describe your care work” / checkboxes / required
-  - `lived_experience` / “Who are you? What lived experience do you bring to Our Care Network?” / multiline / required
-  - `approach` / “How do you approach your care work? How would you describe the work you do in your own words?” / multiline / required
-  - `training` / “How have you developed your knowledge and expertise?” / multiline / required
-  - `experience` / “What experience do you have in practicing this care work?” / multiline / required
-  - `experience_links` / “Links or evidence” / multiline / optional
-  - `experience_files` / “Supporting files” / attachments / optional
-  - `neu_values` / “What about NEUROMANCERS’ work and values speaks to you?” / multiline / required
-- [ ] `account_email` has help text “You’ll receive confirmation and updates to this email.”
-- [ ] `heard_about` choices are Internet Search, Instagram, Word of Mouth and Other.
-- [ ] `care_work_options` contains the fourteen supplied options.
-- [ ] `neu_values` uses `model_field="reason"`.
-- [ ] The supplied help text is attached to the four long-answer fields.
+- [ ] The form is dynamic: admins may add or remove any set of fields.
+- [ ] All user-posted answers are stored only in `PeerApplication.submission`.
+- [ ] `reason` is not used or seeded.
+- [ ] `neu_values` is not mapped to `reason`.
 - [ ] `experience_files` uses the configured attachments upload handler and is optional.
 - [ ] `care-provider-application-received` exists with the supplied thank-you copy.
 - [ ] The application form redirects to `care-provider-application-received` after success.
-- [ ] The application fields are placed inside the application column without duplicating below the form.
-- [ ] Tests cover page type, live state, field order, choices, required flags, model mapping, placeholders and success redirect.
+- [ ] The application fields are placed inside the application column without duplicating
+      below the form.
+- [ ] Tests cover page type, live state, seeded copy, field order, choices, required flags,
+      placeholders and success redirect.
 
 ### Expected file changes
 
 - `neuromancers_network/core/seed/forms.py`
 - `neuromancers_network/core/seed/pages.py`
 - `neuromancers_network/core/forms_pages.py`
+- `neuromancers_network/content/peer-application.md` (new)
+- `neuromancers_network/content/peer-application-pending.md` (new)
+- `neuromancers_network/content/peer-application-additional-information-needed.md` (new)
+- `neuromancers_network/content/peer-application-rejected.md` (new)
+- `neuromancers_network/content/peer-application-received.md` (new)
 - `neuromancers_network/peers/tests/test_application_form.py`
 - `neuromancers_network/core/tests/test_seed_pages.py`
 
 ### Notes
 
-The old dead `care-provider-application` fields are not reused. The old `test-booking-form` and its fields are not reused.
+This story is superseded by PEER-2, PEER-8 and PEER-9 for model and admin behavior.
+Keep it only as the seed-content story for the application page and success page.
+`content/peer-application.md` carries the form copy and field definitions; the seed
+reads them rather than hard-coding the copy.
 
 ---
+
 
 ## SEED-8 — Seed the missing booking form
 
@@ -3663,7 +4277,7 @@ As an operator, I want all remaining DaisIE content regenerated after a reset so
 
 - [ ] `reset_content` deletes and reseeds help content: 5 categories, 68 articles and 51 glossary terms.
 - [ ] `seed_email_templates --force` runs after the default theme exists.
-- [ ] The 72 email templates and 20 allauth overrides are recreated.
+- [ ] Email template counts are owned by EMAIL-2; SEED-11 seeds help content, allauth page overrides, auth-page overrides and error pages.
 - [ ] `AllauthPageOverride` rows are recreated from the snapshot-backed seed module.
 - [ ] Six DaisIE error pages are recreated.
 - [ ] Reusable blocks are explicitly empty.
@@ -3718,7 +4332,7 @@ As an operator or maintainer, I want the reset, seeding and content standards do
 ## SEED-13 — End-to-end verification and release gate
 
 **Status:** Blocked (not started)
-**Blocked by:** SEED-1 to SEED-12
+**Blocked by:** SEED-1 to SEED-12, PEER-10, SUP-5, BRAND-6, CART-3, EMAIL-3
 **Blocks:** Release
 
 ### Task
