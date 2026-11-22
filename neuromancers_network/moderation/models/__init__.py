@@ -11,6 +11,7 @@ from .export import DataExportRequest
 from .export import ExportStatus
 from .settings import BanSettings
 from .support import SupportKind
+from .support import SupportMessage
 from .support import SupportStatus
 from .support import SupportTicket
 
@@ -26,6 +27,7 @@ __all__ = [
     "SupportFormField",
     "SupportFormPage",
     "SupportKind",
+    "SupportMessage",
     "SupportStatus",
     "SupportTicket",
     "UserBlock",

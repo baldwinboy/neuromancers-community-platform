@@ -13,7 +13,16 @@ from neuromancers_network.core.forms_pages import ProjectDaisieFormPage
 
 logger = logging.getLogger(__name__)
 
-_SUPPORT_TICKET_FIELDS = {"kind", "subject_url", "message", "subject_user"}
+_SUPPORT_TICKET_FIELDS = {
+    "kind",
+    "subject_url",
+    "message",
+    "subject_user",
+    "subject",
+    "submitter_name",
+    "submitter_email",
+    "account_type",
+}
 
 
 def _resolve_subject_user(value):

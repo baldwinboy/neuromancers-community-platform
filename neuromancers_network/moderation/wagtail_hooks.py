@@ -18,6 +18,7 @@ from neuromancers_network.inbox.events import emit
 from neuromancers_network.moderation.models import AccountDeletionRequest
 from neuromancers_network.moderation.models import EmailBan
 from neuromancers_network.moderation.models import IPBan
+from neuromancers_network.moderation.models import SupportMessage
 from neuromancers_network.moderation.models import SupportStatus
 from neuromancers_network.moderation.models import SupportTicket
 from neuromancers_network.moderation.models import UserBlock
@@ -156,6 +157,22 @@ class IPBanViewSet(HiddenFromSnippetIndexMixin, SnippetViewSet):
     list_per_page = 50
 
 
+class SupportMessageViewSet(HiddenFromSnippetIndexMixin, SnippetViewSet):
+    model = SupportMessage
+    icon = "comment"
+    menu_label = _("Support messages")
+    menu_name = "support_messages"
+    list_display = ["ticket", "author", "is_staff", "created_at"]
+    search_fields = ["body", "ticket__pk"]
+    panels = [
+        FieldPanel("ticket"),
+        FieldPanel("author"),
+        FieldPanel("body"),
+        FieldPanel("is_staff"),
+    ]
+    list_per_page = 50
+
+
 class SupportTicketFilterSet(WagtailFilterSet):
     class Meta:
         model = SupportTicket
@@ -176,10 +193,13 @@ class SupportTicketViewSet(HiddenFromSnippetIndexMixin, SnippetViewSet):
         FieldPanel("reporter"),
         FieldPanel("subject_user"),
         FieldPanel("subject_url"),
+        FieldPanel("subject"),
+        FieldPanel("submitter_name"),
+        FieldPanel("submitter_email"),
+        FieldPanel("account_type"),
         FieldPanel("message"),
         FieldPanel("status"),
         FieldPanel("assigned_to"),
-        FieldPanel("response"),
     ]
     list_per_page = 50
 
@@ -192,17 +212,23 @@ def _resolve_tickets(objects, *, status, actor=None, response=""):
         ticket.status = status
         ticket.resolved_at = timezone.now()
         ticket.assigned_to = actor
-        if response:
-            ticket.response = response
         ticket.save(
             update_fields=[
                 "status",
                 "resolved_at",
                 "assigned_to",
-                "response",
                 "updated_at",
             ],
         )
+        if response:
+            from neuromancers_network.moderation.models import SupportMessage  # noqa: PLC0415
+
+            SupportMessage.objects.create(
+                ticket=ticket,
+                author=actor,
+                body=response,
+                is_staff=True,
+            )
         with contextlib.suppress(Exception):
             event_type = (
                 "report_rejected"
@@ -273,6 +299,7 @@ class ModerationOperationsViewSetGroup(SnippetViewSetGroup):
         EmailBanViewSet,
         IPBanViewSet,
         SupportTicketViewSet,
+        SupportMessageViewSet,
     )
     add_to_admin_menu = False
 

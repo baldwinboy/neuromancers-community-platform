@@ -243,12 +243,44 @@ def _ensure_form_page(
 def _ensure_contact_page(home: HomePage, *, force: bool):
     existing = _child(home, "contact")
     if existing is not None and not force:
-        return existing.specific
-    if existing is not None:
-        existing.delete()
-    page = SupportFormPage(title="Contact", slug="contact")
-    home.add_child(instance=page)
-    return _publish(page)
+        page = existing.specific
+    else:
+        if existing is not None:
+            existing.delete()
+        page = SupportFormPage(title="Contact", slug="contact")
+        home.add_child(instance=page)
+        page = _publish(page)
+
+    if force or not page.form_fields.exists():
+        from neuromancers_network.moderation.models import SupportFormField  # noqa: PLC0415
+
+        page.form_fields.all().delete()
+        fields = [
+            ("name", "Your Name", "singleline", True, None),
+            ("account_email", "Account Email", "email", True, None),
+            ("subject", "Subject", "singleline", True, "subject"),
+            ("account_type", "Account Type", "select", True, "account_type"),
+            ("description", "Description", "multiline", True, "message"),
+        ]
+        for clean_name, label, field_type, required, model_field in fields:
+            SupportFormField.objects.create(
+                page=page,
+                label=label,
+                clean_name=clean_name,
+                field_type=field_type,
+                required=required,
+                model_field=model_field or "",
+            )
+        if field_type == "select":
+            pass
+        if field_type == "select":
+            pass
+        # set choices for account_type field
+        account_type_field = page.form_fields.filter(clean_name="account_type").first()
+        if account_type_field is not None:
+            account_type_field.choice_options = "Care Provider\nCare Seeker"
+            account_type_field.save(update_fields=["choice_options", "updated_at"])
+    return page
 
 
 def _link_value(text: str, page) -> dict:
