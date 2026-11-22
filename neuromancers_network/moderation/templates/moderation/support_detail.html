@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <h1>{{ ticket }}</h1>
+  <ul>
+    {% for m in messages %}
+      <li><strong>{% if m.is_staff %}Staff{% else %}You{% endif %}</strong>: {{ m.body }}</li>
+    {% endfor %}
+  </ul>
+  <form method="post">
+    {% csrf_token %}
+    <textarea name="body" required></textarea>
+    <button type="submit">Reply</button>
+  </form>
+{% endblock %}

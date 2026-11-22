@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <h1>Support tickets</h1>
+  <ul>
+    {% for ticket in tickets %}
+      <li><a href="{% url 'support_ticket_detail' ticket.pk %}">{{ ticket }}</a> — {{ ticket.status }}</li>
+    {% empty %}
+      <li>No tickets.</li>
+    {% endfor %}
+  </ul>
+{% endblock %}

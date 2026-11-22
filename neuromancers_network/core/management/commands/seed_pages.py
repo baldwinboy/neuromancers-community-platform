@@ -375,6 +375,10 @@ def _ensure_menus(home: HomePage, *, force: bool) -> None:
                         "Contact Us",
                         "https://neuromancers.org.uk/about#contact",
                     ),
+                    _url_link(
+                        "Support",
+                        "/support/",
+                    ),
                 ],
                 "design": {},
                 "audience": {},
@@ -426,6 +430,10 @@ def _ensure_menus(home: HomePage, *, force: bool) -> None:
                     _url_link(
                         "Contact Us",
                         "https://neuromancers.org.uk/about#contact",
+                    ),
+                    _url_link(
+                        "Support",
+                        "/support/",
                     ),
                 ],
                 "design": {},
