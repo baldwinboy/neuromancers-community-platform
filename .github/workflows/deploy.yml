@@ -251,8 +251,6 @@ jobs:
             "POSTGRES_PORT"
             "REDIS_URL"
             "DJANGO_SECRET_KEY"
-            "CELERY_FLOWER_USER"
-            "CELERY_FLOWER_PASSWORD"
           )
 
           secrets_json="$(bws secret list)"

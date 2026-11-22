@@ -44,8 +44,6 @@ See [Operator Guide — First deployment](operator-guide.md#first-deployment) fo
 - `POSTGRES_PORT`
 - `POSTGRES_USER`
 - `REDIS_URL`
-- `CELERY_FLOWER_USER`
-- `CELERY_FLOWER_PASSWORD`
 - `WEB_CONCURRENCY`
 - `GATUS_DISCORD_WEBHOOK_URL`
 - `AWS_ACCESS_KEY_ID`

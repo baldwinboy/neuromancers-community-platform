@@ -95,7 +95,6 @@ THIRD_PARTY_APPS = [
     "crispy_bootstrap5",
     "colorfield",
     "django_celery_beat",
-    "corsheaders",
     "auditlog",
     "django_fsm",
     "djstripe",
@@ -210,7 +209,6 @@ AUTH_PASSWORD_VALIDATORS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "neuromancers_network.core.middleware.BootstrapGateMiddleware",
-    "corsheaders.middleware.CorsMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.locale.LocaleMiddleware",
@@ -233,6 +231,10 @@ MIDDLEWARE.append("wagtail_daisIE.middleware.ArbitraryCSSMiddleware")
 MIDDLEWARE.append("neuromancers_network.moderation.middleware.BanMiddleware")
 
 SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
+# ``cached_db`` still stores and deletes ``django_session`` rows, which the
+# active-session/revocation tooling depends on. ``default`` is the project's
+# Redis cache in production and the in-memory cache in tests.
+SESSION_CACHE_ALIAS = "default"
 
 # STATIC
 # ------------------------------------------------------------------------------

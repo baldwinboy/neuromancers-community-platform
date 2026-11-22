@@ -54,7 +54,7 @@ jobs:
               - 'package.json'
               - 'package-lock.json'
               - 'compose/production/**'
-              - 'docker-compose.production.yml'
+              - 'docker-bake.hcl'
               - '.dockerignore'
               - 'infra/**'
               - 'docker-compose.coolify.yml'
@@ -157,7 +157,7 @@ jobs:
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
         with:
           push: true
-          files: docker-compose.production.yml
+          files: docker-bake.hcl
           targets: django,postgres,go
           set: |
             django.args.GIT_COMMIT_SHA=${{ github.sha }}

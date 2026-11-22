@@ -210,9 +210,10 @@ Complete the following instance hardening once, in the Coolify UI:
 ## Async bootstrap (migrations and seeds)
 
 Production bootstrap runs in the one-shot `django-init` Compose service, not in
-the web container. The `django` service starts Gunicorn after `collectstatic`;
-migrations, `ensure_superuser`, and the seed commands run concurrently in
-`django-init`. The init service is excluded from Coolify health.
+the web container. Static assets are collected during the image build, so the
+`django` service starts Gunicorn directly; migrations, `ensure_superuser`, and
+the seed commands run concurrently in `django-init`. The init service is
+excluded from Coolify health.
 
 Consequences:
 

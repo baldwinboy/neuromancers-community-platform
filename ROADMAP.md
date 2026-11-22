@@ -3160,9 +3160,9 @@ Prove the complete publish → freeze → bootstrap → fallback path and docume
 | ID | Story | Status | Blocked by |
 |---|---|---|---|
 | OPT-1 | Record query and RSS baselines | Ready | — |
-| OPT-2 | Load localization once per request | Ready | — |
-| OPT-3 | Switch sessions to `cached_db` and add Redis timeouts | Ready | — |
-| OPT-4 | Cache the ban-enforcement flag | Ready | — |
+| OPT-2 | Load localization once per request | Done | — |
+| OPT-3 | Switch sessions to `cached_db` and add Redis timeouts | Done | — |
+| OPT-4 | Cache the ban-enforcement flag | Done | — |
 | OPT-5 | Cache and single-flight JIT CSS compilation | Blocked | DaisIE JIT upgrade, BOOT-7 |
 | OPT-6 | Cache base-template theme, favicon and setting chrome | Blocked | OPT-5 |
 | OPT-7 | Prefetch meeting/peer relations and cache review stats | Ready | — |
@@ -3205,7 +3205,7 @@ Create a repeatable baseline before changing anything.
 
 ## OPT-2 — Load localization once per request
 
-**Status:** Ready (not started)
+**Status:** Done
 **Blocked by:** None
 
 ### Task
@@ -3214,11 +3214,11 @@ Remove the duplicate `get_localization()` Redis read in `LocalizationMiddleware`
 
 ### Acceptance criteria
 
-- [ ] `available_language_choices(data=None)` accepts an already-loaded dict.
-- [ ] `LocalizationMiddleware` passes the dict it already loaded.
-- [ ] One request performs one localization cache read.
-- [ ] Existing callers keep their current behaviour.
-- [ ] Tests assert the single fetch and unchanged language selection.
+- [X] `available_language_choices(data=None)` accepts an already-loaded dict.
+- [X] `LocalizationMiddleware` passes the dict it already loaded.
+- [X] One request performs one localization cache read.
+- [X] Existing callers keep their current behaviour.
+- [X] Tests assert the single fetch and unchanged language selection.
 
 ### Expected file changes
 
@@ -3230,7 +3230,7 @@ Remove the duplicate `get_localization()` Redis read in `LocalizationMiddleware`
 
 ## OPT-3 — Switch sessions to `cached_db` and add Redis timeouts
 
-**Status:** Ready (not started)
+**Status:** Done
 **Blocked by:** None
 
 ### Task
@@ -3239,12 +3239,12 @@ Reduce DB session reads while preserving the `django_session` rows used by activ
 
 ### Acceptance criteria
 
-- [ ] `SESSION_ENGINE="django.contrib.sessions.backends.cached_db"`.
-- [ ] `SESSION_CACHE_ALIAS="default"`.
-- [ ] Redis cache options include connect/socket timeouts.
-- [ ] `users/sessions.active_session_keys` and revocation still work against DB rows.
-- [ ] A Redis outage degrades to DB reads rather than failing authentication.
-- [ ] Tests cover login, session read and revocation.
+- [X] `SESSION_ENGINE="django.contrib.sessions.backends.cached_db"`.
+- [X] `SESSION_CACHE_ALIAS="default"`.
+- [X] Redis cache options include connect/socket timeouts.
+- [X] `users/sessions.active_session_keys` and revocation still work against DB rows.
+- [X] A Redis outage degrades to DB reads rather than failing authentication.
+- [X] Tests cover login, session read and revocation.
 
 ### Expected file changes
 
@@ -3260,7 +3260,7 @@ Do not use the pure `cache` session backend; it removes the DB rows that session
 
 ## OPT-4 — Cache the ban-enforcement flag
 
-**Status:** Ready (not started)
+**Status:** Done
 **Blocked by:** None
 
 ### Task
@@ -3269,11 +3269,11 @@ Stop querying `BanSettings` on every request when IP enforcement is disabled.
 
 ### Acceptance criteria
 
-- [ ] `BanMiddleware` reads a cached boolean with a 60-second TTL.
-- [ ] `BanSettings` save/delete invalidates the cache.
-- [ ] Cache failure falls back to the DB.
-- [ ] Enforcement-off requests perform no `BanSettings` query once warm.
-- [ ] Tests cover off, on and invalidation.
+- [X] `BanMiddleware` reads a cached boolean with a 60-second TTL.
+- [X] `BanSettings` save/delete invalidates the cache.
+- [X] Cache failure falls back to the DB.
+- [X] Enforcement-off requests perform no `BanSettings` query once warm.
+- [X] Tests cover off, on and invalidation.
 
 ### Expected file changes
 
@@ -3513,11 +3513,11 @@ Compare the baseline with the actual results and reject regressions.
 
 | ID | Story | Status | Blocked by |
 |---|---|---|---|
-| BLD-1 | Retire legacy production compose and unused services | Ready | — |
-| BLD-2 | Remove unused Python dependencies and apps | Ready | — |
-| BLD-3 | Exclude non-runtime files from build context and image | Ready | — |
-| BLD-4 | Optimise Dockerfile layers and runtime contents | Ready | BLD-3 |
-| BLD-5 | Adopt hardened/pinned base images where possible | Blocked | BLD-4 |
+| BLD-1 | Retire legacy production compose and unused services | Done | — |
+| BLD-2 | Remove unused Python dependencies and apps | Done | — |
+| BLD-3 | Exclude non-runtime files from build context and image | Done | — |
+| BLD-4 | Optimise Dockerfile layers and runtime contents | Done | BLD-3 |
+| BLD-5 | Adopt hardened/pinned base images where possible | Ready | BLD-4 |
 | BLD-6 | Harden runtime containers | Blocked | BLD-4, BLD-5 |
 | BLD-7 | Add supply-chain attestations and build verification | Blocked | BLD-1 to BLD-6 |
 
@@ -3525,7 +3525,7 @@ Compare the baseline with the actual results and reject regressions.
 
 ## BLD-1 — Retire legacy production compose and unused services
 
-**Status:** Ready (not started)
+**Status:** Done
 **Blocked by:** None
 **Blocks:** BLD-5, BLD-6, BLD-7
 
@@ -3535,16 +3535,16 @@ Make the deploy/build surface match what Coolify actually runs.
 
 ### Acceptance criteria
 
-- [ ] `docker-bake.hcl` defines `django`, `postgres` and `go` targets for CI.
-- [ ] CI uses `files: docker-bake.hcl`; image tags/targets are unchanged.
-- [ ] Legacy `docker-compose.production.yml` services `traefik`, `flower` and `awscli` are removed.
-- [ ] `production_traefik` volume and port `5555` are removed.
-- [ ] `compose/production/traefik/`, `compose/production/aws/` and unused postgres maintenance scripts are deleted if no caller remains.
-- [ ] `docker-compose.ci.yml` is deleted if unused.
-- [ ] `flower` production service, start script and production dependency are removed or moved to dev.
-- [ ] `.github/dependabot.yml` no longer watches deleted directories.
-- [ ] Backups still work via the host AWS CLI and `infra/scripts/backup.sh`.
-- [ ] Docs no longer reference `/flower` or the legacy Traefik image.
+- [X] `docker-bake.hcl` defines `django`, `postgres` and `go` targets for CI.
+- [X] CI uses `files: docker-bake.hcl`; image tags/targets are unchanged.
+- [X] Legacy `docker-compose.production.yml` services `traefik`, `flower` and `awscli` are removed.
+- [X] `production_traefik` volume and port `5555` are removed.
+- [X] `compose/production/traefik/`, `compose/production/aws/` and unused postgres maintenance scripts are deleted if no caller remains.
+- [X] `docker-compose.ci.yml` is deleted if unused.
+- [X] `flower` production service, start script and production dependency are removed or moved to dev.
+- [X] `.github/dependabot.yml` no longer watches deleted directories.
+- [X] Backups still work via the host AWS CLI and `infra/scripts/backup.sh`.
+- [X] Docs no longer reference `/flower` or the legacy Traefik image.
 
 ### Expected file changes
 
@@ -3568,7 +3568,7 @@ Make the deploy/build surface match what Coolify actually runs.
 
 ## BLD-2 — Remove unused Python dependencies and apps
 
-**Status:** Ready (not started)
+**Status:** Done
 **Blocked by:** None
 **Blocks:** BLD-7
 
@@ -3578,18 +3578,18 @@ Remove dependencies that do not participate in runtime, tests or CI.
 
 ### Acceptance criteria
 
-- [ ] `rg` evidence is recorded for each removal.
-- [ ] `django-cors-headers` is removed if no CORS origins are configured or required.
-- [ ] `django-filter` is removed if no direct caller exists.
-- [ ] `django-model-utils` is removed if no caller exists.
-- [ ] `python-slugify` is removed if only Django’s `slugify` is used.
-- [ ] `django-smart-ratelimit` is removed or replaced by a local `client_ip` helper if its middleware is not enabled.
-- [ ] `flower` is dev-only or removed.
-- [ ] `django-auditlog` is audited; remove only if no tables/data are required, otherwise document why it stays.
-- [ ] `faker` stays if staging demo-data generation is required.
-- [ ] Removed apps are removed from `INSTALLED_APPS`/`MIDDLEWARE`.
-- [ ] `uv lock` is regenerated by the tool, never edited by hand.
-- [ ] Tests, `manage.py check` and image build pass.
+- [X] `rg` evidence is recorded for each removal.
+- [X] `django-cors-headers` is removed if no CORS origins are configured or required.
+- [X] `django-filter` is removed if no direct caller exists.
+- [X] `django-model-utils` is removed if no caller exists.
+- [X] `python-slugify` is removed if only Django’s `slugify` is used.
+- [X] `django-smart-ratelimit` is removed or replaced by a local `client_ip` helper if its middleware is not enabled.
+- [X] `flower` is dev-only or removed.
+- [X] `django-auditlog` is audited; remove only if no tables/data are required, otherwise document why it stays.
+- [X] `faker` stays if staging demo-data generation is required.
+- [X] Removed apps are removed from `INSTALLED_APPS`/`MIDDLEWARE`.
+- [X] `uv lock` is regenerated by the tool, never edited by hand.
+- [X] Tests, `manage.py check` and image build pass.
 
 ### Expected file changes
 
@@ -3607,7 +3607,7 @@ Removing `django-auditlog` may drop audit tables. Treat that as a data-loss deci
 
 ## BLD-3 — Exclude non-runtime files from build context and image
 
-**Status:** Ready (not started)
+**Status:** Done
 **Blocked by:** None
 **Blocks:** BLD-4
 
@@ -3617,12 +3617,12 @@ Stop shipping repository tooling, docs, tests and local-only files.
 
 ### Acceptance criteria
 
-- [ ] `.dockerignore` excludes `infra/`, `.claude/`, `.continue/`, `.qwen/`, `.windsurf/`, `.vscode/`, `package.json`, `package-lock.json`, `docker-compose*.yml`, `justfile`, `.env.example`, `.pre-commit-config.yaml`, `.readthedocs.yml`, `.actrc`.
-- [ ] `docs/`, `tests/`, `go/`, `node_modules/`, `staticfiles/` remain excluded.
-- [ ] Build-stage cleanup removes any remaining non-runtime files before the final copy.
-- [ ] `/app` contains no `infra/`, `tests/`, `docs/`, `go/`, `node_modules/` or package tooling.
-- [ ] Docker build context size is recorded before/after.
-- [ ] Runtime scripts under `compose/` are copied explicitly; the rest of `compose/` is not in the image.
+- [X] `.dockerignore` excludes `infra/`, `.claude/`, `.continue/`, `.qwen/`, `.windsurf/`, `.vscode/`, `package.json`, `package-lock.json`, `docker-compose*.yml`, `justfile`, `.env.example`, `.pre-commit-config.yaml`, `.readthedocs.yml`, `.actrc`.
+- [X] `docs/`, `tests/`, `go/`, `node_modules/`, `staticfiles/` remain excluded.
+- [X] Build-stage cleanup removes any remaining non-runtime files before the final copy.
+- [X] `/app` contains no `infra/`, `tests/`, `docs/`, `go/`, `node_modules/` or package tooling.
+- [X] Docker build context size is recorded before/after.
+- [X] Runtime scripts under `compose/` are copied explicitly; the rest of `compose/` is not in the image.
 
 ### Expected file changes
 
@@ -3640,7 +3640,7 @@ Stop shipping repository tooling, docs, tests and local-only files.
 
 ## BLD-4 — Optimise Dockerfile layers and runtime contents
 
-**Status:** Ready (not started)
+**Status:** Done
 **Blocked by:** BLD-3
 **Blocks:** BLD-5, BLD-6
 
@@ -3650,17 +3650,17 @@ Reduce rebuild surface and run-stage layers without changing behaviour.
 
 ### Acceptance criteria
 
-- [ ] All `COPY + sed + chmod` script pairs are replaced by `COPY --chmod=0755` or a single normalisation step.
-- [ ] `.gitattributes` enforces LF for container scripts.
-- [ ] User creation, log/state directories and ownership are combined into one layer.
-- [ ] `compilemessages` runs in the build stage; `gettext` is not in the runtime image.
-- [ ] Runtime uses `libpq5`, not `libpq-dev`.
-- [ ] `wait-for-it` is removed if the entrypoint can use a bounded shell wait.
-- [ ] `collectstatic` moves to the build stage where feasible; runtime does not write `/app/staticfiles`.
-- [ ] Redundant `RUN chown` after `COPY --chown` is removed.
-- [ ] Django run stage has ≤10 layers, verified with `docker history`.
-- [ ] Image size and build time are recorded before/after.
-- [ ] `manage.py check`, focused tests and a container smoke test pass.
+- [X] All `COPY + sed + chmod` script pairs are replaced by `COPY --chmod=0755` or a single normalisation step.
+- [X] `.gitattributes` enforces LF for container scripts.
+- [X] User creation, log/state directories and ownership are combined into one layer.
+- [X] `compilemessages` runs in the build stage; `gettext` is not in the runtime image.
+- [X] Runtime uses `libpq5`, not `libpq-dev`.
+- [X] `wait-for-it` is removed if the entrypoint can use a bounded shell wait.
+- [X] `collectstatic` moves to the build stage where feasible; runtime does not write `/app/staticfiles`.
+- [X] Redundant `RUN chown` after `COPY --chown` is removed.
+- [X] Django run stage has ≤10 layers, verified with `docker history`.
+- [X] Image size and build time are recorded before/after.
+- [X] `manage.py check`, focused tests and a container smoke test pass.
 
 ### Expected file changes
 
@@ -3681,7 +3681,7 @@ Reduce rebuild surface and run-stage layers without changing behaviour.
 
 ## BLD-5 — Adopt hardened/pinned base images where possible
 
-**Status:** Blocked (not started)
+**Status:** Ready (not started)
 **Blocked by:** BLD-4
 **Blocks:** BLD-6, BLD-7
 

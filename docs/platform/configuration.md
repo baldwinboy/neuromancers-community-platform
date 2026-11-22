@@ -20,6 +20,22 @@ environment variables in normal operation — they are Wagtail settings edited i
 the admin and encrypted at rest. See the
 [secrets runbook](../infra/secrets-runbook.md) for storage and rotation.
 
+## Dependency hygiene
+
+Direct dependencies are kept only when this repository, tests or CI call them.
+The evidence for removals and retained packages:
+
+| Dependency | Evidence | Action |
+|---|---|---|
+| `django-cors-headers` | App and middleware only; no `CORS_*` settings or origins were configured. | Removed. |
+| `django-filter` | No direct `django_filters` imports; Wagtail uses it transitively via `wagtail.admin.filters`. | Direct pin removed. |
+| `django-model-utils` | No imports or model bases. | Removed. |
+| `python-slugify` | No imports; the codebase uses Django’s `slugify` and Wagtail’s `cautious_slugify`. | Removed. |
+| `flower` | Only the local compose stack and local image use it. | Moved to the dev dependency group; production no longer ships it. |
+| `django-auditlog` | App is installed but no models are registered anywhere in repo history. | Retained to avoid orphaning audit tables/data; revisit with a data-retention decision. |
+| `django-smart-ratelimit` | `neuromancers_network.core.audit.client_ip` calls `get_client_ip`; the package middleware is not enabled. | Retained for client-IP extraction; dead `RATELIMIT_*` middleware configuration is documented for the NET-3 proxy-trust work. |
+| `faker` | `neuromancers_network.core.demo_data` imports it for demo data. | Retained. |
+
 ## Encrypted settings
 
 `core/models/settings.py` uses `EncryptedCharField` (`core/fields.py`) for:
@@ -57,8 +73,13 @@ Bootstrap is split by environment:
 | Context | Entry point | What runs |
 |---------|-------------|-----------|
 | Local development | `compose/local/django/start` | `migrate`, `ensure_superuser`, seeds, then `runserver_plus`. |
-| Production web | `compose/production/django/start` | `collectstatic --noinput`, then Gunicorn. |
+| Production web | `compose/production/django/start` | Gunicorn; static assets were collected at image build. |
 | Production init | `compose/production/django/start-init` → `manage.py bootstrap` | `migrate --noinput`, `ensure_superuser`, `seed_help_guide --force`, `seed_pages`, `seed_dashboard --force`. |
+
+The production image runs `collectstatic` and `compilemessages` in the build
+stage with `config.settings.build`, which needs no runtime secrets. The web
+container therefore does not write `staticfiles` or translation catalogues at
+startup.
 
 Production `django-init` is a one-shot asynchronous Compose service. The web
 health check does not cover migrations or seeds; check the init service after

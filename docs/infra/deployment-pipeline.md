@@ -84,7 +84,10 @@ reach the Docker or deploy jobs.
 | `changes` | Detects whether application or deployment files changed (`dorny/paths-filter`) |
 | `linter` | Runs pre-commit hooks (ruff, djlint, mypy, etc.) |
 | `migrations` | Checks for missing migrations, runs `migrate`, and runs the bootstrap and health endpoint tests |
-| `docker` | Builds and pushes immutable images to GitHub Container Registry on push when `build_and_deploy` is true |
+| `docker` | Builds and pushes immutable images from `docker-bake.hcl` to GitHub Container Registry on push when `build_and_deploy` is true |
+
+The bake file defines only the deployed targets: `django`, `postgres` and `go`.
+The legacy `docker-compose.production.yml` ingress stack has been retired.
 
 The full `pytest` suite is not run by CI yet; the health, readiness, and
 bootstrap contracts are covered by targeted tests in the `migrations` job.
@@ -115,6 +118,20 @@ image: ghcr.io/baldwinboy/neuromancers-network-postgres:${POSTGRES_TAG:?...}
 
 The branch tags remain for rollback compatibility, but they are not used by
 the deployment path.
+
+### Image hygiene (BLD-1..4)
+
+- Build graph: `docker-bake.hcl` with `django`, `postgres` and `go` targets.
+- Build context: 6.76 MB on the first full build; 51.93 kB after Docker caching.
+- Django image: 878 MB disk / 179 MB content.
+- Django run stage: 6 added layers (WORKDIR, user/directories, apt, bws, scripts, app).
+- Build time: 72.4 s cold, 33.6 s warm.
+- Runtime image: `collectstatic` and `compilemessages` run in the build stage with
+  `config.settings.build`; the runtime entrypoint waits for PostgreSQL with a
+  bounded 90-second bash TCP loop. No `wait-for-it` or `gettext` in the runtime
+  image.
+- Runtime `/app` contains only application code, dependencies, static assets and
+  seed sources.
 
 ---
 
@@ -265,13 +282,13 @@ Both the `django` and `django-init` services use the same entrypoint:
 
 1. Inject Bitwarden secrets via `bws run`.
 2. Set `DATABASE_URL` from `POSTGRES_*` env vars.
-3. Wait for PostgreSQL with `wait-for-it`.
+3. Wait for PostgreSQL with a bounded 90-second shell TCP wait.
 4. Execute the service command.
 
 Web — `django`, command `/start`:
 
-1. `manage.py collectstatic --noinput`
-2. `gunicorn config.wsgi`
+1. Gunicorn `config.wsgi`; static assets and compiled translations are baked
+   into the image during the build stage.
 
 Init — `django-init`, command `/start-init`, one-shot:
 

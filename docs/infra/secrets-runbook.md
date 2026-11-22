@@ -59,8 +59,6 @@ bws run -- 'ansible-playbook infra/playbooks/site.yml --inventory infra/inventor
 
 ### Bitwarden Secrets Manager
 
-- `CELERY_FLOWER_PASSWORD`
-- `CELERY_FLOWER_USER`
 - `COOLIFY_ADMIN_EMAIL`
 - `COOLIFY_ADMIN_PASSWORD`
 - `COOLIFY_ADMIN_USERNAME`

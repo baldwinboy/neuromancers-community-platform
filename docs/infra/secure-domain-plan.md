@@ -611,7 +611,7 @@ internet no longer needs 80/443:
 **Cloudflare dashboard:** create a tunnel, add a public hostname per domain with
 service `http://coolify-proxy:80` (or `http://localhost:80` if cloudflared runs
 on the host), and let Cloudflare create the CNAME records. Optionally add
-**Cloudflare Access** policies for `/admin` or `/flower`.
+**Cloudflare Access** policies for `/admin`.
 
 **Certificates:** Cloudflare's edge certificate covers visitors; the origin
 leg is inside the tunnel. Set the origin SSL mode appropriately
@@ -725,7 +725,7 @@ additional router with a `redirectregex` middleware.
 | Wagtail matches `Site.hostname` | Aliases may 404 or redirect unexpectedly | Create Sites or a canonical middleware |
 | `ports_mappings: "80:5000"` in `deploy_application.yml` | May publish Django directly, bypassing proxy/TLS | Verify under the compose build pack; remove if exposed |
 | Public `8080` allowed in UFW | Unused, wider attack surface | Remove (Section 9/A) |
-| Legacy `docker-compose.production.yml` + single-host Traefik | Unused, confusing duplicate ingress | Consider deleting |
+| Legacy `docker-compose.production.yml` + single-host Traefik | Retired; CI builds from `docker-bake.hcl` and Coolify owns ingress | Removed |
 | Coolify DNS-01 proxy config is not Ansible-managed | Configuration drift | Template it or document as manual |
 | `network.neuromancers.org.uk` currently returns HTTP 521 | Public name points at a dead origin | Fix DNS/routing as part of rollout |
 | Let's Encrypt rate limits | Many domains can hit limits during testing | Test against the LE staging endpoint first |

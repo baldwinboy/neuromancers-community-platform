@@ -38,9 +38,7 @@ updates:
   - package-ecosystem: "docker"
     # Look for a `Dockerfile` in the listed directories
     directories:
-      - "compose/production/aws/"
       - "compose/production/postgres/"
-      - "compose/production/traefik/"
     # Every weekday
     schedule:
       interval: "daily"
