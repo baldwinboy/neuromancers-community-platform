@@ -269,7 +269,7 @@ def sync_analytics_ledgers() -> dict[str, int]:
         price_paid__isnull=False,
         price_paid__gt=0,
     ).select_related("meeting")
-    for request_row in requests.iterator():
+    for request_row in requests.iterator(chunk_size=500):
         session_id = (
             request_row.stripe_checkout_session_id or f"request-{request_row.pk}"
         )
@@ -290,7 +290,7 @@ def sync_analytics_ledgers() -> dict[str, int]:
         total_amount__gt=0,
         sessions__isnull=True,
     ).select_related("meeting")
-    for booking in sessionless.iterator():
+    for booking in sessionless.iterator(chunk_size=500):
         session_id = booking.stripe_checkout_session_id or f"booking-{booking.pk}"
         record_payment(
             session_id=session_id,
@@ -308,7 +308,7 @@ def sync_analytics_ledgers() -> dict[str, int]:
         status=RefundStatus.REFUNDED,
         stripe_refund_id__gt="",
     ).select_related("meeting_request__meeting", "meeting_request__support_seeker")
-    for refund in refunds.iterator():
+    for refund in refunds.iterator(chunk_size=500):
         request_row = refund.meeting_request
         amount_minor = int((request_row.price_paid or Decimal("0")) * 100)
         if not amount_minor:

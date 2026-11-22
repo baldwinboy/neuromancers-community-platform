@@ -1,3 +1,4 @@
+from django.core.cache import cache
 from django.http import Http404
 from django.http import HttpResponse
 from django.views import View
@@ -21,6 +22,13 @@ class CalendarFeedView(View):
         from neuromancers_network.meetings.models import BookingStatus  # noqa: PLC0415
         from neuromancers_network.meetings.models import MeetingStatus  # noqa: PLC0415
 
+        cache_key = f"calendar.ics:{token}"
+        cached = cache.get(cache_key)
+        if cached is not None:
+            response = HttpResponse(cached, content_type="text/calendar")
+            response["Content-Disposition"] = 'attachment; filename="neuromancers.ics"'
+            return response
+
         bookings = (
             feed_token.user.bookings.filter(
                 status__in=[BookingStatus.PENDING, BookingStatus.PAID],
@@ -29,9 +37,8 @@ class CalendarFeedView(View):
             .select_related("meeting")
             .prefetch_related("sessions")
         )
-        response = HttpResponse(
-            build_ics(bookings),
-            content_type="text/calendar",
-        )
+        ics = build_ics(bookings)
+        cache.set(cache_key, ics, 45)
+        response = HttpResponse(ics, content_type="text/calendar")
         response["Content-Disposition"] = 'attachment; filename="neuromancers.ics"'
         return response

@@ -93,19 +93,36 @@ def persist_notifications(log_entry) -> None:
     link_url = _notification_link(payload)
     event_ref = log_entry.event_ref or f"nel:{log_entry.pk}"
 
-    users = get_user_model().objects.filter(pk__in=ids)
-    for user in users:
-        if not should_notify(user, event_type):
-            continue
-        Notification.objects.get_or_create(
-            recipient=user,
-            event_ref=event_ref,
-            defaults={
-                "event_type": event_type,
-                "title": title,
-                "link_url": link_url,
-            },
+    users = (
+        get_user_model()
+        .objects.filter(pk__in=ids)
+        .select_related(
+            "notification_preference",
         )
+    )
+    recipients = [user for user in users if should_notify(user, event_type)]
+    if not recipients:
+        return
+
+    existing = set(
+        Notification.objects.filter(
+            recipient__in=recipients,
+            event_ref=event_ref,
+        ).values_list("recipient_id", flat=True),
+    )
+    to_create = [
+        Notification(
+            recipient=user,
+            event_type=event_type,
+            title=title,
+            link_url=link_url,
+            event_ref=event_ref,
+        )
+        for user in recipients
+        if user.pk not in existing
+    ]
+    if to_create:
+        Notification.objects.bulk_create(to_create, ignore_conflicts=True)
 
 
 def _dispatch(log_entry) -> None:

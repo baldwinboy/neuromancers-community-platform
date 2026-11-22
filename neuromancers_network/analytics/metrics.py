@@ -279,6 +279,14 @@ def published_review_rate(*, period, now=None) -> Decimal:
 
 def platform_metrics(*, period, now=None, target_currency=None) -> dict:
     """Platform-scope metrics for a period."""
+    from django.core.cache import cache  # noqa: PLC0415
+
+    if now is None:
+        cache_key = f"analytics.platform_metrics:{period}:{target_currency or 'none'}"
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return cached
+
     from django.contrib.auth import get_user_model  # noqa: PLC0415
 
     from neuromancers_network.meetings.models import Meeting  # noqa: PLC0415
@@ -287,7 +295,7 @@ def platform_metrics(*, period, now=None, target_currency=None) -> dict:
 
     queryset = transactions(period=period, now=now)
     payments = queryset.filter(kind=TransactionKind.BOOKING_PAYMENT)
-    return {
+    result = {
         "period": period,
         "transactions": queryset.count(),
         "payments": payments.count(),
@@ -312,6 +320,10 @@ def platform_metrics(*, period, now=None, target_currency=None) -> dict:
         "peers": PeerProfile.objects.filter(is_approved=True).count(),
         "meetings": Meeting.objects.filter(status=MeetingStatus.PUBLISHED).count(),
     }
+
+    if now is None:
+        cache.set(cache_key, result, 300)
+    return result
 
 
 def peer_metrics(peer, *, period, now=None, target_currency=None) -> dict:
@@ -406,10 +418,18 @@ def _series_value(metric, start, stop) -> Decimal:
 
 def series_for_metric(metric: str, *, months: int = 6, now=None) -> dict:
     """Return UTC monthly labels/values for a metric (oldest first)."""
+    from django.core.cache import cache  # noqa: PLC0415
+
     if metric not in SERIES_METRICS:
         message = f"Unknown series metric {metric!r}"
         raise ValueError(message)
+    cacheable = now is None
     now = now or timezone.now()
+    if cacheable:
+        cache_key = f"analytics.series:{metric}:{months}:{now.strftime('%Y-%m')}"
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return cached
     current_start = _month_start(now)
     labels = []
     values = []
@@ -418,4 +438,7 @@ def series_for_metric(metric: str, *, months: int = 6, now=None) -> dict:
         stop = add_months(start, 1)
         labels.append(start.strftime("%b %Y"))
         values.append(float(_series_value(metric, start, stop)))
-    return {"labels": labels, "values": values}
+    result = {"labels": labels, "values": values}
+    if cacheable:
+        cache.set(cache_key, result, 300)
+    return result

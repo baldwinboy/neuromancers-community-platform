@@ -7,4 +7,4 @@ set -o nounset
 
 python /app/manage.py wait_for_bootstrap
 
-exec celery -A config.celery_app worker -l INFO
+exec celery -A config.celery_app worker -l INFO --max-tasks-per-child=${CELERY_MAX_TASKS_PER_CHILD:-500}

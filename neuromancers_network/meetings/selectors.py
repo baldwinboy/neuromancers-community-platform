@@ -29,6 +29,11 @@ def _page_peer_user(page):
 def published_meetings(request=None, page=None):
     """Published meetings from eligible peers, scoped to a peer detail page."""
     queryset = search_meetings().filter(eligible_peer_q(prefix="peer__"))
+    queryset = queryset.select_related("peer").prefetch_related(
+        "languages",
+        "countries",
+        "tags",
+    )
     peer_user = _page_peer_user(page)
     if peer_user is not None:
         queryset = queryset.filter(peer=peer_user)
@@ -374,6 +379,15 @@ def my_hidden_reviews(request=None, page=None):
 
 def review_stats(peer_user, *, viewer=None):
     """Public review/session aggregates for *peer_user*, honouring preferences."""
+    from django.core.cache import cache  # noqa: PLC0415
+
+    viewer_id = getattr(viewer, "pk", None)
+    peer_pk = getattr(peer_user, "pk", peer_user)
+    cache_key = f"meetings.review_stats:{peer_pk}:{viewer_id or 'anon'}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
     from django.db.models import Avg  # noqa: PLC0415
     from django.db.models import Count  # noqa: PLC0415
 
@@ -405,12 +419,15 @@ def review_stats(peer_user, *, viewer=None):
     }
 
     if profile is not None and not profile.show_sessions_count:
-        return {
+        result = {
             **stats,
             "sessions": None,
         }
+    else:
+        result = {
+            **stats,
+            "sessions": sessions,
+        }
 
-    return {
-        **stats,
-        "sessions": sessions,
-    }
+    cache.set(cache_key, result, 60)
+    return result

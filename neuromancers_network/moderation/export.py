@@ -130,49 +130,52 @@ def _account_row(user) -> dict:
 
 
 def _build_zip(user) -> bytes:
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr(
-            "account.csv",
-            _csv_bytes(ACCOUNT_FIELDS, [_account_row(user)]),
-        )
+    import tempfile  # noqa: PLC0415
 
-        profile = getattr(user, "user_profile", None)
-        if profile is not None:
+    with tempfile.SpooledTemporaryFile(max_size=10 * 1024 * 1024) as buffer:
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
             archive.writestr(
-                "profile.csv",
-                _csv_bytes(
-                    PROFILE_FIELDS,
-                    [
-                        {
-                            field: getattr(profile, field, None)
-                            for field in PROFILE_FIELDS
-                        },
-                    ],
-                ),
+                "account.csv",
+                _csv_bytes(ACCOUNT_FIELDS, [_account_row(user)]),
             )
 
-        peer_profile = getattr(user, "peer_profile", None)
-        if peer_profile is not None:
-            archive.writestr(
-                "peer_profile.csv",
-                _csv_bytes(
-                    PEER_FIELDS,
-                    [
-                        {
-                            field: getattr(peer_profile, field, None)
-                            for field in PEER_FIELDS
-                        },
-                    ],
-                ),
-            )
+            profile = getattr(user, "user_profile", None)
+            if profile is not None:
+                archive.writestr(
+                    "profile.csv",
+                    _csv_bytes(
+                        PROFILE_FIELDS,
+                        [
+                            {
+                                field: getattr(profile, field, None)
+                                for field in PROFILE_FIELDS
+                            },
+                        ],
+                    ),
+                )
 
-        for filename, manager, fields in RELATED_TABLES:
-            archive.writestr(
-                filename,
-                _table_bytes(getattr(user, manager).all(), fields),
-            )
-    return buffer.getvalue()
+            peer_profile = getattr(user, "peer_profile", None)
+            if peer_profile is not None:
+                archive.writestr(
+                    "peer_profile.csv",
+                    _csv_bytes(
+                        PEER_FIELDS,
+                        [
+                            {
+                                field: getattr(peer_profile, field, None)
+                                for field in PEER_FIELDS
+                            },
+                        ],
+                    ),
+                )
+
+            for filename, manager, fields in RELATED_TABLES:
+                archive.writestr(
+                    filename,
+                    _table_bytes(getattr(user, manager).all(), fields),
+                )
+        buffer.seek(0)
+        return buffer.read()
 
 
 def build_export_file(export_request: DataExportRequest) -> DataExportRequest:

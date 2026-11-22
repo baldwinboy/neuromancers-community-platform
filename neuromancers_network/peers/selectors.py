@@ -15,6 +15,7 @@ def approved_peers(request=None, page=None):
     queryset = (
         search_peers().select_related("user").filter(eligible_peer_q(prefix="user__"))
     )
+    queryset = queryset.prefetch_related("languages", "countries", "tags")
     return exclude_hidden(queryset, getattr(request, "user", None), owner_field="user")
 
 
