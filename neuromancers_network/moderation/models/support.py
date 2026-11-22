@@ -2,7 +2,7 @@ from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from neuromancers_network.core.crypto import EncryptedTextField
+from neuromancers_network.core.fields import EncryptedTextField
 from neuromancers_network.core.models.base import Timestamped
 
 
