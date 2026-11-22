@@ -3,7 +3,7 @@
 # Build stage: install dependencies, collect static assets and compile
 # translations. Runtime secrets are not available here, so both commands use
 # config.settings.build.
-FROM ghcr.io/astral-sh/uv:python3.14-bookworm-slim AS python-build-stage
+FROM ghcr.io/astral-sh/uv:python3.14-bookworm-slim@sha256:7cf77f594be8042dab6daa9fe326f90962252268b4f120a7f5dccce4d947e6c1 AS python-build-stage
 
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=0
 
@@ -85,7 +85,7 @@ RUN rm -rf \
 
 RUN find ${APP_HOME} -path ${APP_HOME}/.venv -prune -o \
     -type d -name __pycache__ -prune -exec rm -rf {} +
-FROM ghcr.io/bitwarden/bws:2.1.0 AS bws-cli
+FROM ghcr.io/bitwarden/bws:2.1.0@sha256:3927158c53ac5a17d6cbe59fc3e1353e426f168bf246dbfe3668f6de5eaa107f AS bws-cli
 
 # Container scripts are staged once so the run stage needs a single COPY.
 FROM scratch AS scripts
@@ -96,7 +96,7 @@ COPY --chmod=0755 compose/production/django/start-init /start-init
 COPY --chmod=0755 compose/production/django/celery/worker/start /start-celeryworker
 COPY --chmod=0755 compose/production/django/celery/beat/start /start-celerybeat
 
-FROM python:3.14-slim-bookworm AS python-run-stage
+FROM python:3.14-slim-bookworm@sha256:3fe1a0b6c2d6b2ebb572906cdabeca75aeb558c0c17db5ffefbcf8094871c32b AS python-run-stage
 
 ARG APP_HOME=/app
 

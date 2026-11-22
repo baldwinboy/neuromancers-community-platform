@@ -1,7 +1,7 @@
-FROM registry.access.redhat.com/hi/curl:8.23.0 AS curl
+FROM registry.access.redhat.com/hi/curl:8.23.0@sha256:cc0ede0d605222e7086a8267759246b7c9bdfea0336ea777b7d7faeb43226e8b AS curl
 
 # Build stage
-FROM registry.access.redhat.com/hi/go:1.27.4 AS builder
+FROM registry.access.redhat.com/hi/go:1.27.4@sha256:a815db8caa85a05693b10f6f0bb16883960fd516074f3c060dde5dde20c92db1 AS builder
 
 ARG TARGETOS=linux
 ARG TARGETARCH
@@ -41,7 +41,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build \
 # Runtime stage
 # tailwindcss-extra is dynamically linked; hi/static would fail with
 # "no such file or directory" because it has no ELF interpreter or libc.
-FROM registry.access.redhat.com/hi/core-runtime:2.43
+FROM registry.access.redhat.com/hi/core-runtime:2.43@sha256:33539044661f70521596967ee6581b12cc49c30c9f93bf5c52b622d2e9aa8b01
 
 COPY --from=builder --chown=1001:1001 /app /app
 COPY --from=builder --chown=1001:1001 /usr/local/bin/tailwindcss /usr/local/bin/tailwindcss

@@ -10,12 +10,14 @@ target "django" {
   args = {
     GIT_COMMIT_SHA = "unknown"
   }
+  attest = ["type=provenance,mode=max", "type=sbom"]
   tags = ["neuromancers_network_production_django"]
 }
 
 target "postgres" {
   context    = "."
   dockerfile = "compose/production/postgres/Dockerfile"
+  attest = ["type=provenance,mode=max", "type=sbom"]
   tags       = ["neuromancers_network_production_postgres"]
 }
 
@@ -25,5 +27,6 @@ target "go" {
   contexts = {
     src = "./go/tailwind"
   }
+  attest = ["type=provenance,mode=max", "type=sbom"]
   tags = ["neuromancers_network_production_go"]
 }

@@ -135,6 +135,38 @@ the deployment path.
 
 ---
 
+---
+
+## Image hygiene (BLD-5..7)
+
+Pinned production base and sidecar images:
+
+| Image | Pin |
+|---|---|
+| Python runtime | `python:3.14-slim-bookworm@sha256:3fe1a0b6c2d6b2ebb572906cdabeca75aeb558c0c17db5ffefbcf8094871c32b` |
+| uv | `ghcr.io/astral-sh/uv:python3.14-bookworm-slim@sha256:7cf77f594be8042dab6daa9fe326f90962252268b4f120a7f5dccce4d947e6c1` |
+| Bitwarden Secrets Manager | `ghcr.io/bitwarden/bws:2.1.0@sha256:3927158c53ac5a17d6cbe59fc3e1353e426f168bf246dbfe3668f6de5eaa107f` |
+| PostgreSQL | `docker.io/postgres:18@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a` |
+| Redis | `docker.io/redis:8.8@sha256:6e61ab45b3e867bacbef2fdd969ec74f4e0f8aaca8cc946cb8ac0c494035e7e7` |
+| tsdproxy | `almeidapaulopt/tsdproxy:3.0.0-beta.4@sha256:2fb5f71a6571395c7bc0ef2d0762d25624d77c3d03c6749aa3b6ee219350eb81` |
+| Gatus | `ghcr.io/twin/gatus:stable@sha256:085ed63da963728965d00a3c78aa6167e3bf135218485b893201758e079e8415` |
+| Red Hat curl | `registry.access.redhat.com/hi/curl:8.23.0@sha256:cc0ede0d605222e7086a8267759246b7c9bdfea0336ea777b7d7faeb43226e8b` |
+| Red Hat Go | `registry.access.redhat.com/hi/go:1.27.4@sha256:a815db8caa85a05693b10f6f0bb16883960fd516074f3c060dde5dde20c92db1` |
+| Red Hat runtime | `registry.access.redhat.com/hi/core-runtime:2.43@sha256:33539044661f70521596967ee6581b12cc49c30c9f93bf5c52b622d2e9aa8b01` |
+
+Red Hat `hi/python` is Python 3.11 only, so the project stays on Debian slim
+pinned by digest; the reason is documented rather than switching runtimes.
+
+Runtime hardening (BLD-6): Django, Celery, Go and Gatus run read-only with
+`cap_drop: ALL`, `no-new-privileges:true` and tmpfs for `/tmp` (and `/home/django`
+where Bitwarden runs). Postgres, Redis and tsdproxy are intentionally left
+writable where their entrypoints require it.
+
+Supply-chain gate (BLD-7): bake publishes provenance and SBOM attestations;
+CI records build time, image size and layer count; Trivy scans django/postgres/go;
+and deploy verifies registry manifest digests against `image-digests.json` before
+Ansible.
+
 ## Stage 2 — Continuous Deployment (CD)
 
 **Workflow file:** `.github/workflows/deploy.yml`
