@@ -60,6 +60,10 @@ CACHES = {
             # Mimicking memcache behavior.
             # https://github.com/jazzband/django-redis#memcached-exceptions-behavior
             "IGNORE_EXCEPTIONS": True,
+            # Bound how long a request waits for Redis; a miss or timeout falls
+            # back to the database for cached_db sessions and cached values.
+            "SOCKET_CONNECT_TIMEOUT": 2,
+            "SOCKET_TIMEOUT": 2,
         },
     },
 }

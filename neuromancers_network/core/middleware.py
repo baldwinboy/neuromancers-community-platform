@@ -32,7 +32,7 @@ class LocalizationMiddleware:
 
     def __call__(self, request):
         data = get_localization()
-        choices = available_language_choices()
+        choices = available_language_choices(data)
         offered = [code for code, _name in choices]
         request.localization = data
         request.available_languages = choices

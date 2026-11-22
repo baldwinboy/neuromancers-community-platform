@@ -10,6 +10,7 @@ from django.contrib.sessions.models import Session
 from django.db import DatabaseError
 from django.test import Client
 from django.test import RequestFactory
+from django.test import override_settings
 from django.urls import reverse
 
 from neuromancers_network.users.actions import account_logout
@@ -356,3 +357,40 @@ class TestLogoutSignal:
             )
 
         assert "Failed to delete UserSession" in caplog.text
+
+
+class TestSessionEngineSettings:
+    def test_engine_and_cache_alias(self, settings):
+        assert settings.SESSION_ENGINE == ("django.contrib.sessions.backends.cached_db")
+        assert settings.SESSION_CACHE_ALIAS == "default"
+
+    def test_session_round_trips_through_configured_engine(self, settings, user):
+        from importlib import import_module  # noqa: PLC0415
+
+        engine = import_module(settings.SESSION_ENGINE)
+        store = engine.SessionStore()
+        store[SESSION_KEY] = str(user.pk)
+        store.create()
+
+        loaded = engine.SessionStore(store.session_key)
+        assert loaded.get(SESSION_KEY) == str(user.pk)
+
+    def test_session_survives_cache_miss(self, user):
+        with override_settings(
+            CACHES={
+                "default": {
+                    "BACKEND": "django.core.cache.backends.dummy.DummyCache",
+                },
+            },
+        ):
+            from importlib import import_module  # noqa: PLC0415
+
+            from django.conf import settings as django_settings  # noqa: PLC0415
+
+            engine = import_module(django_settings.SESSION_ENGINE)
+            store = engine.SessionStore()
+            store[SESSION_KEY] = str(user.pk)
+            store.create()
+
+            loaded = engine.SessionStore(store.session_key)
+            assert loaded.get(SESSION_KEY) == str(user.pk)

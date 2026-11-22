@@ -15,7 +15,7 @@ def localization(request):
     data = getattr(request, "localization", None) or get_localization()
     languages = getattr(request, "available_languages", None)
     if languages is None:
-        languages = available_language_choices()
+        languages = available_language_choices(data)
     return {
         "localization": data,
         "available_languages": languages,
