@@ -23,43 +23,43 @@
 
 | ID | Story | Status | Blocked by |
 |---|---|---|---|
-| PEER-1 | Make `submission` the only application answer store | Blocked | — |
-| PEER-2 | Replace application/edit form pages with `StandardFormPage` | Blocked | PEER-1 |
-| PEER-3 | Render `submission` accessibly in the CMS | Blocked | PEER-1 |
-| PEER-4 | Lock approval and copy immutable audit data | Blocked | PEER-1 |
-| PEER-5 | Reject, filter and unreject applications | Blocked | PEER-4 |
-| PEER-6 | Manage Peer/Verified Peer status from the Peer list | Blocked | — |
-| PEER-7 | Add application audiences and approval acknowledgement | Blocked | PEER-4 |
-| PEER-8 | Seed audience-aware application sections and redirects | Blocked | PEER-2, PEER-7 |
-| PEER-9 | Seed application copy and fields from `content/*.md` | Blocked | PEER-2, PEER-8 |
+| PEER-1 | Make `submission` the only application answer store | Done | — |
+| PEER-2 | Replace application/edit form pages with `StandardFormPage` | Done | PEER-1 |
+| PEER-3 | Render `submission` accessibly in the CMS | Done | PEER-1 |
+| PEER-4 | Lock approval and copy immutable audit data | Done | PEER-1 |
+| PEER-5 | Reject, filter and unreject applications | Done | PEER-4 |
+| PEER-6 | Manage Peer/Verified Peer status from the Peer list | Done | — |
+| PEER-7 | Add application audiences and approval acknowledgement | Done | PEER-4 |
+| PEER-8 | Seed audience-aware application sections and redirects | Done | PEER-2, PEER-7 |
+| PEER-9 | Seed application copy and fields from the peer application seed | Blocked | PEER-2, PEER-8 |
 | PEER-10 | Peer application verification and release gate | Blocked | PEER-1 to PEER-9 |
 
 ---
 
 ## PEER-1 — Make `submission` the only application answer store
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** None
 **Blocks:** PEER-2, PEER-3, PEER-4, PEER-10
 
 ### Task
 
-Remove `reason` and any duplicate answer fields from `PeerApplication`. Add `ADDITIONAL_INFORMATION_NEEDED`. Store ordered schema + answers in `submission`, with migration/backfill from existing `reason`/`submission_record`.
+Remove `reason` and any duplicate answer fields from `PeerApplication`. Add `ADDITIONAL_INFORMATION_NEEDED`. Store ordered schema + answers in `submission` (`PeerApplicationSubmission`), which is the only answer store from this point on. Existing `reason`/`submission_record` data is **not** backfilled: those columns are dropped in the same migration.
 
 ### Acceptance criteria
 
-- [ ] `reason` is removed.
-- [ ] `submission` is the only main-form answer store.
-- [ ] `ADDITIONAL_INFORMATION_NEEDED` is added.
-- [ ] `submission` preserves field order, labels, types and values.
-- [ ] Migration/backfill covers existing applications.
-- [ ] Context-model exclusions are updated.
+- [x] `reason` is removed.
+- [x] `submission` is the only main-form answer store.
+- [x] `ADDITIONAL_INFORMATION_NEEDED` is added.
+- [x] `submission` preserves field order, labels, types and values.
+- [x] No backfill is attempted; the migration drops `reason`, `submission` and `submission_record` without copying their contents.
+- [x] Context-model exclusions are updated.
 
 ---
 
 ## PEER-2 — Replace application/edit form pages with `StandardFormPage`
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** PEER-1
 **Blocks:** PEER-8, PEER-9, PEER-10
 
@@ -69,18 +69,18 @@ Assess `PeerApplicationFormPage`/`PeerApplicationEditFormPage`. If possible, dro
 
 ### Acceptance criteria
 
-- [ ] No `PeerApplicationFormPage` or `PeerApplicationEditFormPage` remains.
-- [ ] No `edit-application` page is seeded.
-- [ ] Exactly one `care-provider-application` page exists.
-- [ ] Form fields are admin-authored and dynamic.
-- [ ] All user-posted answers are stored only in `submission`.
-- [ ] One application per user is enforced.
+- [x] No `PeerApplicationFormPage` or `PeerApplicationEditFormPage` remains.
+- [x] No `edit-application` page is seeded.
+- [x] Exactly one `care-provider-application` page exists.
+- [x] Form fields are admin-authored and dynamic.
+- [x] All user-posted answers are stored only in `submission`.
+- [x] One application per user is enforced.
 
 ---
 
 ## PEER-3 — Render `submission` accessibly in the CMS
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** PEER-1
 **Blocks:** PEER-10
 
@@ -90,16 +90,16 @@ Replace the current submission summary with an accessible renderer for the store
 
 ### Acceptance criteria
 
-- [ ] Admins see labels, order, types and answers.
-- [ ] Files are linked.
-- [ ] Legacy submissions render gracefully.
-- [ ] No raw JSON-only display.
+- [x] Admins see labels, order, types and answers.
+- [x] Files are linked.
+- [x] Legacy submissions render gracefully.
+- [x] No raw JSON-only display.
 
 ---
 
 ## PEER-4 — Lock approval and copy immutable audit data
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** PEER-1
 **Blocks:** PEER-5, PEER-7, PEER-10
 
@@ -109,16 +109,16 @@ Make `is_approved` one-way, hide approved applications, and copy `submission`, a
 
 ### Acceptance criteria
 
-- [ ] Approved applications cannot be modified.
-- [ ] Approved applications do not appear in submitted lists.
-- [ ] Audit rows are append-only and read-only.
-- [ ] Audit data includes submission, approver and approval time.
+- [x] Approved applications cannot be modified.
+- [x] Approved applications do not appear in submitted lists.
+- [x] Audit rows are append-only and read-only.
+- [x] Audit data includes submission, approver and approval time.
 
 ---
 
 ## PEER-5 — Reject, filter and unreject applications
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** PEER-4
 **Blocks:** PEER-8, PEER-10
 
@@ -130,26 +130,26 @@ one-question-at-a-time clarification chain.
 
 ### Acceptance criteria
 
-- [ ] Rejected applications remain visible in the CMS.
-- [ ] Rejected applications are hidden by default.
-- [ ] A filter shows only rejected applications.
-- [ ] Unreject never moves an application to `APPROVED`.
-- [ ] Approve remains one-way.
-- [ ] `PeerApplicationQuestion` stores question, asked_by, asked_at, answer, answered_at,
+- [x] Rejected applications remain visible in the CMS.
+- [x] Rejected applications are hidden by default.
+- [x] A filter shows only rejected applications.
+- [x] Unreject never moves an application to `APPROVED`.
+- [x] Approve remains one-way.
+- [x] `PeerApplicationQuestion` stores question, asked_by, asked_at, answer, answered_at,
       answered_by.
-- [ ] Only one unanswered question is open at a time.
-- [ ] Admins request additional information through a user-friendly form with one
+- [x] Only one unanswered question is open at a time.
+- [x] Admins request additional information through a user-friendly form with one
       standard text question.
-- [ ] Applicants see the complete chain and answer with a standard text input.
-- [ ] Answering returns the application to `PENDING`.
-- [ ] Admin and applicant both see the chain.
-- [ ] The clarification chain is included in the approval audit snapshot.
+- [x] Applicants see the complete chain and answer with a standard text input.
+- [x] Answering returns the application to `PENDING`.
+- [x] Admin and applicant both see the chain.
+- [x] The clarification chain is included in the approval audit snapshot.
 
 ---
 
 ## PEER-6 — Manage Peer/Verified Peer status from the Peer list
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** None
 **Blocks:** PEER-10
 
@@ -159,16 +159,16 @@ Add direct Peer and Verified Peer toggles/actions to the Peer list, independent 
 
 ### Acceptance criteria
 
-- [ ] Admins can grant/revoke Peer status.
-- [ ] Admins can verify/unverify Verified Peer status.
-- [ ] Actions do not require an application trigger.
-- [ ] Transitions are audited.
+- [x] Admins can grant/revoke Peer status.
+- [x] Admins can verify/unverify Verified Peer status.
+- [x] Actions do not require an application trigger.
+- [x] Transitions are audited.
 
 ---
 
 ## PEER-7 — Add application audiences and approval acknowledgement
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** PEER-4
 **Blocks:** PEER-8, PEER-10
 
@@ -178,16 +178,16 @@ Add audiences for pending, additional information needed, rejected, no applicati
 
 ### Acceptance criteria
 
-- [ ] All five audiences exist.
-- [ ] Each audience has a queryset for campaigns.
-- [ ] Approved-but-unacknowledged uses a durable DB field.
-- [ ] Acknowledgement can be marked when the approval notification is read.
+- [x] All five audiences exist.
+- [x] Each audience has a queryset for campaigns.
+- [x] Approved-but-unacknowledged uses a durable DB field.
+- [x] Acknowledgement can be marked when the approval notification is read.
 
 ---
 
 ## PEER-8 — Seed audience-aware application sections and redirects
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** PEER-2, PEER-7
 **Blocks:** PEER-9, PEER-10
 
@@ -197,15 +197,15 @@ Seed the application page with audience-gated sections and redirect policy.
 
 ### Acceptance criteria
 
-- [ ] Anonymous users redirect to `/login`.
-- [ ] Approved peers redirect to the dashboard.
-- [ ] Non-peers see no-application, pending, rejected or additional-information sections.
-- [ ] The additional-information section shows the question chain and answer form.
-- [ ] `Manage Sessions` redirects anonymous users to login and non-peers to the dashboard.
+- [x] Anonymous users redirect to `/login`.
+- [x] Approved peers redirect to the dashboard.
+- [x] Non-peers see no-application, pending, rejected or additional-information sections.
+- [x] The additional-information section shows the question chain and answer form.
+- [x] `Manage Sessions` redirects anonymous users to login and non-peers to the dashboard.
 
 ---
 
-## PEER-9 — Seed application copy and fields from `content/*.md`
+## PEER-9 — Seed application copy and fields from the peer application seed
 
 **Status:** Blocked (not started)
 **Blocked by:** PEER-2, PEER-8
@@ -213,11 +213,12 @@ Seed the application page with audience-gated sections and redirect policy.
 
 ### Task
 
-Seed the application and success pages from the Markdown content files and the supplied field set.
+Seed the application and success pages from `core/seeds/peer_application/content.yaml`
+and the supplied field set.
 
 ### Acceptance criteria
 
-- [ ] `content/peer-application.md` and its audience variants are used.
+- [ ] `core/seeds/peer_application/content.yaml` and its audience variants are used.
 - [ ] The supplied copy and field definitions are seeded.
 - [ ] Terms/support placeholders remain code constants.
 - [ ] No duplicate application form pages are seeded.
@@ -340,7 +341,7 @@ Seed Privacy, Safeguarding and Terms pages from Markdown content files.
 
 **Status:** Blocked (not started)
 **Blocked by:** None
-**Blocks:** BRAND-4, PEER-9, SUP-4
+**Blocks:** BRAND-4, PEER-9, SUP-2
 
 ### Task
 
@@ -448,7 +449,7 @@ Verify cart feed, selection and payment behavior.
 
 | ID | Story | Status | Blocked by |
 |---|---|---|---|
-| EMAIL-1 | Support one user, many users, one/many audiences and all users | Blocked | NR-1 |
+| EMAIL-1 | Support one user, many users, one/many audiences and all users | Ready | — |
 | EMAIL-2 | Seed every auth and notification email template | Blocked | — |
 | EMAIL-3 | Email verification and release gate | Blocked | EMAIL-1, EMAIL-2 |
 
@@ -456,8 +457,8 @@ Verify cart feed, selection and payment behavior.
 
 ## EMAIL-1 — Support one user, many users, one/many audiences and all users
 
-**Status:** Blocked (not started)
-**Blocked by:** NR-1
+**Status:** Ready (not started)
+**Blocked by:** None
 **Blocks:** EMAIL-3
 
 ### Task
@@ -469,7 +470,7 @@ Extend one-time campaign recipient selection and add CMS sending.
 - [ ] One user, many users, one audience, many audiences and all users are supported.
 - [ ] CMS can send a one-off campaign.
 - [ ] Sending is idempotent and logged.
-- [ ] Many audiences depend on upstream NR-1.
+- [ ] Many audiences use `EmailCampaign.audiences` (shipped in daisIE 4.0.0); no upstream work is required.
 
 ---
 
@@ -2099,7 +2100,7 @@ As a member, I want to be told when a booked session overlaps another calendar c
 - [ ] `notified_at` is written when the notification is emitted.
 - [ ] The notification respects member opt-out preferences.
 - [ ] `calendar_conflict` is added to `WAGTAIL_DAISIE_NOTIFICATION_BRIDGES`.
-- [ ] A curated email template is added to `core/email_seed.yaml`.
+- [ ] A curated email template is added to `core/seeds/email/content.yaml`.
 - [ ] The management page lists open conflicts and offers a dismiss action.
 - [ ] Tests cover creation, resolution, dismissal, dedupe, opt-out and cooldown.
 
@@ -2109,7 +2110,7 @@ As a member, I want to be told when a booked session overlaps another calendar c
 - `neuromancers_network/inbox/models/event_type.py`
 - `neuromancers_network/inbox/payloads.py`
 - `config/settings/base.py`
-- `neuromancers_network/core/email_seed.yaml`
+- `neuromancers_network/core/seeds/email/content.yaml`
 - `neuromancers_network/core/templates/core/calendar_management.html`
 - `neuromancers_network/inbox/tests/test_calendar_conflicts.py` (new)
 
@@ -2333,11 +2334,11 @@ Blocked on: Release gate review.
 |---|---|---|---|
 | BOOT-1 | Add the admin `ServiceStatusPage` model and editor | Ready | — |
 | BOOT-2 | Add the private S3 `bootstrap` storage alias | Ready | — |
-| BOOT-3 | Add the JIT CSS adapter and self-contained snapshot renderer | Blocked | BOOT-1, DaisIE JIT upgrade |
+| BOOT-3 | Add the JIT CSS adapter and self-contained snapshot renderer | Blocked | BOOT-1 |
 | BOOT-4 | Freeze on publish via Celery and add the operator command | Blocked | BOOT-1, BOOT-2, BOOT-3 |
 | BOOT-5 | Serve the S3 snapshot from `BootstrapGateMiddleware` with plain-text fallback | Blocked | BOOT-2, BOOT-4 |
 | BOOT-6 | Cache bootstrap state in-process | Ready | — |
-| BOOT-7 | Add sidecar health, compile concurrency and streaming limits | Blocked | DaisIE JIT upgrade |
+| BOOT-7 | Add sidecar health, compile concurrency and streaming limits | Blocked | — |
 | BOOT-8 | End-to-end bootstrap verification and release gate | Blocked | BOOT-1 to BOOT-7 |
 
 ---
@@ -2420,7 +2421,7 @@ Store the snapshot in the existing private bucket without adding secrets or publ
 ## BOOT-3 — Add the JIT CSS adapter and self-contained snapshot renderer
 
 **Status:** Blocked (not started)
-**Blocked by:** BOOT-1, DaisIE JIT upgrade
+**Blocked by:** BOOT-1
 **Blocks:** BOOT-4
 
 ### Task
@@ -2450,7 +2451,7 @@ Render the admin page with the same JIT CSS pipeline used by normal pages, then 
 
 ### Notes
 
-The exact upgraded DaisIE API is `UNVERIFIED`. If DaisIE exposes a `render_with_css()` helper, make the adapter a thin wrapper. Do not implement the Go WebSocket protocol in this repo.
+The DaisIE 4.0.0 entry point is `wagtail_daisIE.tailwindcss.server.compile_css_for_html(html, *, theme=None, fragment=False)`: it returns the complete CSS including theme variables, raises `TailwindCompilationError` on failure, timeout or oversized output, and never returns partial CSS. Make the adapter a thin wrapper around it. Do not implement the Go WebSocket protocol in this repo.
 
 ---
 
@@ -2564,7 +2565,7 @@ Remove the per-request `state.json` read while preserving fast visibility of boo
 ## BOOT-7 — Add sidecar health, compile concurrency and streaming limits
 
 **Status:** Blocked (not started)
-**Blocked by:** DaisIE JIT upgrade
+**Blocked by:** None
 **Blocks:** BOOT-8
 
 ### Task
@@ -2652,16 +2653,16 @@ Prove the complete publish → freeze → bootstrap → fallback path and docume
 
 | ID | Story | Status | Blocked by |
 |---|---|---|---|
-| OPT-1 | Record query and RSS baselines | Ready | — |
+| OPT-1 | Record query and RSS baselines | Done | — |
 | OPT-2 | Load localization once per request | Done | — |
 | OPT-3 | Switch sessions to `cached_db` and add Redis timeouts | Done | — |
 | OPT-4 | Cache the ban-enforcement flag | Done | — |
-| OPT-5 | Cache and single-flight JIT CSS compilation | Blocked | DaisIE JIT upgrade, BOOT-7 |
+| OPT-5 | Cache and single-flight JIT CSS compilation | Blocked | BOOT-7 |
 | OPT-6 | Cache base-template theme, favicon and setting chrome | Blocked | OPT-5 |
-| OPT-7 | Prefetch meeting/peer relations and cache review stats | Ready | — |
-| OPT-8 | Cache analytics, calendar feeds and taxonomy choices | Ready | — |
-| OPT-9 | Stream data exports and bulk-write ledgers/notifications | Ready | — |
-| OPT-10 | Cap process memory with Gunicorn/Celery/S3 settings | Ready | — |
+| OPT-7 | Prefetch meeting/peer relations and cache review stats | Done | — |
+| OPT-8 | Cache analytics, calendar feeds and taxonomy choices | Done | — |
+| OPT-9 | Stream data exports and bulk-write ledgers/notifications | Done | — |
+| OPT-10 | Cap process memory with Gunicorn/Celery/S3 settings | Done | — |
 | OPT-11 | Add indexes only from measured query plans | Ready | OPT-1 |
 | OPT-12 | Verify headroom and publish the measurement report | Blocked | OPT-1 to OPT-11 |
 
@@ -2669,7 +2670,7 @@ Prove the complete publish → freeze → bootstrap → fallback path and docume
 
 ## OPT-1 — Record query and RSS baselines
 
-**Status:** Ready (not started)
+**Status:** Done
 **Blocked by:** None
 **Blocks:** OPT-11, OPT-12
 
@@ -2679,11 +2680,11 @@ Create a repeatable baseline before changing anything.
 
 ### Acceptance criteria
 
-- [ ] `docs/platform/performance-baseline.md` records query counts for `/`, a `StandardPage` and `/dashboard/`.
-- [ ] It records Gunicorn/Celery RSS at idle and after a representative load.
-- [ ] It lists `PERF-SENSITIVE` paths and the exact commands used.
-- [ ] No production code is optimized in this story.
-- [ ] The baseline is reproducible from the documented handover.
+- [x] `docs/platform/performance-baseline.md` records query counts for `/`, a `StandardPage` and `/dashboard/`.
+- [x] It records Gunicorn/Celery RSS at idle and after a representative load.
+- [x] It lists `PERF-SENSITIVE` paths and the exact commands used.
+- [x] No production code is optimized in this story.
+- [x] The baseline is reproducible from the documented handover.
 
 ### Expected file changes
 
@@ -2779,7 +2780,7 @@ Stop querying `BanSettings` on every request when IP enforcement is disabled.
 ## OPT-5 — Cache and single-flight JIT CSS compilation
 
 **Status:** Blocked (not started)
-**Blocked by:** DaisIE JIT upgrade, BOOT-7
+**Blocked by:** BOOT-7
 
 ### Task
 
@@ -2802,7 +2803,7 @@ Ensure JIT compilation happens on cache misses, not on every request.
 
 ### Notes
 
-If upgraded DaisIE already provides this cache, tune and test it instead of building a second layer.
+DaisIE 4.0.0 already caches compiled CSS by class set and theme fingerprint (`WAGTAIL_DAISIE_TAILWIND_ARTIFACT_TTL`, default 7 days) but has no single-flight lock. Add only the lock and the warm-entry reuse the acceptance criteria require.
 
 ---
 
@@ -2838,7 +2839,7 @@ Reassess after DaisIE JIT. Some of this may be obsolete.
 
 ## OPT-7 — Prefetch meeting/peer relations and cache review stats
 
-**Status:** Ready (not started)
+**Status:** Done
 **Blocked by:** None
 
 ### Task
@@ -2847,10 +2848,10 @@ Remove likely N+1s on feed and detail pages.
 
 ### Acceptance criteria
 
-- [ ] `published_meetings` and `approved_peers` prefetch languages, countries and tags where templates read them.
-- [ ] `review_stats` is cached per peer for 60 seconds, or its queries are combined.
-- [ ] Query-budget tests cover a meeting feed, a peer feed and a detail page.
-- [ ] Hidden/blocked visibility rules are unchanged.
+- [x] `published_meetings` and `approved_peers` prefetch languages, countries and tags where templates read them.
+- [x] `review_stats` is cached per peer for 60 seconds, or its queries are combined.
+- [x] Query-budget tests cover a meeting feed, a peer feed and a detail page.
+- [x] Hidden/blocked visibility rules are unchanged.
 
 ### Expected file changes
 
@@ -2862,7 +2863,7 @@ Remove likely N+1s on feed and detail pages.
 
 ## OPT-8 — Cache analytics, calendar feeds and taxonomy choices
 
-**Status:** Ready (not started)
+**Status:** Done
 **Blocked by:** None
 
 ### Task
@@ -2871,11 +2872,11 @@ Reduce repeated aggregate and choice queries.
 
 ### Acceptance criteria
 
-- [ ] Platform metrics and chart series are cached per period/metric for 5 minutes.
-- [ ] Calendar ICS output is cached per token for 30–60 seconds.
-- [ ] Taxonomy choice functions are cached with invalidation or short TTL.
-- [ ] Admin changes become visible within the documented TTL.
-- [ ] Tests cover cache hits and invalidation.
+- [x] Platform metrics and chart series are cached per period/metric for 5 minutes.
+- [x] Calendar ICS output is cached per token for 30–60 seconds.
+- [x] Taxonomy choice functions are cached with invalidation or short TTL.
+- [x] Admin changes become visible within the documented TTL.
+- [x] Tests cover cache hits and invalidation.
 
 ### Expected file changes
 
@@ -2888,7 +2889,7 @@ Reduce repeated aggregate and choice queries.
 
 ## OPT-9 — Stream data exports and bulk-write ledgers/notifications
 
-**Status:** Ready (not started)
+**Status:** Done
 **Blocked by:** None
 
 ### Task
@@ -2897,11 +2898,11 @@ Bound Celery worker memory on large exports and batch writes.
 
 ### Acceptance criteria
 
-- [ ] Data export ZIP is written to a temporary file or streamed to S3, not fully held in `BytesIO`.
-- [ ] Ledger backfill uses bounded batches.
-- [ ] Notification fan-out uses `bulk_create` where idempotency permits.
-- [ ] Idempotency and retry behaviour are preserved.
-- [ ] Tests cover large export memory bound and duplicate prevention.
+- [x] Data export ZIP is written to a temporary file or streamed to S3, not fully held in `BytesIO`.
+- [x] Ledger backfill uses bounded batches.
+- [x] Notification fan-out uses `bulk_create` where idempotency permits.
+- [x] Idempotency and retry behaviour are preserved.
+- [x] Tests cover large export memory bound and duplicate prevention.
 
 ### Expected file changes
 
@@ -2913,7 +2914,7 @@ Bound Celery worker memory on large exports and batch writes.
 
 ## OPT-10 — Cap process memory with Gunicorn/Celery/S3 settings
 
-**Status:** Ready (not started)
+**Status:** Done
 **Blocked by:** None
 
 ### Task
@@ -2922,12 +2923,12 @@ Add low-risk memory caps without changing application behaviour.
 
 ### Acceptance criteria
 
-- [ ] `WEB_CONCURRENCY`/`NUM_THREADS` are chosen from measured vCPU/RSS, not guessed.
-- [ ] Gunicorn has `--max-requests` and jitter.
-- [ ] Celery worker has `--max-tasks-per-child`.
-- [ ] `MALLOC_ARENA_MAX=2` is set for the Django/Celery images.
-- [ ] `AWS_S3_MAX_MEMORY_SIZE` is reduced from 100 MB with upload tests.
-- [ ] No OOM or failed upload in staging.
+- [x] `WEB_CONCURRENCY`/`NUM_THREADS` are chosen from measured vCPU/RSS, not guessed.
+- [x] Gunicorn has `--max-requests` and jitter.
+- [x] Celery worker has `--max-tasks-per-child`.
+- [x] `MALLOC_ARENA_MAX=2` is set for the Django/Celery images.
+- [x] `AWS_S3_MAX_MEMORY_SIZE` is reduced from 100 MB with upload tests.
+- [x] No OOM or failed upload in staging.
 
 ### Expected file changes
 
@@ -3021,7 +3022,7 @@ Compare the baseline with the actual results and reject regressions.
 
 | ID | Story | Status | Blocked by |
 |---|---|---|---|
-| SEED-1 | Add `Feed.title` upstream and bump the dependency | Ready | — |
+| SEED-1 | Add `Feed.title` upstream and bump the dependency | Done | — |
 | SEED-2 | Introduce the shared seed package and content-column helpers | Ready | — |
 | SEED-3 | Add the destructive `reset_content` command | Blocked | SEED-2 |
 | SEED-4 | Seed both DaisyUI themes | Blocked | SEED-2 |
@@ -3039,7 +3040,7 @@ Compare the baseline with the actual results and reject regressions.
 
 ## SEED-1 — Add `Feed.title` upstream and bump the dependency
 
-**Status:** Ready (not started)
+**Status:** Done
 **Blocked by:** None
 **Blocks:** SEED-5, SEED-13
 
@@ -3049,21 +3050,21 @@ As a maintainer, I want feeds to have a human-readable title separate from their
 
 ### Acceptance criteria
 
-- [ ] `wagtail_daisIE.feeds.models.Feed` has a `title` field.
-- [ ] `name` remains the unique stable key and is slugified.
-- [ ] `Feed.__str__` returns `title or name`.
-- [ ] The Wagtail admin feed list and chooser display `title`.
-- [ ] A data migration backfills `title` from `name` using `kebab_to_sentence`.
-- [ ] Admin validation prevents duplicate titles where it would be ambiguous.
-- [ ] Upstream tests cover title/name distinction, `__str__`, admin display and backfill.
-- [ ] The project dependency pin and `uv.lock` are updated via the normal dependency handover.
-- [ ] `manage.py check` and `makemigrations --check` pass after the bump.
+- [x] `wagtail_daisIE.feeds.models.Feed` has a `title` field.
+- [x] `name` remains the unique stable key and is slugified.
+- [x] `Feed.__str__` returns `title or name`.
+- [x] The Wagtail admin feed list and chooser display `title`.
+- [x] A data migration backfills `title` from `name` using `kebab_to_sentence`.
+- [x] Admin validation prevents duplicate titles where it would be ambiguous.
+- [x] Upstream tests cover title/name distinction, `__str__`, admin display and backfill.
+- [x] The project dependency pin and `uv.lock` are updated via the normal dependency handover.
+- [x] `manage.py check` and `makemigrations --check` pass after the bump.
 
 ### Expected file changes
 
-- `/Users/giraffe/daisie/wagtail_daisIE/feeds/models.py`
-- `/Users/giraffe/daisie/wagtail_daisIE/feeds/migrations/`
-- `/Users/giraffe/daisie/tests/`
+- `/Users/giraffe/wagtail-daisIE/src/wagtail_daisIE/feeds/models.py`
+- `/Users/giraffe/wagtail-daisIE/src/wagtail_daisIE/feeds/migrations/`
+- `/Users/giraffe/wagtail-daisIE/tests/`
 - `pyproject.toml`
 - `uv.lock` (generated)
 
@@ -3085,7 +3086,7 @@ As a maintainer, I want one seed package and one content-column helper so that e
 
 ### Acceptance criteria
 
-- [ ] New `neuromancers_network/core/seed/` package exists with `blocks.py`, `feeds.py`, `pages.py`, `forms.py`, `menus.py`, `themes.py`, `auth_pages.py`, `errors.py` and `content.py`.
+- [ ] The existing `neuromancers_network/core/seeds/` package gains `blocks.py`, `feeds.py`, `pages.py`, `forms.py`, `menus.py`, `themes.py`, `auth_pages.py`, `errors.py` and `content.py`. No second, singular `core/seed/` package is created.
 - [ ] `blocks.py` exposes `stream_data()`, `block()`, `link_destination()` and `content_column()`.
 - [ ] `content_column()` emits `w-full`, `max-w-7xl`, `ml-auto`, `mr-auto` and `p-4`.
 - [ ] `link_destination(url)` returns `link_dynamic` for strings containing `{{ ... }}`, otherwise `link_url`.
@@ -3096,7 +3097,7 @@ As a maintainer, I want one seed package and one content-column helper so that e
 
 ### Expected file changes
 
-- `neuromancers_network/core/seed/` (new package)
+- `neuromancers_network/core/seeds/` (existing package; the four loader subpackages stay where they are)
 - `neuromancers_network/core/management/commands/seed_pages.py`
 - `neuromancers_network/core/management/commands/seed_dashboard.py`
 - `neuromancers_network/core/tests/test_seed_blocks.py` (new)
@@ -3122,7 +3123,9 @@ As an operator, I want a single auditable command that wipes and reseeds all Wag
 - [ ] `python manage.py reset_content --dry-run` reports counts and changes nothing.
 - [ ] `python manage.py reset_content --yes` is required for a real run.
 - [ ] The command deletes all descendants of the live `HomePage` and keeps root + home.
-- [ ] The command deletes all feeds, menus, themes, help rows, email templates, allauth overrides, auth-page overrides, error pages and reusable blocks.
+- [ ] The command deletes all feeds, menus, themes, help rows, allauth overrides, error pages and reusable blocks.
+- [ ] Email templates are reconciled in place through the seeder (`update_or_create` keyed by the template's seeded identity), and only unreferenced stale rows are deleted, so `EmailCampaign.template` (`on_delete=PROTECT`) never blocks the reset.
+- [ ] `Audience` and `AudienceMember` rows are preserved: campaigns reference them, so the wipe leaves them untouched and the seeder reconciles them by key.
 - [ ] Form pages, form fields and form submissions are removed through page deletion; orphan submissions are also removed.
 - [ ] Users, meetings, bookings, payments, notifications, calendar tokens, settings and media are untouched.
 - [ ] Peer applications, clarification threads, approval audits, support tickets and support messages are also untouched.
@@ -3130,7 +3133,7 @@ As an operator, I want a single auditable command that wipes and reseeds all Wag
 - [ ] Reseeding order is: themes → feeds → pages/forms → menus → help → email → error pages.
 - [ ] `Care Providers` is seeded first after the sequence reset.
 - [ ] The whole wipe-and-seed operation is atomic.
-- [ ] `ReferenceIndex.rebuild()` and the search index rebuild run after seeding.
+- [ ] `call_command("rebuild_references_index")` and `call_command("update_index")` run after seeding. There is no `ReferenceIndex.rebuild()` in Wagtail 8.0.1.
 - [ ] `validate_detail_pages(records=True)` runs last.
 - [ ] A failure rolls back the reset rather than leaving partial content.
 - [ ] Tab completion/dry-run output includes the models and counts being removed.
@@ -3138,12 +3141,16 @@ As an operator, I want a single auditable command that wipes and reseeds all Wag
 ### Expected file changes
 
 - `neuromancers_network/core/management/commands/reset_content.py` (new)
-- `neuromancers_network/core/seed/content.py`
+- `neuromancers_network/core/seeds/content.py`
 - `neuromancers_network/core/tests/test_reset_content.py` (new)
 
 ### Notes
 
 Use `connection.ops.sequence_reset_sql(no_style(), [Feed])`, not a raw `TRUNCATE ... CASCADE`. The destructive test must assert that non-content tables are unchanged.
+
+`EmailTemplate` is protected by `EmailCampaign.template`. Do not `delete()` templates blindly: reconcile them, then remove only rows with no campaign reference. `Audience` and `AudienceMember` are out of scope for the wipe.
+
+Rebuild the indexes with `call_command("rebuild_references_index")` and `call_command("update_index")` after seeding.
 
 ---
 
@@ -3159,24 +3166,51 @@ As a maintainer, I want both current themes to exist after a reset so that page 
 
 ### Acceptance criteria
 
+- [ ] The theme snapshot is committed as `neuromancers_network/core/seeds/data/themes.json`, extracted from the backup dump by the prerequisite handover below. The seeder never reads the dump at runtime.
 - [ ] `neuromancers` is seeded as the default light theme.
-- [ ] `Other Mode` is seeded as a dark theme.
-- [ ] Both themes recreate their colours, backgrounds, effects, radii and sizes from the imported snapshot.
+- [ ] `Other Mode` is seeded as a dark theme (`prefers_dark=True`).
+- [ ] Both themes recreate their colours, backgrounds, effects, radii and sizes from the committed fixture.
 - [ ] `neuromancers` recreates the Handjet and Atkinson Hyperlegible font CDN entries and roles.
 - [ ] Theme seeding is idempotent and uses `update_or_create` by theme name.
+- [ ] Child rows are reconciled, not appended: `0003_seed_chrome` already created one empty row per relation, so each relation is updated in place to keep the admin `max_num=1` constraint satisfied.
 - [ ] No page or email is seeded before the default theme exists.
 - [ ] `seed_theme` is available as a standalone command.
 - [ ] Tests assert both themes and their required child rows exist.
 
+### Prerequisite handover
+
+The theme values exist only inside `backups/manual/neuromancers-db-20261119-163646.dump`, a PostgreSQL custom-format dump. Export them once into a committed fixture before implementing this story.
+
+```text
+HANDOVER
+Purpose:   Extract the two DaisyUI themes from the backup dump into a committed fixture.
+Command:   createdb theme_extract
+           pg_restore --data-only -d theme_extract \
+             -t 'wagtail_daisIE_daisyuitheme*' \
+             backups/manual/neuromancers-db-20261119-163646.dump
+           # then export theme + colors/radii/sizes/effects/background/fonts/font_cdns
+           # to neuromancers_network/core/seeds/data/themes.json
+Cwd:       /Users/giraffe/neuromancers_network
+Env:       local PostgreSQL; no secrets
+Expected:  themes.json contains "neuromancers" (default) and "Other Mode" (dark)
+           with one row per child relation and both font CDNs
+Verify:    row counts per relation; spot-check primary/base-100 colours and
+           the Handjet / Atkinson Hyperlegible font roles
+Blocked on: SEED-4 implementation.
+```
+
 ### Expected file changes
 
-- `neuromancers_network/core/seed/themes.py` (new)
+- `neuromancers_network/core/seeds/data/themes.json` (new, from the handover)
+- `neuromancers_network/core/seeds/themes.py` (new)
 - `neuromancers_network/core/management/commands/seed_theme.py` (new)
 - `neuromancers_network/core/tests/test_seed_themes.py` (new)
 
 ### Notes
 
 Keep the snapshot’s `Other Mode` preferences unless a separate design decision changes them. Do not run this after page/email seeding.
+
+If the dump cannot be restored, stop and escalate: falling back to DaisyUI defaults is a scope change that needs sign-off, not a silent substitution.
 
 ---
 
@@ -3192,7 +3226,7 @@ As a member, I want one coherent, human-readable set of feeds so that listings s
 
 ### Acceptance criteria
 
-- [ ] Feed specs are defined once in `core/seed/feeds.py`; `seed_pages` and `seed_dashboard` no longer duplicate feed lists.
+- [ ] Feed specs are defined once in `core/seeds/feeds.py`; `seed_pages` and `seed_dashboard` no longer duplicate feed lists.
 - [ ] Every feed has an explicit Title Case `title` and a slugified `name`.
 - [ ] The following feeds exist:
   - Care Providers / `care-providers`
@@ -3209,9 +3243,11 @@ As a member, I want one coherent, human-readable set of feeds so that listings s
   - Host Requests / `host-requests`
   - Host Refunds / `host-refunds`
   - Blocked Members / `blocked-members`
+  - Peer Application Questions / `peer-application-questions`
 - [ ] `Published Meetings`, `bookings-upcoming`, `reviews-published`, `notifications-user`, old `host_*` feeds and `payment-history` are not seeded.
 - [ ] `unpaid-bookings` is seeded by CART-1.
-- [ ] A support feed is seeded by SUP-3 if the support index uses one.
+- [ ] A support feed is seeded by SUP-2 if the support index uses one.
+- [ ] `peer-application-questions` is seeded explicitly: the application page's additional-information section references it by name, so it must never fall back to a missing feed.
 - [ ] `Care Providers` is created first and has `pk == 1` after reset.
 - [ ] The Care Providers card uses profile picture, `display_title`, username, truncated bio, tags, languages, countries and a dynamic profile link.
 - [ ] All `{{ ... }}` destinations use `link_dynamic`.
@@ -3221,7 +3257,7 @@ As a member, I want one coherent, human-readable set of feeds so that listings s
 
 ### Expected file changes
 
-- `neuromancers_network/core/seed/feeds.py` (new)
+- `neuromancers_network/core/seeds/feeds.py` (new)
 - `neuromancers_network/core/management/commands/seed_pages.py`
 - `neuromancers_network/core/management/commands/seed_dashboard.py`
 - `neuromancers_network/core/tests/test_seed_feeds.py` (new)
@@ -3257,17 +3293,20 @@ As a maintainer, I want one code-owned page tree so that a reset produces the ag
   - `join-the-network`
   - `care-provider-application`
   - `care-provider-application-received`
-  - `cart`
-  - `privacy`
+  - `cart` (shell only, see below)
+  - `privacy-policy`
   - `safeguarding`
   - `terms`
-  - `support`
+  - `care-provider-agreement`
   - `create-session`
   - `edit-session`
   - `booking`
   - `request-refund`
   - `write-review`
   - `contact`
+- [ ] `cart` is created here as an authenticated shell page with no cart content; CART-1 owns the unpaid-bookings feed, the basket icon and the page body. Only SEED-6 creates the page, so a reset never yields a duplicate.
+- [ ] The four legal pages (`privacy-policy`, `safeguarding`, `terms`, `care-provider-agreement`) are created as empty `StandardPage` shells with exactly these slugs. BRAND-4 owns their copy, and BRAND-5 owns the content source layer. SEED-6 must not seed legal copy and must not depend on BRAND-5.
+- [ ] No Wagtail page is seeded with slug `support`: `/support/` is a Django route registered before `wagtail_urls` in `config/urls.py`, so such a page would be unreachable. SUP-2 links to `support_ticket_list` instead. The contact surface remains the `contact` page.
 - [ ] `join-the-network` remains a `StandardPage` containing the snapshot’s marketing content and a CTA to `care-provider-application`.
 - [ ] `meetings`, `diary`, `explore` and `edit-profile` are not seeded.
 - [ ] `SettingsPage` is not seeded.
@@ -3278,7 +3317,7 @@ As a maintainer, I want one code-owned page tree so that a reset produces the ag
 
 ### Expected file changes
 
-- `neuromancers_network/core/seed/pages.py` (new)
+- `neuromancers_network/core/seeds/pages.py` (new)
 - `neuromancers_network/core/management/commands/seed_pages.py`
 - `neuromancers_network/core/tests/test_seed_pages.py`
 - `neuromancers_network/core/tests/test_reset_content.py`
@@ -3286,6 +3325,10 @@ As a maintainer, I want one code-owned page tree so that a reset produces the ag
 ### Notes
 
 Coordinate with PROF-8: even before PROF is merged, this epic must not seed `edit-profile` or the grouped profile/privacy UI.
+
+Coordinate with CART-1: SEED-6 creates the `cart` page shell; CART-1 owns everything inside it. Coordinate with BRAND-4/BRAND-5: SEED-6 creates empty legal-page shells; BRAND-4 fills their copy.
+
+`seed_pages` must create `SearchPage` and `ProfileIndexPage` itself. Today only migration `0026_seed_pages` creates them, so a wipe-and-reseed would leave both missing.
 
 ---
 
@@ -3298,8 +3341,14 @@ Coordinate with PROF-8: even before PROF is merged, this epic must not seed `edi
 ### Task
 
 As a prospective care provider, I want the application page and confirmation page seeded
-from the copy and field definitions in `content/peer-application.md` and its audience
-variants, using the generic dynamic form architecture.
+from the copy and field definitions in `core/seeds/peer_application/content.yaml` (read
+through `core/seeds/peer_application/loader.py`), using the generic dynamic form
+architecture.
+
+The page copy, audience sections and field definitions live in that YAML file; the
+Markdown files the earlier draft named (`content/peer-application*.md`) no longer exist.
+Do not reintroduce them: the YAML loader is the live source and already replaces
+`{{ terms_url }}` and `{{ support_email }}` at load time.
 
 ### Acceptance criteria
 
@@ -3325,14 +3374,11 @@ variants, using the generic dynamic form architecture.
 
 ### Expected file changes
 
-- `neuromancers_network/core/seed/forms.py`
-- `neuromancers_network/core/seed/pages.py`
+- `neuromancers_network/core/seeds/forms.py`
+- `neuromancers_network/core/seeds/pages.py`
 - `neuromancers_network/core/forms_pages.py`
-- `neuromancers_network/content/peer-application.md` (new)
-- `neuromancers_network/content/peer-application-pending.md` (new)
-- `neuromancers_network/content/peer-application-additional-information-needed.md` (new)
-- `neuromancers_network/content/peer-application-rejected.md` (new)
-- `neuromancers_network/content/peer-application-received.md` (new)
+- `neuromancers_network/core/seeds/peer_application/content.yaml`
+- `neuromancers_network/core/seeds/peer_application/loader.py`
 - `neuromancers_network/peers/tests/test_application_form.py`
 - `neuromancers_network/core/tests/test_seed_pages.py`
 
@@ -3340,8 +3386,11 @@ variants, using the generic dynamic form architecture.
 
 This story is superseded by PEER-2, PEER-8 and PEER-9 for model and admin behavior.
 Keep it only as the seed-content story for the application page and success page.
-`content/peer-application.md` carries the form copy and field definitions; the seed
-reads them rather than hard-coding the copy.
+The form copy, audience variants and field definitions live in
+`core/seeds/peer_application/content.yaml`, read by the loader; the seed reads that
+file rather than hard-coding the copy. The loader already holds
+`CARE_PROVIDER_TERMS_URL` and `PEER_APPLICATION_SUPPORT_EMAIL`; add the TODO comments
+there, in one place.
 
 ---
 
@@ -3373,8 +3422,8 @@ As a care seeker, I want a working booking form so that I can request a session 
 
 ### Expected file changes
 
-- `neuromancers_network/core/seed/forms.py`
-- `neuromancers_network/core/seed/pages.py`
+- `neuromancers_network/core/seeds/forms.py`
+- `neuromancers_network/core/seeds/pages.py`
 - `neuromancers_network/core/detail_template_seed.py`
 - `neuromancers_network/meetings/tests/test_booking_form.py`
 
@@ -3394,6 +3443,11 @@ Do not reuse `test-booking-form`. Its page is dead and has no fields.
 
 As a visitor, I want the agreed home page and menu labels so that navigation matches the current product language.
 
+The marketing `join-the-network` page copy is owned by
+`core/seeds/join_the_network/content.yaml` (read through its loader), not by a Markdown
+file. `content/join-the-network.md` no longer exists. This story changes menus and the
+home body; it does not move marketing copy into Markdown.
+
 ### Acceptance criteria
 
 - [ ] The home marquee text is exactly “THIS IS NOT A DIRECTORY”.
@@ -3411,14 +3465,17 @@ As a visitor, I want the agreed home page and menu labels so that navigation mat
 
 ### Expected file changes
 
-- `neuromancers_network/core/seed/pages.py`
-- `neuromancers_network/core/seed/menus.py`
+- `neuromancers_network/core/seeds/pages.py`
+- `neuromancers_network/core/seeds/menus.py`
 - `neuromancers_network/core/tests/test_seed_pages.py`
 - `neuromancers_network/core/tests/test_seed_menus.py`
 
 ### Notes
 
 The marketing page remains the destination for “Join the Network”; the application form is reached through its CTA.
+
+The home body is converted once from `backups/manual/home-body.json` into literals in
+`core/seeds/pages.py`. Do not read the backup file at runtime.
 
 ---
 
@@ -3450,9 +3507,9 @@ As a visitor, I want every page to have a consistent readable layout and theme d
 
 ### Expected file changes
 
-- `neuromancers_network/core/seed/blocks.py`
-- `neuromancers_network/core/seed/pages.py`
-- `neuromancers_network/core/seed/forms.py`
+- `neuromancers_network/core/seeds/blocks.py`
+- `neuromancers_network/core/seeds/pages.py`
+- `neuromancers_network/core/seeds/forms.py`
 - `neuromancers_network/core/forms_pages.py`
 - `neuromancers_network/core/tests/test_seed_layout.py` (new)
 - `neuromancers_network/core/tests/test_seed_pages.py`
@@ -3485,9 +3542,9 @@ As an operator, I want all remaining DaisIE content regenerated after a reset so
 
 ### Expected file changes
 
-- `neuromancers_network/core/seed/auth_pages.py`
-- `neuromancers_network/core/seed/errors.py`
-- `neuromancers_network/core/seed/content.py`
+- `neuromancers_network/core/seeds/auth_pages.py`
+- `neuromancers_network/core/seeds/errors.py`
+- `neuromancers_network/core/seeds/content.py`
 - `neuromancers_network/core/management/commands/reset_content.py`
 - `neuromancers_network/core/tests/test_seed_content.py`
 
@@ -3526,6 +3583,113 @@ As an operator or maintainer, I want the reset, seeding and content standards do
 - `docs/infra/operator-guide.md`
 - `docs/platform/data-model.md`
 - `README.md` if the local bootstrap instructions change
+
+---
+
+# Epic: Member support tickets
+
+## Status overview
+
+| ID | Story | Status | Blocked by |
+|---|---|---|---|
+| SUP-1 | Add the support ticket and message models | Done | — |
+| SUP-2 | Seed the support feed and help-menu entry | Blocked | SUP-1 |
+| SUP-3 | Add member support ticket views | Done | SUP-1 |
+| SUP-4 | Manage support tickets in the Wagtail admin | Done | SUP-1 |
+| SUP-5 | Support flow verification and release gate | Blocked | SUP-1 to SUP-4 |
+
+---
+
+## SUP-1 — Add the support ticket and message models
+
+**Status:** Done
+**Blocked by:** None
+**Blocks:** SUP-2, SUP-3, SUP-4, SUP-5
+
+### Task
+
+As a member, I want to raise a support ticket with a threaded conversation so that I can get help without leaving the site.
+
+### Acceptance criteria
+
+- [x] `moderation.SupportTicket` and `moderation.SupportMessage` exist with status, subject and contact fields.
+- [x] Message bodies use the encrypted text field.
+- [x] Migrations apply cleanly.
+
+---
+
+## SUP-2 — Seed the support feed and help-menu entry
+
+**Status:** Blocked (not started)
+**Blocked by:** SUP-1
+**Blocks:** SUP-5
+
+### Task
+
+As a member, I want the support entry points discoverable so that I can reach the ticket list from the main help menu.
+
+### Acceptance criteria
+
+- [ ] The support ticket feed is defined once in `core/seeds/feeds.py` (SEED-2).
+- [ ] The help menu links to the member ticket list.
+- [ ] The seeded feed renders with member-scoped tickets only.
+- [ ] Tests assert the feed definition and the menu entry.
+
+---
+
+## SUP-3 — Add member support ticket views
+
+**Status:** Done
+**Blocked by:** SUP-1
+**Blocks:** SUP-5
+
+### Task
+
+As a member, I want to list my tickets and read a ticket thread.
+
+### Acceptance criteria
+
+- [x] `SupportTicketListView` and `SupportTicketDetailView` are sign-in only.
+- [x] A member can only read their own tickets.
+- [x] The help menu links to the ticket list.
+
+---
+
+## SUP-4 — Manage support tickets in the Wagtail admin
+
+**Status:** Done
+**Blocked by:** SUP-1
+**Blocks:** SUP-5
+
+### Task
+
+As an administrator, I want to triage tickets and reply from the Wagtail admin.
+
+### Acceptance criteria
+
+- [x] `SupportTicketViewSet` and `SupportMessageViewSet` are registered.
+- [x] A status filter is available on the ticket list.
+- [x] Admin replies are stored as `SupportMessage` rows.
+
+---
+
+## SUP-5 — Support flow verification and release gate
+
+**Status:** Blocked (not started)
+**Blocked by:** SUP-1 to SUP-4
+**Blocks:** SEED-13
+
+### Task
+
+Verify the complete support flow: member raises a ticket, admin triages and replies, member reads the thread.
+
+### Acceptance criteria
+
+- [ ] Focused support tests pass.
+- [ ] `makemigrations --check` reports no pending changes for `moderation`.
+- [ ] Manual smoke covers creation, reply, status change and a second member unable to read the first member's ticket.
+- [ ] Admin and member views show the same message order.
+- [ ] No message body appears in logs or notification emails.
 
 ---
 

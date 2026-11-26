@@ -1,0 +1,237 @@
+application:
+  slug: care-provider-application
+  title: Care Provider Application
+  submit_label: Submit application
+  audience:
+    - can_apply_as_peer
+    - peer_application_pending
+    - peer_application_additional_information_needed
+    - peer_application_rejected
+  audience_denied: redirect
+  audience_denied_destination: /
+
+  intro:
+    - type: header
+      text: Care Provider Application
+    - type: text
+      text: |
+        Thank you for your interest in joining Our Care Network!
+    - type: text
+      text: |
+        Before completing the form, please ensure you have created an account
+        and noted your chosen username. If accepted, we will upgrade your
+        existing account to enable Care Provider features.
+    - type: text
+      text: |
+        We accept applications from a variety of Care Providers, including peer
+        supporters, herbalists, non-clinical therapists, doulas, and more. Care
+        Providers on our Network provide remote-only 1:1 and group offerings.
+    - type: text
+      text: |
+        You're very welcome to use bullet points to complete this application.
+        We're looking at substance and clarity - not format!
+    - type: text
+      text: |
+        We recommend saving your answers offline. This application is best
+        completed on a laptop. If you have any questions please email
+        {{ support_email }} before applying.
+
+  fields:
+    - name: name
+      label: Your Name/s
+      type: singleline
+      required: true
+
+    - name: pronouns
+      label: Pronouns
+      type: singleline
+      required: false
+
+    - name: location
+      label: Location
+      type: singleline
+      required: true
+
+    - name: date_of_birth
+      label: Date of Birth
+      type: date
+      required: true
+
+    - name: account_email
+      label: Your Account Email
+      type: email
+      required: true
+      help_text: You'll receive confirmation and updates to this email.
+
+    - name: account_username
+      label: Care Network Username
+      type: singleline
+      required: true
+
+    - name: heard_about
+      label: Where did you hear about Our Care Network?
+      type: radio
+      required: true
+      choices:
+        - Internet Search
+        - Instagram
+        - Word of Mouth
+        - Other
+
+    - name: terms_agreement
+      label: I agree to the Care Provider Terms
+      type: checkbox
+      required: true
+      help_text: |
+        Our terms require you to follow NEUROMANCERS' consent-led safeguarding
+        policy. You are recognised as independent from NEUROMANCERS and are
+        responsible for your own finances, including tax. Read the terms at
+        {{ terms_url }}.
+
+    - name: care_work_options
+      label: Choose the option/s which best describe your care work.
+      type: checkboxes
+      required: true
+      choices:
+        - Peer Supporter or Mentor
+        - Wellbeing Coach
+        - Non-Clinical Counsellor
+        - Herbalist
+        - Doula, or Birthworker
+        - Conflict + Accountability Mediator
+        - Somatic Practitioner
+        - Spiritual Practitioner
+        - Death Doula
+        - Indigenous Healer
+        - Non-Clinical Therapist
+        - Nutritionist
+        - Personal Trainer, or Fitness Coach
+        - Other
+
+    - name: lived_experience
+      label: Who are you? What lived experience do you bring to Our Care Network?
+      type: multiline
+      required: true
+
+    - name: approach
+      label: How do you approach your care work? How would you describe the work you do in your own words?
+      type: multiline
+      required: true
+
+    - name: training
+      label: How have you developed your knowledge and expertise?
+      type: multiline
+      required: true
+
+    - name: experience
+      label: What experience do you have in practicing this care work?
+      type: multiline
+      required: true
+
+    - name: experience_links
+      label: Links or evidence
+      type: multiline
+      required: false
+
+    - name: experience_files
+      label: Supporting files
+      type: attachments
+      required: false
+
+    - name: neu_values
+      label: What about NEUROMANCERS' work and values speaks to you?
+      type: multiline
+      required: true
+
+  sections:
+    - audience: can_apply_as_peer
+      blocks:
+        - type: header
+          text: Your Details
+        - type: fields
+          names:
+            - name
+            - pronouns
+            - location
+            - date_of_birth
+            - account_email
+            - account_username
+            - heard_about
+            - terms_agreement
+        - type: header
+          text: Your Application
+        - type: fields
+          names:
+            - care_work_options
+            - lived_experience
+            - approach
+            - training
+            - experience
+            - experience_links
+            - experience_files
+            - neu_values
+
+    - audience: peer_application_pending
+      blocks:
+        - type: header
+          text: Application pending
+        - type: text
+          text: |
+            Thank you for your application.
+        - type: text
+          text: |
+            We'll be in touch within five (5) working days to confirm the outcome
+            of your application. We may reach out with questions and/or a
+            request for further information.
+        - type: text
+          text: |
+            If successful, you'll be able to upgrade your existing account and
+            start offering sessions!
+
+    - audience: peer_application_additional_information_needed
+      blocks:
+        - type: header
+          text: Additional information needed
+        - type: text
+          text: |
+            Your application needs further information. Please review the
+            question(s) below and respond using the standard text input.
+        - type: text
+          text: |
+            The admin and submittee can both see the chain of questions and
+            answers. Once you have responded, your application returns to
+            pending review.
+        - type: feed
+          feed: peer-application-questions
+        - type: action_form
+          action: peers.answer_question
+          button_text: Send answer
+
+    - audience: peer_application_rejected
+      blocks:
+        - type: header
+          text: Application not approved
+        - type: text
+          text: |
+            Thank you for your application.
+        - type: text
+          text: |
+            We're sorry that we cannot offer you a place on Our Care Network at
+            this time. If you believe this was an error, or if you have new
+            information to share, please contact {{ support_email }}.
+
+success_page:
+  slug: care-provider-application-received
+  title: Care Provider Application Received
+  blocks:
+    - type: header
+      text: Thank you for your application!
+    - type: text
+      text: |
+        We'll be in touch within five (5) working days to confirm the outcome of
+        your application. We may reach out with questions and/or a request for
+        further information.
+    - type: text
+      text: |
+        If successful, you'll be able to upgrade your existing account and start
+        offering sessions!

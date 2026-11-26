@@ -222,3 +222,56 @@ def connect_calendar_signals() -> None:
 
 
 connect_calendar_signals()
+
+
+# --- Approval acknowledgement ----------------------------------------------
+
+
+APPROVAL_EVENT_PREFIX = "peerapplication."
+
+
+def acknowledge_approved_application(
+    sender,
+    *,
+    recipient_id,
+    event_ref="",
+    **kwargs,
+):
+    """Mark an approved application acknowledged when its notice is read.
+
+    The inbox emits ``notification_read``; keeping the lookup here means the
+    inbox never imports ``peers``. Failures are logged, never raised, so a
+    notification read can never fail because of this side effect.
+    """
+    if not event_ref.startswith(APPROVAL_EVENT_PREFIX):
+        return
+    if not event_ref.endswith(".approved"):
+        return
+    from neuromancers_network.peers.models import PeerApplication  # noqa: PLC0415
+
+    reference = event_ref[len(APPROVAL_EVENT_PREFIX) : -len(".approved")]
+    if not reference.isdigit():
+        return
+    try:
+        application = PeerApplication.objects.filter(
+            pk=int(reference),
+            user_id=recipient_id,
+            is_approved=True,
+        ).first()
+        if application is not None:
+            application.acknowledge()
+    except Exception:
+        logger.exception("Failed to acknowledge application for %s", event_ref)
+
+
+def connect_acknowledgement_signal() -> None:
+    from neuromancers_network.inbox.models.notification import notification_read  # noqa: PLC0415
+
+    notification_read.connect(
+        acknowledge_approved_application,
+        dispatch_uid="peers.acknowledge_approved_application",
+        weak=False,
+    )
+
+
+connect_acknowledgement_signal()

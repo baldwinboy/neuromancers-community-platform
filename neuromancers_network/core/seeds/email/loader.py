@@ -10,7 +10,7 @@ from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
-DATA_PATH = Path(__file__).with_name("email_seed.yaml")
+DATA_PATH = Path(__file__).with_name("content.yaml")
 
 
 def _load_data() -> dict:

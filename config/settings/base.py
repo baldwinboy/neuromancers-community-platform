@@ -977,15 +977,23 @@ WAGTAIL_DAISIE_CONTEXT_MODELS = {
         "source": "neuromancers_network.peers.selectors.user_peer_application",
         "form_fields_exclude": [
             "user",
-            "submission",
-            "submission_record",
             "status",
             "is_approved",
             "reviewed_by",
             "reviewed_at",
+            "acknowledged_at",
             "created_at",
             "updated_at",
         ],
+    },
+    "peer_application_question": {
+        "label": _("Peer application question"),
+        "model": "peers.PeerApplicationQuestion",
+        "source": "request.user",
+        "queryset": (
+            "neuromancers_network.peers.selectors.user_peer_application_questions"
+        ),
+        "select_related": ["asked_by", "answered_by"],
     },
     "refund_request": {
         "label": _("Refund request"),
@@ -1255,10 +1263,43 @@ WAGTAIL_DAISIE_AUDIENCE_RULES = {
     "peer_application_pending": {
         "label": "Provider applications pending",
         "rule": "neuromancers_network.core.audience.peer_application_pending",
+        "queryset": (
+            "neuromancers_network.core.audience.peer_application_pending_users"
+        ),
+    },
+    "peer_application_additional_information_needed": {
+        "label": "Provider applications awaiting additional information",
+        "rule": (
+            "neuromancers_network.core.audience."
+            "peer_application_additional_information_needed"
+        ),
+        "queryset": (
+            "neuromancers_network.core.audience."
+            "peer_application_additional_information_needed_users"
+        ),
     },
     "peer_application_rejected": {
         "label": "Provider applications rejected",
         "rule": "neuromancers_network.core.audience.peer_application_rejected",
+        "queryset": (
+            "neuromancers_network.core.audience.peer_application_rejected_users"
+        ),
+    },
+    "no_peer_application": {
+        "label": _("Members with no provider application"),
+        "rule": "neuromancers_network.core.audience.no_peer_application",
+        "queryset": "neuromancers_network.core.audience.no_peer_application_users",
+    },
+    "peer_application_approved_unacknowledged": {
+        "label": "Approved providers yet to acknowledge approval",
+        "rule": (
+            "neuromancers_network.core.audience."
+            "peer_application_approved_unacknowledged"
+        ),
+        "queryset": (
+            "neuromancers_network.core.audience."
+            "peer_application_approved_unacknowledged_users"
+        ),
     },
     "can_apply_as_peer": {
         "label": "Members who can apply as a care provider",
@@ -1485,9 +1526,18 @@ WAGTAIL_DAISIE_ACTIONS = {
         "label": _("Bookmark meeting"),
         "handler": "neuromancers_network.bookmarks.actions.toggle_meeting",
     },
-    "peers.apply": {
-        "label": _("Apply to be a care provider"),
-        "handler": "neuromancers_network.peers.actions.peers_apply",
+    "peers.answer_question": {
+        "label": _("Answer application question"),
+        "handler": "neuromancers_network.peers.actions.peer_answer_question",
+        "fields": [
+            {
+                "type": "textarea",
+                "name": "answer",
+                "label": _("Your answer"),
+                "required": True,
+                "rows": 6,
+            },
+        ],
     },
     "peer.connect_stripe": {
         "label": _("Connect Stripe"),

@@ -16,18 +16,24 @@ from wagtail_daisIE.feeds.models import Feed
 from wagtail_daisIE.menus.models import DaisyUIMenu
 
 from neuromancers_network.core.detail_page_structure import sync_detail_page_structure
+from neuromancers_network.core.forms_pages import ConfigurableFormField
+from neuromancers_network.core.forms_pages import ConfigurableFormPage
 from neuromancers_network.core.models import HomePage
 from neuromancers_network.core.models import StandardPage
 from neuromancers_network.core.models.pages import DashboardPage
 from neuromancers_network.core.models.pages import SettingsPage
+from neuromancers_network.core.seeds.join_the_network.loader import (
+    load_join_the_network_seed,
+)
+from neuromancers_network.core.seeds.peer_application.loader import (
+    load_peer_application_seed,
+)
 from neuromancers_network.meetings.forms_pages import BookingFormPage
 from neuromancers_network.meetings.forms_pages import MeetingEditFormPage
 from neuromancers_network.meetings.forms_pages import MeetingFormPage
 from neuromancers_network.meetings.forms_pages import RefundRequestFormPage
 from neuromancers_network.meetings.forms_pages import ReviewFormPage
 from neuromancers_network.moderation.models import SupportFormPage
-from neuromancers_network.peers.forms_pages import PeerApplicationEditFormPage
-from neuromancers_network.peers.forms_pages import PeerApplicationFormPage
 from neuromancers_network.users.forms_pages import ProfileEditFormPage
 
 #: Account/content pages as ``(slug, title)``.
@@ -44,8 +50,6 @@ PROVIDER_PAGES = [
 ]
 
 FORM_PAGES = [
-    (PeerApplicationFormPage, "join-the-network", "Join the Network"),
-    (PeerApplicationEditFormPage, "edit-application", "Edit Application"),
     (MeetingFormPage, "create-session", "Create Session"),
     (MeetingEditFormPage, "edit-session", "Edit Session"),
     (BookingFormPage, "booking", "Book a Session"),
@@ -153,6 +157,13 @@ FEEDS = [
         "{{ host_refund.status }}",
         "",
     ),
+    (
+        "peer-application-questions",
+        "peer_application_question",
+        "{{ peer_application_question.question }}",
+        "{{ peer_application_question.answer }}",
+        "",
+    ),
 ]
 
 
@@ -191,12 +202,14 @@ def _publish(page):
     return page
 
 
-def _ensure_content_page(
+def _ensure_content_page(  # noqa: PLR0913
     home: HomePage,
     slug: str,
     title: str,
     *,
     audience: list[str] | None = None,
+    audience_denied: str = "403",
+    audience_denied_destination: str = "",
     force: bool = False,
 ):
     existing = _child(home, slug)
@@ -209,7 +222,16 @@ def _ensure_content_page(
     page.audience = _as_stream_data(
         [{"type": "audience", "value": _audience(audience)}],
     )
-    page.audience_denied = "403" if audience else ""
+    page.audience_denied = audience_denied if audience else ""
+    if audience_denied_destination:
+        page.audience_denied_destination = _as_stream_data(
+            [
+                {
+                    "type": "link_url",
+                    "value": audience_denied_destination,
+                },
+            ],
+        )
     page.save()
     return _publish(page)
 
@@ -283,12 +305,17 @@ def _ensure_contact_page(home: HomePage, *, force: bool):
     return page
 
 
-def _link_value(text: str, page) -> dict:
+def _link_value(
+    text: str,
+    page,
+    *,
+    audience: list[str] | None = None,
+) -> dict:
     return {
         "text": text,
         "destination": [{"type": "link_page", "value": page}],
         "open_in_new_tab": False,
-        "audience": _audience(),
+        "audience": _audience(audience),
     }
 
 
@@ -352,8 +379,9 @@ def _ensure_menus(home: HomePage, *, force: bool) -> None:
             {
                 "type": "link",
                 "value": _link_value(
-                    "Become A Care Provider",
+                    "Join the Network",
                     pages["join-the-network"],
+                    audience=["is_not_logged_in", "is_not_peer"],
                 ),
             },
         )
@@ -404,6 +432,15 @@ def _ensure_menus(home: HomePage, *, force: bool) -> None:
     )
 
     footer_links = [_link_value("Home", home)]
+
+    if pages.get("join-the-network") is not None:
+        footer_links.append(
+            _link_value(
+                "Join the Network",
+                pages["join-the-network"],
+                audience=["is_not_logged_in", "is_not_peer"],
+            ),
+        )
     if pages.get("my-bookings") is not None:
         footer_links.append(_link_value("My Bookings", pages["my-bookings"]))
     if pages.get("dashboard") is not None:
@@ -632,11 +669,18 @@ def _ensure_feed(  # noqa: PLR0913
     return feed
 
 
-def _feed_block(name: str) -> dict | None:
+def _feed_block(name: str, *, audience=None) -> dict | None:
     feed = Feed.objects.filter(name=name).first()
     if feed is None:
         return None
-    return {"type": "feed", "value": {"feed": feed, "layout": {}}}
+    return {
+        "type": "feed",
+        "value": {
+            "feed": feed,
+            "layout": {},
+            "audience": _audience(audience),
+        },
+    }
 
 
 def _tabs_block(tabs: list[dict]) -> dict:
@@ -662,15 +706,68 @@ def _tab(label: str, key: str, content: list, *, audience=None) -> dict:
     }
 
 
-def _header_block(text: str) -> dict:
-    return {"type": "header", "value": {"text": text, "design": {}, "audience": {}}}
+def _header_block(text: str, *, audience=None) -> dict:
+    return {
+        "type": "header",
+        "value": {
+            "text": text,
+            "design": {},
+            "audience": _audience(audience),
+        },
+    }
 
 
-def _text_block(text: str) -> dict:
-    return {"type": "text", "value": {"text": text, "design": {}, "audience": {}}}
+def _text_block(text: str, *, audience=None) -> dict:
+    return {
+        "type": "text",
+        "value": {
+            "text": text,
+            "design": {},
+            "audience": _audience(audience),
+        },
+    }
 
 
-def _page_button(text: str, page) -> dict | None:
+def _rich_text_block(
+    html: str,
+    *,
+    audience: list[str] | None = None,
+) -> dict:
+    return {
+        "type": "rich_text",
+        "value": {
+            "text": html,
+            "design": {},
+            "audience": _audience(audience),
+        },
+    }
+
+
+def _centered_button_block(
+    button: dict,
+    *,
+    audience: list[str] | None = None,
+) -> dict:
+    return {
+        "type": "column",
+        "value": {
+            "content": [button],
+            "design": {},
+            "alignment": {
+                "content_align": "items-center",
+                "content_justify": "",
+            },
+            "audience": _audience(audience),
+        },
+    }
+
+
+def _page_button(
+    text: str,
+    page,
+    *,
+    audience: list[str] | None = None,
+) -> dict | None:
     if page is None:
         return None
     return {
@@ -683,9 +780,258 @@ def _page_button(text: str, page) -> dict | None:
             "icon_after": True,
             "make_parent_clickable": False,
             "design": {},
-            "audience": {},
+            "audience": _audience(audience),
         },
     }
+
+
+def _form_field_wrapper(field_name: str, *, audience=None) -> dict:
+    return {
+        "type": "form_field_wrapper",
+        "value": {
+            "field": field_name,
+            "design": {},
+            "audience": _audience(audience),
+        },
+    }
+
+
+def _stack_block(content: list[dict], *, audience=None) -> dict:
+    return {
+        "type": "stack",
+        "value": {
+            "content": content,
+            "design": {},
+            "alignment": {},
+            "audience": _audience(audience),
+        },
+    }
+
+
+def _action_form_block(
+    action: str,
+    *,
+    button_text: str,
+    audience=None,
+) -> dict:
+    action_form = {
+        "type": "action_form",
+        "value": {
+            "action": action,
+            "target_expression": "",
+            "fields": [],
+            "button": {
+                "text": button_text,
+                "icon": "",
+                "icon_after": True,
+                "make_parent_clickable": False,
+                "design": {},
+                "audience": {},
+            },
+            "behaviour": "inline",
+            "confirmation": [],
+            "container_design": {},
+            "fields_layout": {},
+            "field_wrapper_layout": {},
+            "visibility": {},
+        },
+    }
+    return _stack_block([action_form], audience=audience)
+
+
+def _peer_seed_blocks(
+    blocks: list[dict],
+    *,
+    audience: list[str] | None = None,
+) -> list[dict]:
+    result: list[dict] = []
+    for block in blocks:
+        block_type = block["type"]
+
+        if block_type == "header":
+            result.append(_header_block(block["text"], audience=audience))
+        elif block_type == "text":
+            result.append(_text_block(block["text"], audience=audience))
+        elif block_type == "fields":
+            names = block.get("names") or []
+            result.extend(
+                _form_field_wrapper(name, audience=audience) for name in names
+            )
+        elif block_type == "feed":
+            feed = _feed_block(block["feed"], audience=audience)
+            if feed is not None:
+                result.append(feed)
+        elif block_type == "action_form":
+            result.append(
+                _action_form_block(
+                    block["action"],
+                    button_text=block.get("button_text", "Submit"),
+                    audience=audience,
+                ),
+            )
+    return result
+
+
+def _ensure_join_the_network_page(
+    home: HomePage,
+    application_page,
+    *,
+    force: bool,
+) -> StandardPage:
+    spec = load_join_the_network_seed()["page"]
+
+    existing = _child(home, spec["slug"])
+    if existing is not None and not isinstance(existing.specific, StandardPage):
+        # One-time replacement of the old form page. There are no existing
+        # form page rows to preserve.
+        existing.delete()
+        existing = None
+
+    if existing is None:
+        page = StandardPage(
+            title=spec["title"],
+            slug=spec["slug"],
+        )
+        home.add_child(instance=page)
+    else:
+        page = existing.specific
+        page.title = spec["title"]
+
+    page.audience = _as_stream_data(
+        [
+            {
+                "type": "audience",
+                "value": {"audience": spec["audience"]},
+            },
+        ],
+    )
+    page.audience_denied = "redirect"
+    page.audience_denied_destination = _as_stream_data(
+        [
+            {
+                "type": "link_url",
+                "value": "/dashboard/",
+            },
+        ],
+    )
+
+    if force or not page.body:
+        if application_page is None:
+            msg = "care-provider-application must exist before join-the-network."
+            raise CommandError(
+                msg,
+            )
+
+        button = _page_button(
+            spec["button"]["text"],
+            application_page,
+        )
+        if button is None:
+            msg = "Could not build the Apply Now button."
+            raise CommandError(
+                msg,
+            )
+
+        before_html = spec["before_html"]
+        after_html = spec["after_html"].replace(
+            "{{ application_url }}",
+            application_page.get_url(),
+        )
+
+        page.body = _as_stream_data(
+            [
+                _rich_text_block(before_html),
+                _centered_button_block(button),
+                _rich_text_block(after_html),
+            ],
+        )
+
+    page.save_revision().publish()
+    return page
+
+
+def _ensure_peer_success_page(home: HomePage, *, force: bool):
+    spec = load_peer_application_seed()["success_page"]
+    page = _ensure_content_page(
+        home,
+        spec["slug"],
+        spec["title"],
+        force=force,
+    )
+    if force or not page.body:
+        page.body = _as_stream_data(
+            _peer_seed_blocks(spec["blocks"]),
+        )
+        page.save_revision().publish()
+    return page
+
+
+def _ensure_peer_application_page(
+    home: HomePage,
+    success_page,
+    *,
+    force: bool,
+):
+    spec = load_peer_application_seed()["application"]
+
+    page = (
+        ConfigurableFormPage.objects.child_of(home)
+        .filter(
+            slug=spec["slug"],
+        )
+        .first()
+    )
+    if page is None:
+        page = ConfigurableFormPage(
+            title=spec["title"],
+            slug=spec["slug"],
+            submission_handler="peer_application",
+        )
+        home.add_child(instance=page)
+
+    page.title = spec["title"]
+    page.submission_handler = "peer_application"
+    page.submit_label = spec["submit_label"]
+    page.audience = _as_stream_data(
+        [{"type": "audience", "value": {"audience": spec["audience"]}}],
+    )
+    page.audience_denied = spec["audience_denied"]
+    page.audience_denied_destination = _as_stream_data(
+        [
+            {
+                "type": "link_url",
+                "value": spec["audience_denied_destination"],
+            },
+        ],
+    )
+    page.success_redirect_page = success_page
+
+    if force or not page.form_fields.exists():
+        page.form_fields.all().delete()
+        for field in spec["fields"]:
+            ConfigurableFormField.objects.create(
+                page=page,
+                clean_name=field["name"],
+                label=field["label"],
+                field_type=field["type"],
+                required=field["required"],
+                help_text=field["help_text"],
+                choices="\n".join(field["choices"]),
+            )
+
+    if force or not page.body:
+        body = _peer_seed_blocks(spec["intro"])
+        for section in spec["sections"]:
+            body.extend(
+                _peer_seed_blocks(
+                    section["blocks"],
+                    audience=[section["audience"]],
+                ),
+            )
+        page.body = _as_stream_data(body)
+
+    page.save_revision().publish()
+    return page
 
 
 def _page_body(slug: str) -> list[dict]:  # noqa: PLR0911
@@ -806,17 +1152,31 @@ def seed_pages(*, force: bool = False) -> None:
             force=force,
         )
     for slug, title in PROVIDER_PAGES:
+        redirect = slug == "manage-sessions"
         _ensure_content_page(
             home,
             slug,
             title,
             audience=["has_peer_profile"],
+            audience_denied="redirect" if redirect else "403",
+            audience_denied_destination="/dashboard/" if redirect else "",
             force=force,
         )
     for page_class, slug, title in FORM_PAGES:
         _ensure_form_page(home, page_class, slug, title, force=force)
     _ensure_contact_page(home, force=force)
     _ensure_home_hero(home, force=force)
+    success_page = _ensure_peer_success_page(home, force=force)
+    application_page = _ensure_peer_application_page(
+        home,
+        success_page,
+        force=force,
+    )
+    _ensure_join_the_network_page(
+        home,
+        application_page,
+        force=force,
+    )
     _ensure_menus(home, force=force)
     for slug, _title in CONTENT_PAGES + PROVIDER_PAGES:
         _ensure_page_body(home, slug, force=force)

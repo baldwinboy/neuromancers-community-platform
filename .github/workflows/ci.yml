@@ -225,7 +225,7 @@ jobs:
         with:
           image-ref: ghcr.io/${{ github.repository_owner }}/neuromancers-network:${{ github.sha }}
           severity: HIGH,CRITICAL
-          exit-code: '1'
+          exit-code: "1"
           ignore-unfixed: false
 
       - name: Scan postgres image with Trivy
@@ -233,7 +233,7 @@ jobs:
         with:
           image-ref: ghcr.io/${{ github.repository_owner }}/neuromancers-network-postgres:${{ steps.image-meta.outputs.postgres_tag }}
           severity: HIGH,CRITICAL
-          exit-code: '1'
+          exit-code: "1"
           ignore-unfixed: false
 
       - name: Scan go image with Trivy
@@ -241,7 +241,7 @@ jobs:
         with:
           image-ref: ghcr.io/${{ github.repository_owner }}/neuromancers-network-go:${{ github.sha }}
           severity: HIGH,CRITICAL
-          exit-code: '1'
+          exit-code: "1"
           ignore-unfixed: false
 
       - name: Verify SBOM and provenance attestations

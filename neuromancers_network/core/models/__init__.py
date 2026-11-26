@@ -1,4 +1,6 @@
 from neuromancers_network.core import page_blocks  # noqa: F401  (register blocks)
+from neuromancers_network.core.forms_pages import ConfigurableFormField
+from neuromancers_network.core.forms_pages import ConfigurableFormPage
 
 from .audit import AccountAuditLog
 from .base import Timestamped
@@ -24,6 +26,8 @@ __all__ = [
     "AccountAuditLog",
     "AccountSettings",
     "CalendarFeedToken",
+    "ConfigurableFormField",
+    "ConfigurableFormPage",
     "ConsentSettings",
     "Cookie",
     "CookieCategory",

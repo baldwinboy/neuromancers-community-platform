@@ -310,7 +310,7 @@ not in the production web `/start`. Local development seeds remain in
 `compose/local/django/start`.
 
 Every production deploy runs `seed_help_guide --force`, which overwrites the
-seeded Admin Guide rows from `core/help_seed.yaml`, and
+seeded Admin Guide rows from `core/seeds/help/content.yaml`, and
 `seed_dashboard --force`, which overwrites the seeded Dashboard
 body and account feed definitions. `seed_pages` is non-force and only creates
 missing pages, menus, and feeds. Admin edits to overwritten content are lost on

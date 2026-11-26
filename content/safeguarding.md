@@ -31,7 +31,7 @@ Care Providers are independent providers – neither employees nor agents nor re
 
 We expect Care Providers to exercise a reasonable standard of care, including following our consent-led Network Safeguarding Policy at all times. Any violation of these policies may result in the Care Providers being removed from the platform.
 
-If you believe a Care Provider has disregarded or violated these policies, please contact us immediately at <support@ourcarenetwork.org> to express your concern.
+If you believe a Care Provider has disregarded or violated these policies, please contact us immediately at [support@ourcarenetwork.org](mailto:support@ourcarenetwork.org) to express your concern.
 
 
 ### **Purpose**

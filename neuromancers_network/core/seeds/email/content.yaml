@@ -1,12 +1,12 @@
 allauth:
   account/email/email_confirmation_signup:
-    subject: "Confirm your NEUROMANCERS email"
+    subject: "Confirm your Our Care Network email"
     preheader: "One quick step to activate your account"
     heading: "Welcome, {{ payload.user.name }}"
     text: "Confirm your email address to finish creating your account."
     button: "Confirm email"
   account/email/password_reset_key:
-    subject: "Reset your NEUROMANCERS password"
+    subject: "Reset your Our Care Network password"
     preheader: "Use the link below to choose a new password"
     heading: "Reset your password"
     text: "If you requested a password reset, use the button below."
@@ -15,10 +15,10 @@ allauth:
 events:
   account_created:
     name: "Welcome Email"
-    subject: "Welcome to NEUROMANCERS"
-    preheader: "Your network starts here"
+    subject: "Welcome to Our Care Network"
+    preheader: "Your community starts here"
     heading: "Welcome, {{ payload.user.name }}"
-    text: "Find support or offer your experience on the NEUROMANCERS network."
+    text: "Find support or offer your experience on the Our Care Network network."
     button: "Open your dashboard"
   peer_approved:
     name: "Congratulations — you are now a Care Provider"

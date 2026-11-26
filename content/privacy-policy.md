@@ -19,7 +19,7 @@ We may use your data to contact you, verify your identity, deliver our services,
 
 You can opt out of any of our communications at any point by contacting us, and we'll delete your information within a reasonable timeframe, in accordance with our legal and operational requirements. In some cases, we may need to retain some information for legal, safeguarding, or administrative purposes – including carrying out services.
 
-You also have the right to request access, rectification, erasure, or restriction of processing of the personal data we hold about you. To do so, you can contact us at <feedback@neuromancers.co.uk>.
+You also have the right to request access, rectification, erasure, or restriction of processing of the personal data we hold about you. To do so, you can contact us at [feedback@neuromancers.co.uk](mailto:feedback@neuromancers.co.uk).
 
 We take appropriate measures to protect your personal data and have processes in place to minimise risks and respond appropriately to any data breaches, in line with our legal obligations.
 

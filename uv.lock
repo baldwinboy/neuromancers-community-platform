@@ -754,6 +754,18 @@ wheels = [
 ]
 
 [[package]]
+name = "django-click"
+version = "2.5.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "click" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/fc/e9/80f860c3f2bb9bdcc58de6b9578bbc6b4a57bedefdc97211e736fb960380/django_click-2.5.0.tar.gz", hash = "sha256:60d346a04d0db991d0bb31754c0dcad282643aa26a4701ca5ff5df742a7473f8", size = 7251, upload-time = "2026-01-10T13:19:37.958Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/27/43/a8eedd594b0f1d5e736ad5afd48ff4431566d2760b79115af40d8b4e950a/django_click-2.5.0-py3-none-any.whl", hash = "sha256:6bcb71d0bac47f67b91d9ee1972d881d72b5bf20cd2a45a57265cdfac49b88aa", size = 7887, upload-time = "2026-01-10T13:19:37.13Z" },
+]
+
+[[package]]
 name = "django-colorfield"
 version = "0.14.0"
 source = { registry = "https://pypi.org/simple" }
@@ -991,6 +1003,21 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/34/a6/f1beaf8f552fe90c153cc039316ebab942c23dfbc88588dde081fefca816/django_taggit-6.1.0.tar.gz", hash = "sha256:c4d1199e6df34125dd36db5eb0efe545b254dec3980ce5dd80e6bab3e78757c3", size = 38151, upload-time = "2024-09-29T08:07:39.477Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/6b/34/4185c345530b91d05cb82e05d07148f481a5eb5dc2ac44e092b3daa6f206/django_taggit-6.1.0-py3-none-any.whl", hash = "sha256:ab776264bbc76cb3d7e49e1bf9054962457831bd21c3a42db9138b41956e4cf0", size = 75749, upload-time = "2024-09-29T08:07:14.612Z" },
+]
+
+[[package]]
+name = "django-tailwind-cli"
+version = "4.9.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "click" },
+    { name = "django" },
+    { name = "django-click" },
+    { name = "semver" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d0/8a/aff6faf8717cbe727687b15e753c613a45cb204421ebc84b5c3feac2fc58/django_tailwind_cli-4.9.0.tar.gz", hash = "sha256:e2acd5d20e599be6b155c85187ab14fdc2f43f58f4ac20435960753e190f6207", size = 176429, upload-time = "2026-11-19T07:27:33.37Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/96/a2/0f494e2693d5f3c6323a2e4a358e7188d4d69724e3274f13a14296ec43fc/django_tailwind_cli-4.9.0-py3-none-any.whl", hash = "sha256:900dd0f52fe53d1e9a422e2f6f5c81fc52273cb3384a69cf2669e1b7c1e3f504", size = 53040, upload-time = "2026-11-19T07:27:32.025Z" },
 ]
 
 [[package]]
@@ -1867,7 +1894,7 @@ requires-dist = [
     { name = "sentry-sdk", specifier = "==2.73.0" },
     { name = "stripe", specifier = ">=15.6.1" },
     { name = "wagtail", specifier = ">=8.0,<8.1" },
-    { name = "wagtail-daisie", extras = ["allauth", "allauth-emails", "blocks", "notifications"], specifier = "==3.7.2" },
+    { name = "wagtail-daisie", extras = ["allauth", "allauth-emails", "blocks", "notifications"], specifier = "==4.0.0" },
     { name = "wagtailcharts", specifier = ">=0.7" },
     { name = "whitenoise", specifier = "==6.12.0" },
 ]
@@ -2490,6 +2517,15 @@ wheels = [
 ]
 
 [[package]]
+name = "semver"
+version = "3.1.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ec/a0/3d3f51a1304c0e8c93e06a23308f566f2d52d62f92dac903b85ef79dea6f/semver-3.1.2.tar.gz", hash = "sha256:bea193552413194252d33ff26ce0962b76669bd1c6fb17e8e203ac37f072feaf", size = 293659, upload-time = "2026-11-15T17:01:42.931Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ab/60/27e29790ff15ea0a485b8dc200d514328294f956e4abc3d43d88c0b5338d/semver-3.1.2-py3-none-any.whl", hash = "sha256:45d107c3fa880910441dfab9d555046cba2829a25feeadfe4a1566439635c510", size = 19100, upload-time = "2026-11-15T17:01:41.321Z" },
+]
+
+[[package]]
 name = "sentry-sdk"
 version = "2.73.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2915,12 +2951,13 @@ wheels = [
 
 [[package]]
 name = "wagtail-daisie"
-version = "3.7.2"
+version = "4.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cssutils" },
     { name = "django" },
     { name = "django-colorfield" },
+    { name = "django-filter" },
     { name = "django-htmx" },
     { name = "lxml" },
     { name = "markdown-it-py" },
@@ -2928,9 +2965,9 @@ dependencies = [
     { name = "mjml-python" },
     { name = "wagtail" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7c/7e/9ca846e2932f5cd87949d4b98b8f9a7f3bd36dee60c3e518e4e1ab3be352/wagtail_daisie-3.7.2.tar.gz", hash = "sha256:2216f683ce02137f42e493b5dcbd0b2040a114c5700b27c7538ee5bb0b770246", size = 443249, upload-time = "2026-11-09T15:57:46.277Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/24/4d/8cb8da42e18c0a7b9b9550ed7f127c6e126372b45a1d065f2a097462b544/wagtail_daisie-4.0.0.tar.gz", hash = "sha256:d9d3e1093f0ee040198492703525ae840e03c4db10328d37280f85b2191edcad", size = 417544, upload-time = "2026-12-02T15:30:41.114Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5b/8a/a0c0b344d4a9d067ef5e19e449eff9e0fef1ab63777f581afbf27fd13d1b/wagtail_daisie-3.7.2-py3-none-any.whl", hash = "sha256:a43a402bea42cd5193fd39f12c326eea511364486a17c8d40e0863e598c33492", size = 639639, upload-time = "2026-11-09T15:57:44.489Z" },
+    { url = "https://files.pythonhosted.org/packages/30/cb/658fca5166ddee9345a5a8c54d07e5bad8e10472cb34ba4f193256c0edca/wagtail_daisie-4.0.0-py3-none-any.whl", hash = "sha256:c9ee9d5e853cba4135d71e0a810d2fa07d00013e1e0877fd10ffa6092e85282e", size = 630002, upload-time = "2026-12-02T15:30:39.222Z" },
 ]
 
 [package.optional-dependencies]
@@ -2941,6 +2978,7 @@ allauth-emails = [
     { name = "django-allauth" },
 ]
 blocks = [
+    { name = "django-tailwind-cli" },
     { name = "draftail-text-utils" },
 ]
 

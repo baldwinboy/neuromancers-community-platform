@@ -1,6 +1,5 @@
 from typing import TYPE_CHECKING
 
-from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import ValidationError
 from django.http import Http404
 from taggit.managers import TaggableManager
@@ -13,6 +12,7 @@ from wagtail_daisIE.detail_pages.models import ModelDetailTemplate
 from wagtail_daisIE.pages import StyledPageMixin
 
 from neuromancers_network.core.models.tag import StandardPageTag
+from neuromancers_network.core.page_mixins import AnonymousLoginOnAudienceDenialMixin
 from neuromancers_network.core.utils import display_reserved_routes_error
 from neuromancers_network.core.utils import is_reserved_route
 
@@ -80,7 +80,11 @@ class SourceBoundDetailPage(ModelDetailPage):
         return context
 
 
-class ReservedSlugPage(GeneratedPagesRouteMixin, StyledPageMixin):
+class ReservedSlugPage(
+    AnonymousLoginOnAudienceDenialMixin,
+    GeneratedPagesRouteMixin,
+    StyledPageMixin,
+):
     """
     A page that cannot be created with a reserved slug.
     """
@@ -125,14 +129,13 @@ class HomePage(ReservedSlugPage):
     subpage_types = [
         "core.StandardPage",
         "core.TagIndexPage",
+        "core.ConfigurableFormPage",
         "core.ProfileIndexPage",
         "core.MeetingIndexPage",
         "core.PeerIndexPage",
         "core.ReviewIndexPage",
         "core.DashboardPage",
         "core.SearchPage",
-        "peers.PeerApplicationFormPage",
-        "peers.PeerApplicationEditFormPage",
         "meetings.MeetingFormPage",
         "meetings.MeetingEditFormPage",
         "meetings.BookingFormPage",
@@ -202,6 +205,10 @@ class SignedInPage(ReservedSlugPage):
 
     def serve(self, request, *args, **kwargs):
         if not request.user.is_authenticated:
+            # Imported here, not at module scope: this module is imported while
+            # the app registry loads, and auth.views calls get_user_model().
+            from django.contrib.auth.views import redirect_to_login  # noqa: PLC0415
+
             return redirect_to_login(request.get_full_path())
         return super().serve(request, *args, **kwargs)
 

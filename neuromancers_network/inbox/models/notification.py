@@ -1,11 +1,26 @@
 from django.conf import settings
 from django.db import models
+from django.dispatch import Signal
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from neuromancers_network.core.models.base import Timestamped
 
 from .event_type import notification_event_choices
+
+#: Sent after a notification is marked read, so domain apps can react without
+#: the inbox depending on them. Receivers get ``recipient_id`` and
+#: ``event_ref``; failures must never break the read path.
+notification_read = Signal()
+
+
+def emit_notification_read(notification) -> None:
+    """Send :data:`notification_read` for a notification that was just read."""
+    notification_read.send(
+        sender=type(notification),
+        recipient_id=notification.recipient_id,
+        event_ref=notification.event_ref,
+    )
 
 
 class Notification(Timestamped):
@@ -63,6 +78,7 @@ class Notification(Timestamped):
         if self.read_at is None:
             self.read_at = timezone.now()
             self.save(update_fields=["read_at", "updated_at"])
+            emit_notification_read(self)
 
     def soft_delete(self) -> None:
         self.deleted_at = timezone.now()

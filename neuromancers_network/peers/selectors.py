@@ -112,3 +112,17 @@ def user_peer_application(request=None, page=None):
     if user is None or not getattr(user, "is_authenticated", False):
         return None
     return PeerApplication.objects.filter(user=user).first()
+
+
+def user_peer_application_questions(request=None, page=None):
+    """The signed-in member's clarification question chain."""
+    from neuromancers_network.peers.models import PeerApplicationQuestion  # noqa: PLC0415
+
+    user = getattr(request, "user", None)
+    if user is None or not getattr(user, "is_authenticated", False):
+        return PeerApplicationQuestion.objects.none()
+    return (
+        PeerApplicationQuestion.objects.filter(application__user=user)
+        .select_related("asked_by", "answered_by")
+        .order_by("asked_at", "pk")
+    )

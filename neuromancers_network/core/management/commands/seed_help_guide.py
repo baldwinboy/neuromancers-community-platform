@@ -1,10 +1,3 @@
-"""Seed the admin help guide categories, articles and glossary.
-
-Content lives in ``core/help_seed.yaml``. Idempotent: existing rows are left
-untouched unless ``--force`` is passed, so admin edits are never clobbered by a
-re-run.
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -12,11 +5,11 @@ from typing import Any
 from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
 
-from neuromancers_network.core.help_seed import HelpSeedError
-from neuromancers_network.core.help_seed import load_help_spec
 from neuromancers_network.core.models import GlossaryTerm
 from neuromancers_network.core.models import HelpArticle
 from neuromancers_network.core.models import HelpCategory
+from neuromancers_network.core.seeds.help.loader import HelpSeedError
+from neuromancers_network.core.seeds.help.loader import load_help_spec
 
 
 def _apply(obj: Any, defaults: dict, *, force: bool) -> bool:

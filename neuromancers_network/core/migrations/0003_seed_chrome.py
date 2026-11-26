@@ -1,4 +1,4 @@
-"""Seed the default theme, chrome menus, error pages and base page tree."""
+"""Seed the default theme, chrome menus and error pages."""
 
 from django.db import migrations
 
@@ -43,60 +43,15 @@ def _seed_error_pages(apps):
         )
 
 
-def _ensure_child(parent, page_class, *, slug, title):
-    existing = parent.get_children().filter(slug=slug).first()
-    if existing is not None:
-        return existing.specific
-    page = page_class(title=title, slug=slug, live=True)
-    parent.add_child(instance=page)
-    page.save_revision().publish()
-    return page
-
-
-def _seed_pages():
-    # Page tree operations (add_child, get_children, save_revision) are only
-    # available on the concrete models, not on historical migration models.
-    from wagtail.models import Page, Site
-
-    from neuromancers_network.core.models.pages import (
-        DashboardPage,
-        HomePage,
-        ProfileIndexPage,
-        SearchPage,
-        SettingsPage,
-    )
-
-    root = Page.objects.filter(depth=1).first()
-    if root is None:
-        return
-
-    home = HomePage.objects.first()
-    if home is None:
-        welcome = Page.objects.filter(depth=2, slug="home").first()
-        if welcome is not None:
-            welcome.slug = "welcome-page"
-            welcome.live = False
-            welcome.save(update_fields=["slug", "live"])
-        home = HomePage(title="NEUROMANCERS Network", slug="home", live=True)
-        root.add_child(instance=home)
-        home.save_revision().publish()
-
-    _ensure_child(home, SearchPage, slug="search", title="Search")
-    _ensure_child(home, ProfileIndexPage, slug="u", title="Members")
-    _ensure_child(home, DashboardPage, slug="dashboard", title="Dashboard")
-    _ensure_child(home, SettingsPage, slug="settings", title="Settings")
-
-    site = Site.objects.filter(is_default_site=True).first() or Site.objects.first()
-    if site is not None and site.root_page_id != home.pk:
-        site.root_page = home
-        site.save(update_fields=["root_page"])
-
-
 def forwards(apps, schema_editor):
+    """Seed theme, menus and error pages only.
+
+    Page seeding moved to ``0026_seed_pages``: it needs the runtime page models
+    and therefore a current schema, which does not exist at this position.
+    """
     _seed_theme(apps)
     _seed_menus(apps)
     _seed_error_pages(apps)
-    _seed_pages()
 
 
 class Migration(migrations.Migration):

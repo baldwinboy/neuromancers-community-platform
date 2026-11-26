@@ -1,4 +1,15 @@
-# Feature → code location
+# Features
+
+This document describes the product capabilities of the platform.
+
+```{toctree}
+---
+maxdepth: 2
+---
+peer-applications
+```
+
+## Feature → code location
 
 | Feature | Where |
 |---|---|
@@ -19,6 +30,6 @@
 | Cookie registry and policy block | `core/models/cookies.py`; `core/page_blocks.py::CookieRegistryBlock`; `core/templates/core/blocks/cookie_registry.html`; seed migration `core/0020_seed_cookies.py` |
 | Notifications and email bridges | `inbox/events.py`, `inbox/signals.py`, `inbox/models/`, `inbox/payloads.py`; bridges in `config/settings/base.py` |
 | Moderation (bans, tickets, exports, deletion) | `moderation/` (`banning.py`, `services.py`, `export.py`, `wagtail_hooks.py`, `views.py`) |
-| Admin guide content and reader | `core/help_seed.yaml`, `core/help_seed.py`, `core/views/help.py`, `core/templates/core/help_guide.html` |
+| Admin guide content and reader | `core/seeds/help/`, `core/views/help.py`, `core/templates/core/help_guide.html` |
 | Encrypted settings fields | `core/crypto.py`, `core/fields.py`, `core/forms.py`, `core/checks.py` |
 | Bootstrap and seed data | `compose/production/django/start-init`, `compose/local/django/start`; `core/management/commands/bootstrap.py` and related commands |

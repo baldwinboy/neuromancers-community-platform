@@ -28,7 +28,10 @@ The canonical, closed set of events lives in ``NotificationEventType``
 * **Reviews:** ``review_created``, ``review_pending_approval``,
   ``review_published``, ``review_hidden`` (peer approval/hide transitions).
 * **Peers:** ``peer_approved``, ``peer_application_approved``,
-  ``peer_application_rejected``.
+  ``peer_application_rejected``. Reading the ``peer_application_approved``
+  notification marks the application acknowledged (``acknowledged_at``); the
+  inbox emits ``notification_read`` and ``neuromancers_network.peers.signals``
+  performs the update, so the inbox never imports ``peers``.
 * **Subscriptions:** ``subscription_created``, ``subscription_cancelled``,
   ``subscription_paused``, ``subscription_resumed``.
 * **Meetings and reminders:** ``meeting_upcoming``, ``meeting_cancelled``,

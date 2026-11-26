@@ -283,7 +283,9 @@ def _seed_peer(  # noqa: PLR0913
 ):
     from neuromancers_network.peers.models import PeerApplication  # noqa: PLC0415
     from neuromancers_network.peers.models import PeerApplicationStatus  # noqa: PLC0415
+    from neuromancers_network.peers.models import PeerApplicationSubmission  # noqa: PLC0415
     from neuromancers_network.peers.models import PeerProfile  # noqa: PLC0415
+    from neuromancers_network.peers.models import SubmissionKind  # noqa: PLC0415
 
     user = _seed_user(
         username=username,
@@ -309,14 +311,30 @@ def _seed_peer(  # noqa: PLR0913
     profile.languages.set([language])
     profile.countries.set([country])
     profile.tags.add(tag)
-    PeerApplication.objects.update_or_create(
+    application, _created = PeerApplication.objects.update_or_create(
         user=user,
         defaults={
-            "reason": "Demo application for testing.",
             "is_approved": True,
             "status": PeerApplicationStatus.APPROVED,
             "reviewed_at": now,
-            "submission": {"reason": "Demo application for testing."},
+        },
+    )
+    PeerApplicationSubmission.objects.update_or_create(
+        application=application,
+        kind=SubmissionKind.INITIAL,
+        defaults={
+            "position": 1,
+            "schema": [
+                {
+                    "name": "reason",
+                    "label": "Reason for applying",
+                    "field_type": "multiline",
+                    "required": True,
+                },
+            ],
+            "answers": {"reason": "Demo application for testing."},
+            "submitted_by": user,
+            "submit_time": now,
         },
     )
     _seed_local_stripe(user, slug=username, paused_at=now if paused else None)

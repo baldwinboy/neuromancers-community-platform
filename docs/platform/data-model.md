@@ -10,8 +10,15 @@
   agreement, default terms, public-profile preferences
   (`show_review_rating`, `show_rating_count`, `show_sessions_count`,
   `accepts_reviews`, `reviews_require_approval`).
-- `peers.PeerApplication` — application lifecycle (`pending`/`approved`/
-  `rejected`); approvals create/approve the peer profile.
+- `peers.PeerApplication` — application lifecycle (`pending`/
+  `additional_information_needed`/`approved`/`rejected`), the approval
+  acknowledgement and audit link; approvals create/approve the peer profile.
+  Approval is one-way.
+- `peers.PeerApplicationSubmission` — one row per set of answers (initial
+  application or a clarification reply), ordered by `position`, carrying the
+  schema captured at submit time. This is the only user-answer store.
+- `peers.PeersPeerApplicationAudit` — append-only approval snapshot (answers,
+  approver, approval time); survives application deletion.
 
 ## Commerce
 

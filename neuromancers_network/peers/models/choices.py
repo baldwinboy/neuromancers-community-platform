@@ -4,6 +4,10 @@ from django.utils.translation import gettext_lazy as _
 
 class PeerApplicationStatus(models.TextChoices):
     PENDING = "pending", _("Pending")
+    ADDITIONAL_INFORMATION_NEEDED = (
+        "additional_information_needed",
+        _("Additional information needed"),
+    )
     APPROVED = "approved", _("Approved")
     REJECTED = "rejected", _("Rejected")
 

@@ -1,11 +1,3 @@
-"""Load the Admin Guide starter catalogue from ``help_seed.yaml``.
-
-The catalogue is data, not code: keep prose edits in the YAML file next to this
-module. This module reads and validates that file and shapes article bodies and
-steps into the dicts the ``StreamField`` fields expect. The
-``seed_help_guide`` command consumes :func:`load_help_spec`.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -13,7 +5,7 @@ from typing import TypedDict
 
 import yaml
 
-DEFAULT_PATH = Path(__file__).with_name("help_seed.yaml")
+DEFAULT_PATH = Path(__file__).with_name("content.yaml")
 
 _BODY_TYPES = frozenset({"header", "text", "rich_text", "table"})
 #: ``HelpCategory.slug``/``HelpArticle.slug`` are ``SlugField`` (default max length).

@@ -7,17 +7,33 @@ available everywhere, without changing the package-level ``FormContentBlock``.
 from __future__ import annotations
 
 from django.core.exceptions import ValidationError
+from django.db import models
+from django.utils.module_loading import import_string
 from django.utils.translation import gettext_lazy as _
+from modelcluster.fields import ParentalKey
 from wagtail import blocks
+from wagtail.admin.panels import FieldPanel
 from wagtail.fields import StreamField
 from wagtail_daisIE.base_blocks import ThemedBlock
 from wagtail_daisIE.blocks.content import ALL_CONTENT_BLOCKS
 from wagtail_daisIE.forms.blocks import FormContentBlock
 from wagtail_daisIE.forms.blocks import FormFieldBlock
+from wagtail_daisIE.forms.fields import DaisieFormField
 from wagtail_daisIE.forms.models import DaisieFormPage
+
+from neuromancers_network.core.page_mixins import AnonymousLoginOnAudienceDenialMixin
 
 FORM_FIELD_BLOCK_TYPE = "form_field"
 FORM_FIELD_WRAPPER_BLOCK_TYPE = "form_field_wrapper"
+FORM_SUBMISSION_HANDLERS = {
+    "peer_application": (
+        "neuromancers_network.peers.submissions.record_initial_application"
+    ),
+}
+
+
+def form_submission_handler_choices():
+    return [(key, key.replace("_", " ").title()) for key in FORM_SUBMISSION_HANDLERS]
 
 
 class FormFieldWrapperBlock(ThemedBlock):
@@ -57,7 +73,10 @@ class ProjectFormContentBlock(FormContentBlock):
         super().__init__(*args, **kwargs)
 
 
-class ProjectDaisieFormPage(DaisieFormPage):
+class ProjectDaisieFormPage(
+    AnonymousLoginOnAudienceDenialMixin,
+    DaisieFormPage,
+):
     """Common base for project form pages with padded field wrappers."""
 
     body = StreamField(
@@ -98,3 +117,56 @@ class ProjectDaisieFormPage(DaisieFormPage):
                 "These form fields are placed more than once: %(names)s",
             ) % {"names": ", ".join(duplicates)}
             raise ValidationError({"body": message})
+
+
+class ConfigurableFormField(DaisieFormField):
+    page = ParentalKey(
+        "core.ConfigurableFormPage",
+        on_delete=models.CASCADE,
+        related_name="form_fields",
+    )
+
+
+class ConfigurableFormPage(ProjectDaisieFormPage):
+    """Generic admin-authored form page with a configured submission handler."""
+
+    parent_page_types = ["core.HomePage"]
+    subpage_types: list[str] = []
+
+    submission_handler = models.CharField(
+        _("Submission handler"),
+        max_length=128,
+        blank=True,
+        choices=form_submission_handler_choices,
+        help_text=_(
+            "Optional project handler that runs after the form submission is "
+            "created. Leave blank for a plain form submission.",
+        ),
+    )
+
+    content_panels = [
+        *ProjectDaisieFormPage.content_panels,
+        FieldPanel("submission_handler"),
+    ]
+
+    def clean(self):
+        super().clean()
+        if (
+            self.submission_handler
+            and self.submission_handler not in FORM_SUBMISSION_HANDLERS
+        ):
+            raise ValidationError(
+                {"submission_handler": _("Unknown submission handler.")},
+            )
+
+    def get_submission_handler(self):
+        path = FORM_SUBMISSION_HANDLERS.get(self.submission_handler)
+        if not path:
+            return None
+        return import_string(path)
+
+    def save_instance_from_submission(self, form, submission=None):
+        handler = self.get_submission_handler()
+        if handler is None:
+            return super().save_instance_from_submission(form, submission)
+        return handler(self, form, submission)
