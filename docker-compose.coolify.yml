@@ -82,7 +82,7 @@ services:
     mem_limit: 1024m
 
   redis:
-    image: docker.io/redis:8.8
+    image: docker.io/redis:8.12
     volumes:
       - redis-data:/data
     healthcheck:
