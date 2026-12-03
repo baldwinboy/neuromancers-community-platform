@@ -7,8 +7,6 @@ passed, so admin edits are never clobbered by a re-run. Structural chrome
 
 from __future__ import annotations
 
-from typing import Any
-
 from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
 from wagtail_daisIE.detail_pages.validation import validate_detail_pages
@@ -22,6 +20,27 @@ from neuromancers_network.core.models import HomePage
 from neuromancers_network.core.models import StandardPage
 from neuromancers_network.core.models.pages import DashboardPage
 from neuromancers_network.core.models.pages import SettingsPage
+from neuromancers_network.core.seeds.blocks import audience as _audience
+from neuromancers_network.core.seeds.blocks import stream_data
+from neuromancers_network.core.seeds.compose import action as _action_value
+from neuromancers_network.core.seeds.compose import action_form as _action_form_block
+from neuromancers_network.core.seeds.compose import (
+    centered_button as _centered_button_block,
+)
+from neuromancers_network.core.seeds.compose import (
+    form_field_wrapper as _form_field_wrapper,
+)
+from neuromancers_network.core.seeds.compose import header as _header_block
+from neuromancers_network.core.seeds.compose import page_button as _page_button
+from neuromancers_network.core.seeds.compose import page_link as _link_value
+from neuromancers_network.core.seeds.compose import rich_text as _rich_text_block
+from neuromancers_network.core.seeds.compose import tab as _tab
+from neuromancers_network.core.seeds.compose import tabs as _tabs_block
+from neuromancers_network.core.seeds.compose import text as _text_block
+from neuromancers_network.core.seeds.compose import url_link as _url_link
+from neuromancers_network.core.seeds.feeds import PAGE_FEEDS
+from neuromancers_network.core.seeds.feeds import FeedSpec
+from neuromancers_network.core.seeds.feeds import feed_block as _feed_block
 from neuromancers_network.core.seeds.join_the_network.loader import (
     load_join_the_network_seed,
 )
@@ -59,125 +78,10 @@ FORM_PAGES = [
 ]
 
 #: ``(name, context_model, header, text, url)`` for each feed.
-FEEDS = [
-    (
-        "sessions",
-        "meeting",
-        "{{ meeting.title }}",
-        "{{ meeting.description }}",
-        "{{ meeting.url }}",
-    ),
-    (
-        "care-providers",
-        "peer_profile",
-        "{{ peer_profile.display_title }}",
-        "{{ peer_profile.bio }}",
-        "{{ peer_profile.url }}",
-    ),
-    (
-        "my-bookings",
-        "my_bookings",
-        "{{ my_bookings.meeting.title }}",
-        (
-            "{{ my_bookings.status }} — "
-            "{{ my_bookings.total_amount }} {{ my_bookings.currency }}"
-        ),
-        "{{ my_bookings.url }}",
-    ),
-    (
-        "host-bookings",
-        "host_bookings",
-        "{{ host_bookings.meeting.title }}",
-        (
-            "{{ host_bookings.status }} — "
-            "{{ host_bookings.total_amount }} {{ host_bookings.currency }}"
-        ),
-        "{{ host_bookings.url }}",
-    ),
-    (
-        "my-refunds",
-        "my_refunds",
-        "{{ my_refunds.reason }}",
-        "{{ my_refunds.status }}",
-        "{{ my_refunds.url }}",
-    ),
-    (
-        "my-reviews",
-        "my_authored_reviews",
-        "{{ my_authored_reviews.rating }}",
-        "{{ my_authored_reviews.comment }}",
-        "{{ my_authored_reviews.url }}",
-    ),
-    (
-        "provider-reviews",
-        "my_reviews",
-        "{{ my_reviews.rating }}",
-        "{{ my_reviews.comment }}",
-        "{{ my_reviews.url }}",
-    ),
-    (
-        "bookmarked-peers",
-        "bookmarked_peer",
-        "{{ bookmarked_peer.display_title }}",
-        "{{ bookmarked_peer.bio }}",
-        "{{ bookmarked_peer.url }}",
-    ),
-    (
-        "bookmarked-meetings",
-        "bookmarked_meeting",
-        "{{ bookmarked_meeting.title }}",
-        "{{ bookmarked_meeting.description }}",
-        "{{ bookmarked_meeting.url }}",
-    ),
-    (
-        "notifications",
-        "notification",
-        "{{ notification.title }}",
-        "{{ notification.body }}",
-        "",
-    ),
-    (
-        "host-meetings",
-        "host_meeting",
-        "{{ host_meeting.title }}",
-        "{{ host_meeting.status }}",
-        "{{ host_meeting.url }}",
-    ),
-    (
-        "host-requests",
-        "host_request",
-        "{{ host_request.status }}",
-        "{{ host_request.requested_start_time }}",
-        "",
-    ),
-    (
-        "host-refunds",
-        "host_refund",
-        "{{ host_refund.reason }}",
-        "{{ host_refund.status }}",
-        "",
-    ),
-    (
-        "peer-application-questions",
-        "peer_application_question",
-        "{{ peer_application_question.question }}",
-        "{{ peer_application_question.answer }}",
-        "",
-    ),
-]
-
-
-def _as_stream_data(value: Any) -> Any:
-    """Recursively convert ``{"type", "value"}`` dicts to ``(type, value)`` tuples."""
-    if isinstance(value, dict):
-        if "type" in value and "value" in value:
-            return (value["type"], _as_stream_data(value["value"]))
-        return {key: _as_stream_data(val) for key, val in value.items()}
-    if isinstance(value, list):
-        return [_as_stream_data(item) for item in value]
-    if isinstance(value, tuple):
-        return tuple(_as_stream_data(item) for item in value)
-    return value
+#:
+#: The spec table lives in :mod:`neuromancers_network.core.seeds.feeds`. This
+#: tuple only exists for callers that still unpack the old five-tuple shape.
+FEEDS = [spec.as_legacy_tuple() for spec in PAGE_FEEDS]
 
 
 def _live_home() -> HomePage:
@@ -190,10 +94,6 @@ def _live_home() -> HomePage:
 
 def _child(home: HomePage, slug: str):
     return home.get_children().filter(slug=slug).first()
-
-
-def _audience(value: list[str] | None = None) -> dict:
-    return {"audience": value or []}
 
 
 def _publish(page):
@@ -219,12 +119,12 @@ def _ensure_content_page(  # noqa: PLR0913
         existing.delete()
     page = StandardPage(title=title, slug=slug)
     home.add_child(instance=page)
-    page.audience = _as_stream_data(
+    page.audience = stream_data(
         [{"type": "audience", "value": _audience(audience)}],
     )
     page.audience_denied = audience_denied if audience else ""
     if audience_denied_destination:
-        page.audience_denied_destination = _as_stream_data(
+        page.audience_denied_destination = stream_data(
             [
                 {
                     "type": "link_url",
@@ -303,54 +203,6 @@ def _ensure_contact_page(home: HomePage, *, force: bool):
             account_type_field.choice_options = "Care Provider\nCare Seeker"
             account_type_field.save(update_fields=["choice_options", "updated_at"])
     return page
-
-
-def _link_value(
-    text: str,
-    page,
-    *,
-    audience: list[str] | None = None,
-) -> dict:
-    return {
-        "text": text,
-        "destination": [{"type": "link_page", "value": page}],
-        "open_in_new_tab": False,
-        "audience": _audience(audience),
-    }
-
-
-def _url_link(text: str, url: str, *, audience: list[str] | None = None) -> dict:
-    return {
-        "text": text,
-        "destination": [{"type": "link_url", "value": url}],
-        "open_in_new_tab": False,
-        "audience": _audience(audience),
-    }
-
-
-def _action_value(
-    action: str,
-    text: str,
-    *,
-    audience: list[str] | None = None,
-    icon: str = "",
-) -> dict:
-    return {
-        "type": "action",
-        "value": {
-            "action": action,
-            "target_expression": "",
-            "button": {
-                "text": text,
-                "icon": icon,
-                "icon_after": True,
-                "make_parent_clickable": False,
-                "design": {},
-                "audience": _audience(audience),
-            },
-            "confirmation": {},
-        },
-    }
 
 
 def _ensure_menus(home: HomePage, *, force: bool) -> None:
@@ -523,320 +375,34 @@ def _ensure_menu(
         menu = DaisyUIMenu(name=name, layout=layout)
     menu.name = name
     menu.layout = layout
-    menu.body = _as_stream_data(body)
+    menu.body = stream_data(body)
     if branding is not None:
-        menu.branding = _as_stream_data(branding)
+        menu.branding = stream_data(branding)
     menu.save()
     return menu
 
 
-def _feed_action(action: str, text: str, target: str) -> dict:
-    return {
-        "type": "action",
-        "value": {
-            "action": action,
-            "target_expression": target,
-            "button": {
-                "text": text,
-                "icon": "",
-                "icon_after": True,
-                "make_parent_clickable": False,
-                "design": {},
-                "audience": {},
-            },
-            "confirmation": {},
-        },
-    }
-
-
-def _feed_card(  # noqa: PLR0913
-    header: str,
-    text: str,
-    url: str,
-    *,
-    actions: list[tuple[str, str]] | None = None,
-    target: str = "",
-    receipt: bool = False,
-) -> list[dict]:
-    content = [
-        {"type": "header", "value": {"text": header, "design": {}, "audience": {}}},
-        {"type": "text", "value": {"text": text, "design": {}, "audience": {}}},
-    ]
-    if url:
-        content.append(
-            {
-                "type": "button",
-                "value": {
-                    "text": "View",
-                    "destination": [{"type": "link_url", "value": url}],
-                    "open_in_new_tab": False,
-                    "icon": "",
-                    "icon_after": True,
-                    "make_parent_clickable": False,
-                    "design": {},
-                    "audience": {},
-                },
-            },
-        )
-    if receipt:
-        content.append(
-            {
-                "type": "button",
-                "value": {
-                    "text": "Receipt",
-                    "destination": [
-                        {"type": "link_url", "value": "{{ my_bookings.receipt_url }}"},
-                    ],
-                    "open_in_new_tab": True,
-                    "icon": "",
-                    "icon_after": True,
-                    "make_parent_clickable": False,
-                    "design": {},
-                    "audience": {},
-                },
-            },
-        )
-    for action, label in actions or []:
-        content.append(_feed_action(action, label, target))
-    return [
-        {
-            "type": "card",
-            "value": {
-                "content": content,
-                "design": {},
-                "alignment": {},
-                "audience": {},
-            },
-        },
-    ]
-
-
-def _ensure_feed(  # noqa: PLR0913
-    name: str,
-    context_model: str,
-    header: str,
-    text: str,
-    url: str,
-    *,
-    force: bool,
-):
-    item_kwargs = {}
-    if name == "host-requests":
-        item_kwargs = {
-            "actions": [
-                ("bookings.approve", "Approve"),
-                ("bookings.reject", "Reject"),
-            ],
-            "target": "{{ host_request.pk }}",
-        }
-    elif name == "host-meetings":
-        item_kwargs = {
-            "actions": [
-                ("meetings.publish", "Publish"),
-                ("meetings.unpublish", "Unpublish"),
-                ("meetings.archive", "Archive"),
-                ("meetings.delete", "Delete"),
-            ],
-            "target": "{{ host_meeting.pk }}",
-        }
-    elif name == "provider-reviews":
-        item_kwargs = {
-            "actions": [
-                ("review.approve", "Approve"),
-                ("review.hide", "Hide"),
-            ],
-            "target": "{{ my_reviews.pk }}",
-        }
-    elif name == "my-bookings":
-        item_kwargs = {"receipt": True}
-
+def _ensure_feed(spec: FeedSpec, *, force: bool) -> Feed:
+    """Create or update one feed from its spec."""
     feed, created = Feed.objects.get_or_create(
-        name=name,
+        name=spec.name,
         defaults={
-            "context_model": context_model,
+            "title": spec.title,
+            "context_model": spec.context_model,
             "order_by": "-created_at",
             "page_size": 6,
             "infinite": False,
             "empty_message": "Nothing to show yet.",
-            "item": _feed_card(header, text, url, **item_kwargs),
+            "item": stream_data(spec.item_design()),
         },
     )
     if created or force:
-        feed.context_model = context_model
+        feed.title = spec.title
+        feed.context_model = spec.context_model
         feed.order_by = "-created_at"
-        feed.item = _feed_card(header, text, url, **item_kwargs)
+        feed.item = stream_data(spec.item_design())
         feed.save()
     return feed
-
-
-def _feed_block(name: str, *, audience=None) -> dict | None:
-    feed = Feed.objects.filter(name=name).first()
-    if feed is None:
-        return None
-    return {
-        "type": "feed",
-        "value": {
-            "feed": feed,
-            "layout": {},
-            "audience": _audience(audience),
-        },
-    }
-
-
-def _tabs_block(tabs: list[dict]) -> dict:
-    return {
-        "type": "tabs",
-        "value": {
-            "tabs": tabs,
-            "style": "tabs-box",
-            "size": "",
-            "placement": "",
-            "panel_design": {},
-        },
-    }
-
-
-def _tab(label: str, key: str, content: list, *, audience=None) -> dict:
-    return {
-        "label": label,
-        "key": key,
-        "icon": None,
-        "audience": _audience(audience),
-        "content": [item for item in content if item is not None],
-    }
-
-
-def _header_block(text: str, *, audience=None) -> dict:
-    return {
-        "type": "header",
-        "value": {
-            "text": text,
-            "design": {},
-            "audience": _audience(audience),
-        },
-    }
-
-
-def _text_block(text: str, *, audience=None) -> dict:
-    return {
-        "type": "text",
-        "value": {
-            "text": text,
-            "design": {},
-            "audience": _audience(audience),
-        },
-    }
-
-
-def _rich_text_block(
-    html: str,
-    *,
-    audience: list[str] | None = None,
-) -> dict:
-    return {
-        "type": "rich_text",
-        "value": {
-            "text": html,
-            "design": {},
-            "audience": _audience(audience),
-        },
-    }
-
-
-def _centered_button_block(
-    button: dict,
-    *,
-    audience: list[str] | None = None,
-) -> dict:
-    return {
-        "type": "column",
-        "value": {
-            "content": [button],
-            "design": {},
-            "alignment": {
-                "content_align": "items-center",
-                "content_justify": "",
-            },
-            "audience": _audience(audience),
-        },
-    }
-
-
-def _page_button(
-    text: str,
-    page,
-    *,
-    audience: list[str] | None = None,
-) -> dict | None:
-    if page is None:
-        return None
-    return {
-        "type": "button",
-        "value": {
-            "text": text,
-            "destination": [{"type": "link_page", "value": page}],
-            "open_in_new_tab": False,
-            "icon": "",
-            "icon_after": True,
-            "make_parent_clickable": False,
-            "design": {},
-            "audience": _audience(audience),
-        },
-    }
-
-
-def _form_field_wrapper(field_name: str, *, audience=None) -> dict:
-    return {
-        "type": "form_field_wrapper",
-        "value": {
-            "field": field_name,
-            "design": {},
-            "audience": _audience(audience),
-        },
-    }
-
-
-def _stack_block(content: list[dict], *, audience=None) -> dict:
-    return {
-        "type": "stack",
-        "value": {
-            "content": content,
-            "design": {},
-            "alignment": {},
-            "audience": _audience(audience),
-        },
-    }
-
-
-def _action_form_block(
-    action: str,
-    *,
-    button_text: str,
-    audience=None,
-) -> dict:
-    action_form = {
-        "type": "action_form",
-        "value": {
-            "action": action,
-            "target_expression": "",
-            "fields": [],
-            "button": {
-                "text": button_text,
-                "icon": "",
-                "icon_after": True,
-                "make_parent_clickable": False,
-                "design": {},
-                "audience": {},
-            },
-            "behaviour": "inline",
-            "confirmation": [],
-            "container_design": {},
-            "fields_layout": {},
-            "field_wrapper_layout": {},
-            "visibility": {},
-        },
-    }
-    return _stack_block([action_form], audience=audience)
 
 
 def _peer_seed_blocks(
@@ -897,7 +463,7 @@ def _ensure_join_the_network_page(
         page = existing.specific
         page.title = spec["title"]
 
-    page.audience = _as_stream_data(
+    page.audience = stream_data(
         [
             {
                 "type": "audience",
@@ -906,7 +472,7 @@ def _ensure_join_the_network_page(
         ],
     )
     page.audience_denied = "redirect"
-    page.audience_denied_destination = _as_stream_data(
+    page.audience_denied_destination = stream_data(
         [
             {
                 "type": "link_url",
@@ -938,7 +504,7 @@ def _ensure_join_the_network_page(
             application_page.get_url(),
         )
 
-        page.body = _as_stream_data(
+        page.body = stream_data(
             [
                 _rich_text_block(before_html),
                 _centered_button_block(button),
@@ -959,7 +525,7 @@ def _ensure_peer_success_page(home: HomePage, *, force: bool):
         force=force,
     )
     if force or not page.body:
-        page.body = _as_stream_data(
+        page.body = stream_data(
             _peer_seed_blocks(spec["blocks"]),
         )
         page.save_revision().publish()
@@ -992,11 +558,11 @@ def _ensure_peer_application_page(
     page.title = spec["title"]
     page.submission_handler = "peer_application"
     page.submit_label = spec["submit_label"]
-    page.audience = _as_stream_data(
+    page.audience = stream_data(
         [{"type": "audience", "value": {"audience": spec["audience"]}}],
     )
     page.audience_denied = spec["audience_denied"]
-    page.audience_denied_destination = _as_stream_data(
+    page.audience_denied_destination = stream_data(
         [
             {
                 "type": "link_url",
@@ -1028,7 +594,7 @@ def _ensure_peer_application_page(
                     audience=[section["audience"]],
                 ),
             )
-        page.body = _as_stream_data(body)
+        page.body = stream_data(body)
 
     page.save_revision().publish()
     return page
@@ -1101,14 +667,14 @@ def _ensure_page_body(home: HomePage, slug: str, *, force: bool) -> None:
     body = _page_body(slug)
     if not body:
         return
-    page.body = _as_stream_data(body)
+    page.body = stream_data(body)
     page.save_revision().publish()
 
 
 def _ensure_home_hero(home: HomePage, *, force: bool) -> None:
     if home.body and not force:
         return
-    home.body = _as_stream_data(
+    home.body = stream_data(
         [
             {
                 "type": "hero",
@@ -1136,8 +702,8 @@ def seed_pages(*, force: bool = False) -> None:
     # Retire the old Settings experience.
     SettingsPage.objects.all().delete()
 
-    for name, context_model, header, text, url in FEEDS:
-        _ensure_feed(name, context_model, header, text, url, force=force)
+    for spec in PAGE_FEEDS:
+        _ensure_feed(spec, force=force)
 
     # Detail templates reference feeds by name, so sync them first.
     sync_detail_page_structure(home, force=force)

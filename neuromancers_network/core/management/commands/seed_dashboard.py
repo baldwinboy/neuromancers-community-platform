@@ -2,124 +2,22 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
 from wagtail_daisIE.feeds.models import Feed
 
 from neuromancers_network.core.models import HomePage
 from neuromancers_network.core.models.pages import DashboardPage
-
-ACCOUNT_FEEDS = [
-    ("blocked-users", "blocked_user"),
-    ("my-bookings", "my_bookings"),
-    ("host-bookings", "host_bookings"),
-    ("my-refunds", "my_refunds"),
-    ("bookmarked-peers", "bookmarked_peer"),
-    ("bookmarked-meetings", "bookmarked_meeting"),
-]
-
-
-def _as_stream_data(value: Any) -> Any:
-    if isinstance(value, dict):
-        if "type" in value and "value" in value:
-            return (value["type"], _as_stream_data(value["value"]))
-        return {key: _as_stream_data(val) for key, val in value.items()}
-    if isinstance(value, list):
-        return [_as_stream_data(item) for item in value]
-    if isinstance(value, tuple):
-        return tuple(_as_stream_data(item) for item in value)
-    return value
-
-
-def _button(text: str, audience: list[str] | None = None) -> dict:
-    return {
-        "text": text,
-        "icon": "",
-        "icon_after": True,
-        "make_parent_clickable": False,
-        "design": {},
-        "audience": {"audience": audience or []},
-    }
-
-
-def _action(action: str, text: str, *, audience: list[str] | None = None) -> dict:
-    return {
-        "type": "action",
-        "value": {
-            "action": action,
-            "target_expression": "",
-            "button": _button(text, audience),
-            "confirmation": {},
-        },
-    }
-
-
-def _action_form(action: str, text: str) -> dict:
-    return {
-        "type": "action_form",
-        "value": {
-            "action": action,
-            "target_expression": "",
-            "fields": [],
-            "button": _button(text),
-            "behaviour": "inline",
-            "confirmation": {},
-        },
-    }
-
-
-def _page_button(text: str, page, *, audience: list[str] | None = None) -> dict:
-    if page is None:
-        return None
-    return {
-        "type": "button",
-        "value": {
-            "text": text,
-            "destination": [{"type": "link_page", "value": page}],
-            "open_in_new_tab": False,
-            "icon": "",
-            "icon_after": True,
-            "make_parent_clickable": False,
-            "design": {},
-            "audience": {"audience": audience or []},
-        },
-    }
-
-
-def _url_button(text: str, url: str) -> dict:
-    return {
-        "type": "button",
-        "value": {
-            "text": text,
-            "destination": [{"type": "link_url", "value": url}],
-            "open_in_new_tab": False,
-            "icon": "",
-            "icon_after": True,
-            "make_parent_clickable": False,
-            "design": {},
-            "audience": {},
-        },
-    }
-
-
-def _text(text: str) -> dict:
-    return {"type": "text", "value": {"text": text, "design": {}, "audience": {}}}
-
-
-def _header(text: str) -> dict:
-    return {"type": "header", "value": {"text": text, "design": {}, "audience": {}}}
-
-
-def _tab(label: str, key: str, content: list, *, audience=None) -> dict:
-    return {
-        "label": label,
-        "key": key,
-        "icon": None,
-        "audience": {"audience": audience or []},
-        "content": [item for item in content if item is not None],
-    }
+from neuromancers_network.core.seeds.blocks import stream_data as _as_stream_data
+from neuromancers_network.core.seeds.compose import action as _action
+from neuromancers_network.core.seeds.compose import action_form as _action_form
+from neuromancers_network.core.seeds.compose import header as _header
+from neuromancers_network.core.seeds.compose import page_button as _page_button
+from neuromancers_network.core.seeds.compose import tab as _tab
+from neuromancers_network.core.seeds.compose import text as _text
+from neuromancers_network.core.seeds.compose import url_link as _url_button
+from neuromancers_network.core.seeds.feeds import ACCOUNT_FEEDS
+from neuromancers_network.core.seeds.feeds import AccountFeedSpec
 
 
 def _home_pages(home: HomePage) -> dict:
@@ -288,11 +186,13 @@ def _dashboard_page() -> DashboardPage:
     return page.specific
 
 
-def _ensure_feed(name: str, context_model: str, *, force: bool) -> Feed:
+def _ensure_feed(spec: AccountFeedSpec, *, force: bool) -> Feed:
+    """Create or update one Dashboard account feed."""
     feed, created = Feed.objects.get_or_create(
-        name=name,
+        name=spec.name,
         defaults={
-            "context_model": context_model,
+            "title": spec.title,
+            "context_model": spec.context_model,
             "order_by": "-created_at",
             "page_size": 9,
             "infinite": False,
@@ -300,7 +200,9 @@ def _ensure_feed(name: str, context_model: str, *, force: bool) -> Feed:
         },
     )
     if created or force:
-        feed.context_model = context_model
+        feed.title = spec.title
+        feed.context_model = spec.context_model
+        feed.order_by = "-created_at"
         feed.save()
     return feed
 
@@ -314,8 +216,8 @@ def seed_dashboard(*, force: bool = False) -> None:
     if not page.body or force:
         page.body = _as_stream_data(dashboard_page_body(home))
         page.save_revision().publish()
-    for name, context_model in ACCOUNT_FEEDS:
-        _ensure_feed(name, context_model, force=force)
+    for spec in ACCOUNT_FEEDS:
+        _ensure_feed(spec, force=force)
 
 
 class Command(BaseCommand):

@@ -3023,8 +3023,8 @@ Compare the baseline with the actual results and reject regressions.
 | ID | Story | Status | Blocked by |
 |---|---|---|---|
 | SEED-1 | Add `Feed.title` upstream and bump the dependency | Done | — |
-| SEED-2 | Introduce the shared seed package and content-column helpers | Ready | — |
-| SEED-3 | Add the destructive `reset_content` command | Blocked | SEED-2 |
+| SEED-2 | Introduce the shared seed package and content-column helpers | Done | — |
+| SEED-3 | Add the destructive `reset_content` command | Done | SEED-2 |
 | SEED-4 | Seed both DaisyUI themes | Blocked | SEED-2 |
 | SEED-5 | Rewrite feed definitions with title/name and fixed IDs | Blocked | SEED-1, SEED-2 |
 | SEED-6 | Rewrite the page tree and retire legacy pages | Blocked | SEED-2, SEED-5 |
@@ -3076,7 +3076,7 @@ This is an upstream prerequisite. Do not add a project-local migration against a
 
 ## SEED-2 — Introduce the shared seed package and content-column helpers
 
-**Status:** Ready (not started)
+**Status:** Done
 **Blocked by:** None
 **Blocks:** SEED-3, SEED-4, SEED-5, SEED-6, SEED-10
 
@@ -3086,14 +3086,14 @@ As a maintainer, I want one seed package and one content-column helper so that e
 
 ### Acceptance criteria
 
-- [ ] The existing `neuromancers_network/core/seeds/` package gains `blocks.py`, `feeds.py`, `pages.py`, `forms.py`, `menus.py`, `themes.py`, `auth_pages.py`, `errors.py` and `content.py`. No second, singular `core/seed/` package is created.
-- [ ] `blocks.py` exposes `stream_data()`, `block()`, `link_destination()` and `content_column()`.
-- [ ] `content_column()` emits `w-full`, `max-w-7xl`, `ml-auto`, `mr-auto` and `p-4`.
-- [ ] `link_destination(url)` returns `link_dynamic` for strings containing `{{ ... }}`, otherwise `link_url`.
-- [ ] A `default_design()` helper returns an empty design value and is the default for seeded text, cards and containers.
-- [ ] The package contains no Django model imports at module import time where a circular import is possible.
-- [ ] Existing `seed_pages` and `seed_dashboard` helpers are migrated to the shared builders without changing their command names.
-- [ ] Tests cover column values, dynamic-vs-static links and empty default designs.
+- [x] The existing `neuromancers_network/core/seeds/` package gains `blocks.py`, `feeds.py`, `pages.py`, `forms.py`, `menus.py`, `themes.py`, `auth_pages.py`, `errors.py` and `content.py`. No second, singular `core/seed/` package is created.
+- [x] `blocks.py` exposes `stream_data()`, `block()`, `link_destination()` and `content_column()`.
+- [x] `content_column()` emits `w-full`, `max-w-7xl`, `ml-auto`, `mr-auto` and `p-4`.
+- [x] `link_destination(url)` returns `link_dynamic` for strings containing `{{ ... }}`, otherwise `link_url`.
+- [x] A `default_design()` helper returns an empty design value and is the default for seeded text, cards and containers.
+- [x] The package contains no Django model imports at module import time where a circular import is possible.
+- [x] Existing `seed_pages` and `seed_dashboard` helpers are migrated to the shared builders without changing their command names.
+- [x] Tests cover column values, dynamic-vs-static links and empty default designs.
 
 ### Expected file changes
 
@@ -3110,7 +3110,7 @@ This story creates primitives only. Do not change the live page tree or feed con
 
 ## SEED-3 — Add the destructive `reset_content` command
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** SEED-2
 **Blocks:** SEED-11, SEED-13
 
@@ -3120,23 +3120,23 @@ As an operator, I want a single auditable command that wipes and reseeds all Wag
 
 ### Acceptance criteria
 
-- [ ] `python manage.py reset_content --dry-run` reports counts and changes nothing.
-- [ ] `python manage.py reset_content --yes` is required for a real run.
-- [ ] The command deletes all descendants of the live `HomePage` and keeps root + home.
-- [ ] The command deletes all feeds, menus, themes, help rows, allauth overrides, error pages and reusable blocks.
-- [ ] Email templates are reconciled in place through the seeder (`update_or_create` keyed by the template's seeded identity), and only unreferenced stale rows are deleted, so `EmailCampaign.template` (`on_delete=PROTECT`) never blocks the reset.
-- [ ] `Audience` and `AudienceMember` rows are preserved: campaigns reference them, so the wipe leaves them untouched and the seeder reconciles them by key.
-- [ ] Form pages, form fields and form submissions are removed through page deletion; orphan submissions are also removed.
-- [ ] Users, meetings, bookings, payments, notifications, calendar tokens, settings and media are untouched.
-- [ ] Peer applications, clarification threads, approval audits, support tickets and support messages are also untouched.
-- [ ] The feed identity sequence is reset after feed deletion.
-- [ ] Reseeding order is: themes → feeds → pages/forms → menus → help → email → error pages.
-- [ ] `Care Providers` is seeded first after the sequence reset.
-- [ ] The whole wipe-and-seed operation is atomic.
-- [ ] `call_command("rebuild_references_index")` and `call_command("update_index")` run after seeding. There is no `ReferenceIndex.rebuild()` in Wagtail 8.0.1.
-- [ ] `validate_detail_pages(records=True)` runs last.
-- [ ] A failure rolls back the reset rather than leaving partial content.
-- [ ] Tab completion/dry-run output includes the models and counts being removed.
+- [x] `python manage.py reset_content --dry-run` reports counts and changes nothing.
+- [x] `python manage.py reset_content --yes` is required for a real run.
+- [x] The command deletes all descendants of the live `HomePage` and keeps root + home.
+- [x] The command deletes all feeds, menus, themes, help rows, allauth overrides, error pages and reusable blocks.
+- [x] Email templates are reconciled in place through the seeder (`update_or_create` keyed by the template's seeded identity), and only unreferenced stale rows are deleted, so `EmailCampaign.template` (`on_delete=PROTECT`) never blocks the reset.
+- [x] `Audience` and `AudienceMember` rows are preserved: campaigns reference them, so the wipe leaves them untouched and the seeder reconciles them by key.
+- [x] Form pages, form fields and form submissions are removed through page deletion; orphan submissions are also removed.
+- [x] Users, meetings, bookings, payments, notifications, calendar tokens, settings and media are untouched.
+- [x] Peer applications, clarification threads, approval audits, support tickets and support messages are also untouched.
+- [x] The feed identity sequence is reset after feed deletion.
+- [x] Reseeding order is: themes → feeds → pages/forms → menus → help → email → error pages.
+- [x] `Care Providers` is seeded first after the sequence reset.
+- [x] The whole wipe-and-seed operation is atomic.
+- [x] `call_command("rebuild_references_index")` and `call_command("update_index")` run after seeding. There is no `ReferenceIndex.rebuild()` in Wagtail 8.0.1.
+- [x] `validate_detail_pages(records=True)` runs last.
+- [x] A failure rolls back the reset rather than leaving partial content.
+- [x] Tab completion/dry-run output includes the models and counts being removed.
 
 ### Expected file changes
 
