@@ -73,3 +73,38 @@ def link_destination(url: str) -> dict:
 def audience(value: list[str] | None = None) -> dict:
     """Return an audience field value."""
     return {"audience": value or []}
+
+
+def content_column(
+    content: list[dict],
+    *,
+    audience_keys: list[str] | None = None,
+    alignment: dict | None = None,
+) -> dict:
+    """Wrap *content* in the standard centred, padded column.
+
+    ``ColumnBlock`` is a spaced block, so ``design.size`` is a ``BlockSizeBlock``
+    whose ``width`` key holds the ``width``/``max_width`` choices; ``ml-auto``
+    and ``mr-auto`` centre that capped width.
+    """
+    return block(
+        "column",
+        {
+            "content": content,
+            "design": {
+                "size": {
+                    "width": {
+                        "width": COLUMN_WIDTH,
+                        "max_width": COLUMN_MAX_WIDTH,
+                    },
+                },
+                "margin": {
+                    "left": COLUMN_MARGIN_LEFT,
+                    "right": COLUMN_MARGIN_RIGHT,
+                },
+                "padding": {"all_padding": COLUMN_PADDING},
+            },
+            "alignment": alignment or {},
+            "audience": audience(audience_keys),
+        },
+    )

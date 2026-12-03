@@ -59,7 +59,7 @@ def test_dry_run_reports_counts_and_changes_nothing(content, capsys):
         "pages": HomePage.objects.first().get_descendants().count(),
     }
 
-    call_command("reset_content", "--dry-run", stdout=capsys.readouterr().out)
+    call_command("reset_content", "--dry-run")
     output = capsys.readouterr().out
 
     assert "would remove" in output
@@ -108,7 +108,7 @@ def test_failed_seed_rolls_back_the_wipe(content, home):
 
     with (
         patch(
-            "neuromancers_network.core.seeds.themes.seed_themes",
+            "neuromancers_network.core.seeds.content.seed_themes",
             side_effect=ContentSeedError("boom"),
         ),
         pytest.raises(CommandError, match="boom"),

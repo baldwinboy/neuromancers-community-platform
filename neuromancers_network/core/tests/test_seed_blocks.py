@@ -15,12 +15,11 @@ from neuromancers_network.core.seeds.blocks import COLUMN_WIDTH
 from neuromancers_network.core.seeds.blocks import DYNAMIC_LINK
 from neuromancers_network.core.seeds.blocks import STATIC_LINK
 from neuromancers_network.core.seeds.blocks import block
+from neuromancers_network.core.seeds.blocks import content_column
 from neuromancers_network.core.seeds.blocks import default_design
 from neuromancers_network.core.seeds.blocks import link_destination
 from neuromancers_network.core.seeds.blocks import stream_data
-from neuromancers_network.core.seeds.compose import content_column
 from neuromancers_network.core.seeds.feeds import ALL_FEEDS
-from neuromancers_network.core.seeds.feeds import PAGE_FEEDS
 
 SEEDS_DIR = Path("neuromancers_network/core/seeds")
 
@@ -92,14 +91,42 @@ def test_content_column_carries_the_standard_layout():
 
     assert column["type"] == "column"
     assert design["size"] == {
-        "size": COLUMN_WIDTH,
-        "max_width": COLUMN_MAX_WIDTH,
+        "width": {
+            "width": COLUMN_WIDTH,
+            "max_width": COLUMN_MAX_WIDTH,
+        },
     }
     assert design["margin"] == {
         "left": COLUMN_MARGIN_LEFT,
         "right": COLUMN_MARGIN_RIGHT,
     }
     assert design["padding"] == {"all_padding": COLUMN_PADDING}
+
+
+def test_content_column_matches_the_installed_column_block():
+    """The built design must survive the real ColumnBlock schema."""
+    from wagtail.blocks.stream_block import StreamValue  # noqa: PLC0415
+    from wagtail_daisIE.blocks.layout import ColumnBlock  # noqa: PLC0415
+
+    column_block = ColumnBlock()
+    raw = content_column([block("text", {"text": "Body"})])["value"]
+    content = StreamValue(
+        column_block.child_blocks["content"],
+        [stream_data(child) for child in raw["content"]],
+    )
+
+    bound = column_block.clean({**raw, "content": content})
+    design = bound["design"]
+
+    assert design["size"]["width"] == {
+        "width": COLUMN_WIDTH,
+        "max_width": COLUMN_MAX_WIDTH,
+    }
+    assert design["margin"] == {
+        "left": COLUMN_MARGIN_LEFT,
+        "right": COLUMN_MARGIN_RIGHT,
+    }
+    assert design["padding"]["all_padding"] == COLUMN_PADDING
 
 
 def test_content_column_passes_content_and_audience_through():
@@ -132,8 +159,12 @@ def test_modules_do_not_import_models_at_module_scope(module):
     assert offenders == []
 
 
-def test_feed_specs_lead_with_care_providers():
-    assert PAGE_FEEDS[0].name == "care-providers"
+def test_feed_specs_are_unique_and_include_care_providers():
+    """Ordering (``pk == 1``) is SEED-5's; SEED-2 only guarantees the spec set."""
+    names = [spec.name for spec in ALL_FEEDS]
+
+    assert len(names) == len(set(names))
+    assert "care-providers" in names
 
 
 def test_every_feed_spec_has_a_title_case_title():
