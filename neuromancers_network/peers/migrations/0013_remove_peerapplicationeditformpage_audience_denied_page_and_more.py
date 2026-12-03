@@ -15,42 +15,11 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RemoveField(
-            model_name='peerapplicationeditformpage',
-            name='audience_denied_page',
-        ),
-        migrations.RemoveField(
-            model_name='peerapplicationeditformpage',
-            name='page_ptr',
-        ),
-        migrations.RemoveField(
-            model_name='peerapplicationeditformpage',
-            name='page_theme',
-        ),
-        migrations.RemoveField(
-            model_name='peerapplicationeditformpage',
-            name='success_redirect_page',
-        ),
-        migrations.RemoveField(
-            model_name='peerapplicationformfield',
-            name='page',
-        ),
-        migrations.RemoveField(
-            model_name='peerapplicationformpage',
-            name='audience_denied_page',
-        ),
-        migrations.RemoveField(
-            model_name='peerapplicationformpage',
-            name='page_ptr',
-        ),
-        migrations.RemoveField(
-            model_name='peerapplicationformpage',
-            name='page_theme',
-        ),
-        migrations.RemoveField(
-            model_name='peerapplicationformpage',
-            name='success_redirect_page',
-        ),
+        # The four form-page models are dropped at the end of this migration, so
+        # their columns must not be removed first: PostgreSQL refuses to drop a
+        # column another table still references (``page_ptr_id`` is the target of
+        # ``peers_peerapplicationeditformfield.page_id``). ``DeleteModel`` below
+        # removes the tables, columns and foreign keys together.
         migrations.AlterModelOptions(
             name='peerapplication',
             options={'verbose_name': 'Peer application', 'verbose_name_plural': 'Peer applications'},

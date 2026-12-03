@@ -16,8 +16,8 @@ from neuromancers_network.core.seeds.compose import page_button as _page_button
 from neuromancers_network.core.seeds.compose import tab as _tab
 from neuromancers_network.core.seeds.compose import text as _text
 from neuromancers_network.core.seeds.compose import url_link as _url_button
-from neuromancers_network.core.seeds.feeds import ACCOUNT_FEEDS
 from neuromancers_network.core.seeds.feeds import AccountFeedSpec
+from neuromancers_network.core.seeds.feeds import account_feeds
 
 
 def _home_pages(home: HomePage) -> dict:
@@ -216,7 +216,7 @@ def seed_dashboard(*, force: bool = False) -> None:
     if not page.body or force:
         page.body = _as_stream_data(dashboard_page_body(home))
         page.save_revision().publish()
-    for spec in ACCOUNT_FEEDS:
+    for spec in account_feeds():
         _ensure_feed(spec, force=force)
 
 

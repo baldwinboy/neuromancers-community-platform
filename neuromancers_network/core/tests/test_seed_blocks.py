@@ -19,7 +19,10 @@ from neuromancers_network.core.seeds.blocks import content_column
 from neuromancers_network.core.seeds.blocks import default_design
 from neuromancers_network.core.seeds.blocks import link_destination
 from neuromancers_network.core.seeds.blocks import stream_data
+from neuromancers_network.core.seeds.feeds import ACCOUNT_FEED_NAMES
 from neuromancers_network.core.seeds.feeds import ALL_FEEDS
+from neuromancers_network.core.seeds.feeds import PAGE_FEEDS
+from neuromancers_network.core.seeds.feeds import account_feeds
 
 SEEDS_DIR = Path("neuromancers_network/core/seeds")
 
@@ -165,6 +168,21 @@ def test_feed_specs_are_unique_and_include_care_providers():
 
     assert len(names) == len(set(names))
     assert "care-providers" in names
+
+
+def test_account_feeds_do_not_duplicate_page_specs():
+    """The Dashboard resolves shared feeds from ``PAGE_FEEDS``, never a copy."""
+    page_names = {spec.name for spec in PAGE_FEEDS}
+    account = account_feeds()
+    names = [spec.name for spec in account]
+
+    assert len(names) == len(set(names))
+    assert set(ACCOUNT_FEED_NAMES) <= page_names
+    for spec in account:
+        if spec.name in page_names:
+            page_spec = next(item for item in PAGE_FEEDS if item.name == spec.name)
+            assert spec.context_model == page_spec.context_model
+            assert spec.title == page_spec.title
 
 
 def test_every_feed_spec_has_a_title_case_title():

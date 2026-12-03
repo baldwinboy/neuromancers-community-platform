@@ -296,18 +296,30 @@ PAGE_FEEDS: tuple[FeedSpec, ...] = (
     ),
 )
 
-#: Account feeds seeded alongside the Dashboard.
-ACCOUNT_FEEDS: tuple[AccountFeedSpec, ...] = (
-    AccountFeedSpec("my-bookings", "my_bookings", "My Bookings"),
-    AccountFeedSpec("host-bookings", "host_bookings", "Host Bookings"),
-    AccountFeedSpec("my-refunds", "my_refunds", "My Refunds"),
-    AccountFeedSpec("bookmarked-peers", "bookmarked_peer", "Bookmarked Peers"),
-    AccountFeedSpec(
-        "bookmarked-meetings",
-        "bookmarked_meeting",
-        "Bookmarked Meetings",
-    ),
+#: Dashboard shortcut feeds that the page seeder already owns. Resolved from
+#: ``PAGE_FEEDS`` so the spec is declared exactly once.
+ACCOUNT_FEED_NAMES: tuple[str, ...] = (
+    "my-bookings",
+    "host-bookings",
+    "my-refunds",
+    "bookmarked-peers",
+    "bookmarked-meetings",
+)
+
+#: Account feeds that only the Dashboard seeds.
+EXTRA_ACCOUNT_FEEDS: tuple[AccountFeedSpec, ...] = (
     AccountFeedSpec("blocked-users", "blocked_user", "Blocked Users"),
 )
 
-ALL_FEEDS = PAGE_FEEDS + ACCOUNT_FEEDS
+
+def account_feeds() -> tuple[AccountFeedSpec, ...]:
+    """Return the Dashboard's account feeds, sharing the page spec table."""
+    by_name = {spec.name: spec for spec in PAGE_FEEDS}
+    shared = tuple(
+        AccountFeedSpec(name, by_name[name].context_model, by_name[name].title)
+        for name in ACCOUNT_FEED_NAMES
+    )
+    return shared + EXTRA_ACCOUNT_FEEDS
+
+
+ALL_FEEDS = PAGE_FEEDS + EXTRA_ACCOUNT_FEEDS
