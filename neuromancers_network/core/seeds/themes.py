@@ -108,22 +108,23 @@ def _apply(row, values: dict[str, Any]) -> bool:
 def _single_row(theme, relation: str, values: dict[str, Any]) -> None:
     """Reconcile the one row for *relation*, updating an existing row in place."""
     model = single_row_models()[relation]
-    row = getattr(theme, relation).order_by("sort_order", "pk").first()
+    row = model.objects.filter(theme=theme).order_by("sort_order", "pk").first()
     if row is None:
         row = model(theme=theme)
     if _apply(row, values):
         row.save()
 
 
-def _replace_children(manager, model, theme, rows: list[dict[str, Any]]) -> None:
-    """Delete and recreate a one-to-many relation scoped to *theme*.
+def _clear_children(manager, model) -> None:
+    """Delete every row the child *manager* covers, through a plain queryset.
 
-    Nothing outside the theme references these rows, so recreation is simpler
-    than per-row reconciliation and leaves no stale rows behind.
+    A modelcluster child manager is a deferred relation: once it holds pending
+    changes its queryset is a ``FakeQuerySet`` with no ``delete``. Deleting by
+    primary key sidesteps that entirely.
     """
-    manager.all().delete()
-    for sort_order, values in enumerate(rows):
-        model.objects.create(theme=theme, sort_order=sort_order, **_non_null(values))
+    pks = list(manager.values_list("pk", flat=True))
+    if pks:
+        model.objects.filter(pk__in=pks).delete()
 
 
 def _non_null(values: dict[str, Any]) -> dict[str, Any]:
@@ -170,11 +171,15 @@ def _seed_background(theme, background: dict[str, Any] | None) -> None:
     layers = (background or {}).get("layers") or []
     # The theme keeps its background row even with no layers: the snapshot's
     # themes have a row and no layers, and the email renderer reads the row.
-    background_row = theme.background.order_by("sort_order", "pk").first()
+    background_row = (
+        theme.background.model.objects.filter(theme=theme)
+        .order_by("sort_order", "pk")
+        .first()
+    )
     if background_row is None:
-        background_row = theme.background.create()
+        background_row = theme.background.model.objects.create(theme=theme)
 
-    background_row.layers.all().delete()
+    _clear_children(background_row.layers, DaisyUIThemeBackgroundLayer)
     for layer_index, spec in enumerate(layers):
         stops = spec.get("stops") or []
         created = DaisyUIThemeBackgroundLayer.objects.create(
@@ -195,9 +200,13 @@ def _seed_fonts(theme, fonts: dict[str, Any] | None) -> None:
     from wagtail_daisIE.models.fonts import DaisyUIThemeFontFamily  # noqa: PLC0415
 
     data = fonts or {}
-    fonts_row = theme.fonts.order_by("sort_order", "pk").first()
+    fonts_row = (
+        theme.fonts.model.objects.filter(theme=theme)
+        .order_by("sort_order", "pk")
+        .first()
+    )
     if fonts_row is None:
-        fonts_row = theme.fonts.create()
+        fonts_row = theme.fonts.model.objects.create(theme=theme)
     _apply(
         fonts_row,
         {
@@ -207,7 +216,7 @@ def _seed_fonts(theme, fonts: dict[str, Any] | None) -> None:
     )
     fonts_row.save()
 
-    fonts_row.font_families.all().delete()
+    _clear_children(fonts_row.font_families, DaisyUIThemeFontFamily)
     for index, family in enumerate(data.get("font_families") or []):
         fallbacks = family.get("fallbacks") or []
         created = DaisyUIThemeFontFamily.objects.create(
@@ -226,7 +235,7 @@ def _seed_fonts(theme, fonts: dict[str, Any] | None) -> None:
 def _seed_cdns(theme, cdns: list[dict[str, Any]] | None) -> None:
     from wagtail_daisIE.models.fonts import DaisyUIThemeFontCDN  # noqa: PLC0415
 
-    theme.font_cdns.all().delete()
+    _clear_children(theme.font_cdns, DaisyUIThemeFontCDN)
     for index, cdn in enumerate(cdns or []):
         DaisyUIThemeFontCDN.objects.create(
             theme=theme,

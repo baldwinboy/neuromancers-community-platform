@@ -22,6 +22,7 @@ from typing import Any
 from neuromancers_network.core.seeds.blocks import block
 from neuromancers_network.core.seeds.blocks import default_design
 from neuromancers_network.core.seeds.blocks import link_destination
+from neuromancers_network.core.seeds.blocks import stream_data
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -135,18 +136,6 @@ def _feed_action(action: str, text: str, target: str) -> dict:
     )
 
 
-def _avatar(url: str) -> dict:
-    """Return an inline image block bound to a dynamic profile picture URL."""
-    return block(
-        "image",
-        {
-            "image": {"type": "link_dynamic", "value": url},
-            "design": default_design(),
-            "audience": {},
-        },
-    )
-
-
 def _text(value: str, *, max_lines: int | None = None) -> dict:
     design = default_design()
     if max_lines:
@@ -175,13 +164,10 @@ def feed_card(  # noqa: PLR0913
     actions_target: str = "",
     receipt: bool = False,
     max_lines: int | None = None,
-    image: dict | None = None,
     extras: list[dict] | None = None,
 ) -> list[dict]:
-    """Return a one-card feed item showing an optional image, text and links."""
+    """Return a one-card feed item showing a title, text and links."""
     content = []
-    if image is not None:
-        content.append(image)
     content.extend(
         [
             block(
@@ -216,16 +202,20 @@ def feed_card(  # noqa: PLR0913
 def care_provider_card() -> list[dict]:
     """Return the Care Providers card.
 
-    Profile picture, title, tag badges, languages, countries and the profile
-    link are all dynamic bindings, so each card resolves the member's own
-    values. The bio is clamped to three lines.
+    Title, tag badges, languages, countries and the profile link are dynamic
+    bindings, so each card resolves the member's own values. The bio is
+    clamped to three lines.
+
+    The card carries no image: a feed item's ``image`` block is a
+    ``WagtailImageBlock``, which requires a stored ``wagtailimages.Image``,
+    while the profile picture is a URL on ``UserProfile``. The picture is
+    rendered by the profile detail template, which the card links to.
     """
     return feed_card(
         CARE_PROVIDER_HEADER,
         CARE_PROVIDER_TEXT,
         CARE_PROVIDER_URL,
         max_lines=3,
-        image=_avatar("{{ peer_profile.user.user_profile.profile_picture_url }}"),
         extras=[
             _tag_badges("{{ peer_profile.tags }}"),
             _text("Languages: {{ peer_profile.languages }}"),
@@ -445,6 +435,28 @@ RETIRED_FEED_NAMES: frozenset[str] = frozenset(
         "blocked-users",
     },
 )
+
+
+def seed_page_feeds(*, force: bool = False) -> None:
+    """Create or update the page feeds in :data:`PAGE_FEEDS` order."""
+    from wagtail_daisIE.feeds.models import Feed  # noqa: PLC0415
+
+    for spec in PAGE_FEEDS:
+        values = {
+            "title": spec.title,
+            "context_model": spec.context_model,
+            "order_by": "-created_at",
+            "page_size": 6,
+            "infinite": False,
+            "empty_message": "Nothing to show yet.",
+            "layout": spec.layout,
+        }
+        feed, created = Feed.objects.get_or_create(name=spec.name, defaults=values)
+        if created or force:
+            for field, value in values.items():
+                setattr(feed, field, value)
+            feed.item = stream_data(spec.item_design())
+            feed.save()
 
 
 def spec_values(spec: FeedSpec | AccountFeedSpec) -> dict[str, Any]:

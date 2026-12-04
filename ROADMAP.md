@@ -3285,9 +3285,9 @@ As a member, I want one coherent, human-readable set of feeds so that listings s
 - [x] A support feed is seeded by SUP-2 if the support index uses one.
 - [x] `peer-application-questions` is seeded explicitly: the application page's additional-information section references it by name, so it must never fall back to a missing feed.
 - [x] `Care Providers` is created first and has `pk == 1` after reset.
-- [x] The Care Providers card uses profile picture, `display_title`, username, truncated bio, tags, languages, countries and a dynamic profile link.
+- [x] The Care Providers card uses `display_title`, a three-line bio, tags, languages, countries and a dynamic profile link. It does **not** carry the profile picture: a feed item's `image` block is a `WagtailImageBlock`, which requires a stored `wagtailimages.Image`, while the picture is a URL on `UserProfile`. The card links to the profile, where the picture is rendered.
 - [x] All `{{ ... }}` destinations use `link_dynamic`.
-- [x] Listing feeds use grid cards with images and `max_lines` truncation.
+- [x] Listing feeds use grid cards with `max_lines` truncation. Grid cards carry no image for the reason above.
 - [x] Account and notification feeds use list layouts.
 - [x] Tests assert title/name mapping, `pk == 1`, no kebab titles and no `link_url` values containing `{{ ... }}`.
 

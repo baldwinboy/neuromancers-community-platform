@@ -10,7 +10,6 @@ from __future__ import annotations
 from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
 from wagtail_daisIE.detail_pages.validation import validate_detail_pages
-from wagtail_daisIE.feeds.models import Feed
 from wagtail_daisIE.menus.models import DaisyUIMenu
 
 from neuromancers_network.core.detail_page_structure import sync_detail_page_structure
@@ -39,8 +38,8 @@ from neuromancers_network.core.seeds.compose import tabs as _tabs_block
 from neuromancers_network.core.seeds.compose import text as _text_block
 from neuromancers_network.core.seeds.compose import url_link as _url_link
 from neuromancers_network.core.seeds.feeds import PAGE_FEEDS
-from neuromancers_network.core.seeds.feeds import FeedSpec
 from neuromancers_network.core.seeds.feeds import feed_block as _feed_block
+from neuromancers_network.core.seeds.feeds import seed_page_feeds
 from neuromancers_network.core.seeds.join_the_network.loader import (
     load_join_the_network_seed,
 )
@@ -382,31 +381,6 @@ def _ensure_menu(
     return menu
 
 
-def _ensure_feed(spec: FeedSpec, *, force: bool) -> Feed:
-    """Create or update one feed from its spec."""
-    feed, created = Feed.objects.get_or_create(
-        name=spec.name,
-        defaults={
-            "title": spec.title,
-            "context_model": spec.context_model,
-            "order_by": "-created_at",
-            "page_size": 6,
-            "infinite": False,
-            "empty_message": "Nothing to show yet.",
-            "layout": spec.layout,
-            "item": stream_data(spec.item_design()),
-        },
-    )
-    if created or force:
-        feed.title = spec.title
-        feed.context_model = spec.context_model
-        feed.order_by = "-created_at"
-        feed.layout = spec.layout
-        feed.item = stream_data(spec.item_design())
-        feed.save()
-    return feed
-
-
 def _peer_seed_blocks(
     blocks: list[dict],
     *,
@@ -704,8 +678,7 @@ def seed_pages(*, force: bool = False) -> None:
     # Retire the old Settings experience.
     SettingsPage.objects.all().delete()
 
-    for spec in PAGE_FEEDS:
-        _ensure_feed(spec, force=force)
+    seed_page_feeds(force=force)
 
     # Detail templates reference feeds by name, so sync them first.
     sync_detail_page_structure(home, force=force)

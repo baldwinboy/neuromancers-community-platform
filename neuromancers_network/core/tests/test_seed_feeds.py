@@ -12,6 +12,7 @@ from neuromancers_network.core.seeds.feeds import GRID
 from neuromancers_network.core.seeds.feeds import LIST
 from neuromancers_network.core.seeds.feeds import PAGE_FEEDS
 from neuromancers_network.core.seeds.feeds import RETIRED_FEED_NAMES
+from neuromancers_network.core.seeds.feeds import seed_page_feeds
 
 pytestmark = pytest.mark.django_db
 
@@ -97,7 +98,7 @@ def test_listing_feeds_use_grid_and_account_feeds_use_list():
     assert layouts["notifications"] == LIST
 
 
-def test_care_providers_card_has_picture_and_truncation():
+def test_care_providers_card_has_truncated_bio_and_facts():
     spec = PAGE_FEEDS[0]
     item = stream_data(spec.item_design())
 
@@ -105,17 +106,29 @@ def test_care_providers_card_has_picture_and_truncation():
     assert blocks == ["card"]
 
     content = item[0][1]["content"]
-    types = [child[0] for child in content]
-    assert "image" in types
-    bio = next(child for child in content if child[0] == "text")
+    assert [child[0] for child in content] == ["header"] + ["text"] * 4 + ["button"]
+    bio = content[1]
     assert bio[1]["design"]["max_lines"] == CARE_PROVIDER_MAX_LINES
+    # Every card value is a dynamic binding resolved per member.
+    assert "{{ peer_profile." in content[0][1]["text"]
 
 
-def test_seed_pages_creates_care_providers_as_pk_one():
-    from django.core.management import call_command  # noqa: PLC0415
+def test_feed_items_convert_through_the_streamfield():
+    """The item design must survive the real StreamField conversion."""
+    for spec in PAGE_FEEDS:
+        feed = Feed(
+            name=spec.name,
+            context_model=spec.context_model,
+            title=spec.title,
+        )
+        feed.item = stream_data(spec.item_design())
 
+        assert len(feed.item) == 1
+
+
+def test_seeding_feeds_from_empty_gives_care_providers_pk_one():
     Feed.objects.all().delete()
 
-    call_command("seed_pages", "--force")
+    seed_page_feeds(force=True)
 
     assert Feed.objects.get(name="care-providers").pk == 1
