@@ -3028,11 +3028,11 @@ Compare the baseline with the actual results and reject regressions.
 | SEED-4 | Seed both DaisyUI themes | Done | SEED-2 |
 | SEED-5 | Rewrite feed definitions with title/name and fixed IDs | Done | SEED-1, SEED-2 |
 | SEED-6 | Rewrite the page tree and retire legacy pages | Done | SEED-2, SEED-5 |
-| SEED-7 | Seed the Care Provider Application and success page | Blocked | SEED-6 |
-| SEED-8 | Seed the missing booking form | Blocked | SEED-6 |
-| SEED-9 | Seed the home page and menu changes | Blocked | SEED-6 |
-| SEED-10 | Apply the column layout and default-colour standards | Blocked | SEED-2, SEED-6 |
-| SEED-11 | Seed help, email, auth-page overrides and error pages | Blocked | SEED-3, SEED-4 |
+| SEED-7 | Seed the Care Provider Application and success page | Done | SEED-6 |
+| SEED-8 | Seed the missing booking form | Done | SEED-6 |
+| SEED-9 | Seed the home page and menu changes | Done | SEED-6 |
+| SEED-10 | Apply the column layout and default-colour standards | Done | SEED-2, SEED-6 |
+| SEED-11 | Seed help, email, auth-page overrides and error pages | Done | SEED-3, SEED-4 |
 | SEED-12 | Documentation and operational notes | Blocked | SEED-1 to SEED-11 |
 | SEED-13 | End-to-end verification and release gate | Blocked | SEED-1 to SEED-12 |
 
@@ -3370,7 +3370,7 @@ Coordinate with CART-1: SEED-6 creates the `cart` page shell; CART-1 owns everyt
 
 ## SEED-7 — Seed the dynamic Care Provider Application page
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** SEED-6
 **Blocks:** SEED-13
 
@@ -3388,24 +3388,24 @@ Do not reintroduce them: the YAML loader is the live source and already replaces
 
 ### Acceptance criteria
 
-- [ ] `care-provider-application` is a live `StandardFormPage` (or equivalent generic
+- [x] `care-provider-application` is a live `StandardFormPage` (or equivalent generic
       dynamic form page), not `PeerApplicationFormPage`.
-- [ ] No `edit-application` page is seeded.
-- [ ] The page body is a content column containing the supplied introduction, “Your
+- [x] No `edit-application` page is seeded.
+- [x] The page body is a content column containing the supplied introduction, “Your
       Details” and “Your Application” sections.
-- [ ] The introduction uses `PEER_APPLICATION_SUPPORT_EMAIL`.
-- [ ] The terms notice links to `CARE_PROVIDER_TERMS_URL`.
-- [ ] Both constants have explicit TODO comments and appear in one seed module.
-- [ ] The form is dynamic: admins may add or remove any set of fields.
-- [ ] All user-posted answers are stored only in `PeerApplication.submission`.
-- [ ] `reason` is not used or seeded.
-- [ ] `neu_values` is not mapped to `reason`.
-- [ ] `experience_files` uses the configured attachments upload handler and is optional.
-- [ ] `care-provider-application-received` exists with the supplied thank-you copy.
-- [ ] The application form redirects to `care-provider-application-received` after success.
-- [ ] The application fields are placed inside the application column without duplicating
+- [x] The introduction uses `PEER_APPLICATION_SUPPORT_EMAIL`.
+- [x] The terms notice links to `CARE_PROVIDER_TERMS_URL`.
+- [x] Both constants have explicit TODO comments and appear in one seed module.
+- [x] The form is dynamic: admins may add or remove any set of fields.
+- [x] All user-posted answers are stored only in `PeerApplication.submission`.
+- [x] `reason` is not used or seeded.
+- [x] `neu_values` is not mapped to `reason`.
+- [x] `experience_files` uses the configured attachments upload handler and is optional.
+- [x] `care-provider-application-received` exists with the supplied thank-you copy.
+- [x] The application form redirects to `care-provider-application-received` after success.
+- [x] The application fields are placed inside the application column without duplicating
       below the form.
-- [ ] Tests cover page type, live state, seeded copy, field order, choices, required flags,
+- [x] Tests cover page type, live state, seeded copy, field order, choices, required flags,
       placeholders and success redirect.
 
 ### Expected file changes
@@ -3433,7 +3433,7 @@ there, in one place.
 
 ## SEED-8 — Seed the missing booking form
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** SEED-6
 **Blocks:** SEED-13
 
@@ -3443,18 +3443,18 @@ As a care seeker, I want a working booking form so that I can request a session 
 
 ### Acceptance criteria
 
-- [ ] `booking` is a live `BookingFormPage`.
-- [ ] The page body is a content column with a terms display using `{{ meeting.terms }}`.
-- [ ] The following fields exist in order:
+- [x] `booking` is a live `BookingFormPage`.
+- [x] The page body is a content column with a terms display using `{{ meeting.terms }}`.
+- [x] The following fields exist in order:
   - `meeting` / “Meeting” / singleline / required
   - `requested_start_time` / “Preferred start” / datetime / required
   - `requested_duration_minutes` / “Duration (minutes)” / number / optional
   - `access_needs` / “Access needs” / multiline / optional
   - `agree_to_terms` / “I agree to the meeting terms” / checkbox / required
-- [ ] No editable `peer_terms` field is seeded.
-- [ ] The meeting detail template links to the booking page.
-- [ ] The form uses the standard column/form width.
-- [ ] Tests assert the page type, live state, field order/types and terms fallback behaviour.
+- [x] No editable `peer_terms` field is seeded.
+- [x] The meeting detail template links to the booking page.
+- [x] The form uses the standard column/form width.
+- [x] Tests assert the page type, live state, field order/types and terms fallback behaviour.
 
 ### Expected file changes
 
@@ -3471,7 +3471,7 @@ Do not reuse `test-booking-form`. Its page is dead and has no fields.
 
 ## SEED-9 — Seed the home page and menu changes
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** SEED-6
 **Blocks:** SEED-13
 
@@ -3486,18 +3486,18 @@ home body; it does not move marketing copy into Markdown.
 
 ### Acceptance criteria
 
-- [ ] The home marquee text is exactly “THIS IS NOT A DIRECTORY”.
-- [ ] The marquee is the first home body block and is outside the content column.
-- [ ] Every remaining home block is inside one content column.
-- [ ] “Your all-in-one stop…and accessible support.” has `design.typography.text_align = "text-center"`.
-- [ ] No home block or page background overrides the theme’s default background/foreground.
-- [ ] Navigation label “Become A Care Provider” becomes “Join the Network”.
-- [ ] Navigation label “Your Account” becomes “My Account”.
-- [ ] Footer label “Your Account” becomes “My Account”.
-- [ ] “Join the Network” points to `join-the-network`.
-- [ ] “My Account” points to `dashboard` with `authenticated` audience.
-- [ ] No menu item points to `meetings`, `diary`, `explore` or `edit-profile`.
-- [ ] Tests assert the exact marquee, label text, destinations and audiences.
+- [x] The home marquee text is exactly “THIS IS NOT A DIRECTORY”.
+- [x] The marquee is the first home body block and is outside the content column.
+- [x] Every remaining home block is inside one content column.
+- [x] “Your all-in-one stop…and accessible support.” has `design.typography.text_align = "text-center"`.
+- [x] No home block or page background overrides the theme’s default background/foreground.
+- [x] Navigation label “Become A Care Provider” becomes “Join the Network”.
+- [x] Navigation label “Your Account” becomes “My Account”.
+- [x] Footer label “Your Account” becomes “My Account”.
+- [x] “Join the Network” points to `join-the-network`.
+- [x] “My Account” points to `dashboard` with `authenticated` audience.
+- [x] No menu item points to `meetings`, `diary`, `explore` or `edit-profile`.
+- [x] Tests assert the exact marquee, label text, destinations and audiences.
 
 ### Expected file changes
 
@@ -3517,7 +3517,7 @@ The home body is converted once from `backups/manual/home-body.json` into litera
 
 ## SEED-10 — Apply the column layout and default-colour standards
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** SEED-2, SEED-6
 **Blocks:** SEED-13
 
@@ -3527,19 +3527,19 @@ As a visitor, I want every page to have a consistent readable layout and theme d
 
 ### Acceptance criteria
 
-- [ ] Every seeded page body is exactly one `ColumnBlock`.
-- [ ] The column is `w-full max-w-7xl ml-auto mr-auto p-4`.
-- [ ] Home is the only page with a top-level marquee before the column.
-- [ ] Index pages, detail templates, dashboard and form page editorial content use the same column.
-- [ ] No seeded block has a non-empty `design.background` or `design.typography.text_color` unless explicitly allowed.
-- [ ] The home page has no `page_background` override.
-- [ ] The home card with the former gradient/text-colour conflict uses default background and foreground.
-- [ ] `ProjectDaisieFormPage.get_placed_field_names()` recurses into `column` blocks for `form_field` and `form_field_wrapper`.
-- [ ] Duplicate detection uses the same recursive field list.
-- [ ] Nested form fields render once inside the column and are not repeated below the form.
-- [ ] Feed cards use images where available and `max_lines` truncation.
-- [ ] Tests walk every seeded page and block design and fail on unintended colour/background overrides.
-- [ ] Tests cover nested form-field placement and duplicate detection.
+- [x] Every seeded page body is exactly one `ColumnBlock`.
+- [x] The column is `w-full max-w-7xl ml-auto mr-auto p-4`.
+- [x] Home is the only page with a top-level marquee before the column.
+- [x] Index pages, detail templates, dashboard and form page editorial content use the same column.
+- [x] No seeded block has a non-empty `design.background` or `design.typography.text_color` unless explicitly allowed.
+- [x] The home page has no `page_background` override.
+- [x] The home card with the former gradient/text-colour conflict uses default background and foreground.
+- [x] `ProjectDaisieFormPage.get_placed_field_names()` recurses into `column` blocks for `form_field` and `form_field_wrapper`.
+- [x] Duplicate detection uses the same recursive field list.
+- [x] Nested form fields render once inside the column and are not repeated below the form.
+- [x] Feed cards use images where available and `max_lines` truncation.
+- [x] Tests walk every seeded page and block design and fail on unintended colour/background overrides.
+- [x] Tests cover nested form-field placement and duplicate detection.
 
 ### Expected file changes
 
@@ -3558,7 +3558,7 @@ The form page template currently renders unplaced fields after `page.body`; the 
 
 ## SEED-11 — Seed help, email, auth-page overrides and error pages
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** SEED-3, SEED-4
 **Blocks:** SEED-13
 
@@ -3568,13 +3568,13 @@ As an operator, I want all remaining DaisIE content regenerated after a reset so
 
 ### Acceptance criteria
 
-- [ ] `reset_content` deletes and reseeds help content: 5 categories, 68 articles and 51 glossary terms.
-- [ ] `seed_email_templates --force` runs after the default theme exists.
-- [ ] Email template counts are owned by EMAIL-2; SEED-11 seeds help content, allauth page overrides, auth-page overrides and error pages.
-- [ ] `AllauthPageOverride` rows are recreated from the snapshot-backed seed module.
-- [ ] Six DaisIE error pages are recreated.
-- [ ] Reusable blocks are explicitly empty.
-- [ ] Tests assert the counts and the theme/email FK relationships.
+- [x] `reset_content` deletes and reseeds help content: 5 categories, 68 articles and 51 glossary terms.
+- [x] `seed_email_templates --force` runs after the default theme exists.
+- [x] Email template counts are owned by EMAIL-2; SEED-11 seeds help content, allauth page overrides, auth-page overrides and error pages.
+- [x] `AllauthPageOverride` rows are recreated from the snapshot-backed seed module.
+- [x] Six DaisIE error pages are recreated.
+- [x] Reusable blocks are explicitly empty.
+- [x] Tests assert the counts and the theme/email FK relationships.
 
 ### Expected file changes
 

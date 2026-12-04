@@ -87,7 +87,7 @@ def test_application_body_is_one_column_with_intro_and_sections(seeded):
 
 def test_application_sections_carry_the_yaml_audiences(seeded):
     spec = load_peer_application_seed()["application"]
-    expected = [section["audience"] for section in spec["sections"]]
+    expected = [[section["audience"]] for section in spec["sections"]]
 
     actual: list[list[str]] = []
     for node in _walk(_application(seeded).body):
