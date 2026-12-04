@@ -49,6 +49,8 @@ urlpatterns = [
     ),
     # Wagtail DaisIE
     path("daisie/", include("wagtail_daisIE.dynamic.urls")),
+    # DaisIE Tailwind artifacts and compilation input
+    path("daisie/tailwind/", include("wagtail_daisIE.tailwindcss.urls")),
     # DaisIE notifications (newsletter subscribe/unsubscribe)
     path("", include("wagtail_daisIE.notifications.urls")),
     # Read-only ICS calendar feed

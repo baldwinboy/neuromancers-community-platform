@@ -9,6 +9,11 @@ DJANGO_SUPERUSER_PASSWORD=ODAYksJDP316cxjlFm5RCDw1C14DyKh78NVtjrM1uWanzFLQ7sRoTC
 # ------------------------------------------------------------------------------
 REDIS_URL=redis://redis:6379/0
 
+# Tailwind CSS
+# ------------------------------------------------------------------------------
+# wss because the local go sidecar serves TLS with the mkcert localhost cert.
+TAILWIND_CSS_API=wss://localhost:6060/
+
 # Celery
 # ------------------------------------------------------------------------------
 

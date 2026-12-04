@@ -225,8 +225,8 @@ MIDDLEWARE = [
 ]
 # htmx support for daisIE feeds, actions and form blocks.
 MIDDLEWARE.append("django_htmx.middleware.HtmxMiddleware")
-# Admin-authored arbitrary CSS.
-MIDDLEWARE.append("wagtail_daisIE.middleware.ArbitraryCSSMiddleware")
+# Runtime Tailwind compilation for rendered content.
+MIDDLEWARE.append("wagtail_daisIE.middleware.TailwindCSSMiddleware")
 # IP-ban enforcement (shadow mode until enabled in Ban Settings).
 MIDDLEWARE.append("neuromancers_network.moderation.middleware.BanMiddleware")
 
@@ -379,6 +379,13 @@ LOGGING = {
 
 REDIS_URL = env("REDIS_URL", default="redis://redis:6379/0")
 REDIS_SSL = REDIS_URL.startswith("rediss://")
+
+# Tailwind CSS
+# ------------------------------------------------------------------------------
+# Browser-facing compiler endpoint used by the Tailwind JIT client. The URL is
+# injected into rendered pages, so it must be reachable by the visitor (not an
+# internal service name).
+TAILWIND_CSS_API = env("TAILWIND_CSS_API", default="")
 
 # Celery
 # ------------------------------------------------------------------------------
