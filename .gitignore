@@ -286,3 +286,9 @@ neuromancers_network/media/
 .windsurf
 
 go/certs/*.pem
+
+# Local snapshots. The production dump must never be committed: it holds real
+# member data. Keep a working copy outside the repository instead.
+backups/*.dump
+backups/*.sql
+*.dump

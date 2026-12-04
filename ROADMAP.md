@@ -3181,27 +3181,50 @@ As a maintainer, I want both current themes to exist after a reset so that page 
 
 The theme values exist only inside `backups/manual/neuromancers-db-20261119-163646.dump`, a PostgreSQL custom-format dump. Export them once into a committed fixture before implementing this story.
 
+The dump is archive format **v1.16 (written by PostgreSQL 18)**; `pg_restore` 14/17 cannot read it. Use a `postgres:18` container. The dump must be kept **outside the repository**: `.gitignore` now rejects `*.dump`.
+
 ```text
 HANDOVER
-Purpose:   Extract the two DaisyUI themes from the backup dump into a committed fixture.
-Command:   createdb theme_extract
-           pg_restore --data-only -d theme_extract \
-             -t 'wagtail_daisIE_daisyuitheme*' \
-             backups/manual/neuromancers-db-20261119-163646.dump
-           # then export theme + colors/radii/sizes/effects/background/fonts/font_cdns
-           # to neuromancers_network/core/seeds/data/themes.json
+Purpose:   Restore the snapshot on PostgreSQL 18 and extract the theme fixture.
+Command:   docker run --rm -d --name theme-extract \
+             -e POSTGRES_PASSWORD=theme-extract-throwaway \
+             -p 127.0.0.1:55432:5432 docker.io/postgres:18
+           docker exec theme-extract createdb -U postgres theme_extract
+           docker cp <working-copy>/neuromancers-db-20261119-163646.dump \
+             theme-extract:/tmp/dump
+           docker exec theme-extract pg_restore -U postgres -d theme_extract /tmp/dump
+           docker exec theme-extract psql -U postgres -d theme_extract -c \
+             "select relname from pg_class where relname ilike '%daisyui%' order by 1;"
 Cwd:       /Users/giraffe/neuromancers_network
-Env:       local PostgreSQL; no secrets
-Expected:  themes.json contains "neuromancers" (default) and "Other Mode" (dark)
-           with one row per child relation and both font CDNs
-Verify:    row counts per relation; spot-check primary/base-100 colours and
-           the Handjet / Atkinson Hyperlegible font roles
-Blocked on: SEED-4 implementation.
+Env:       Docker; the password above is throwaway and local-only
+Expected:  the restore exits 0 and the query lists the daisUI theme tables
+           (a missing relation is reported, not fatal)
+Verify:    paste the pg_restore exit status and the table list
+Blocked on: the extraction command below.
 ```
+
+```text
+HANDOVER
+Purpose:   Write the committed theme fixture from the restored snapshot.
+Command:   uv run python scripts/extract_theme_fixture.py \
+             --database-url postgresql://postgres:theme-extract-throwaway@127.0.0.1:55432/theme_extract \
+             --out neuromancers_network/core/seeds/data/themes.json
+Cwd:       /Users/giraffe/neuromancers_network
+Env:       the container from the previous handover still running
+Expected:  "wrote .../themes.json (2 themes)" and no unexpected warnings
+Verify:    the fixture has "neuromancers" (default) and "Other Mode"
+           (prefers_dark); one row each for colors/radii/sizes/effects/
+           background/fonts; Handjet and Atkinson Hyperlegible present
+Blocked on: SEED-4 implementation, then this cleanup:
+           docker rm -f theme-extract
+```
+
+If the dump cannot be restored, stop and escalate: falling back to DaisyUI defaults is a scope change that needs sign-off, not a silent substitution.
 
 ### Expected file changes
 
 - `neuromancers_network/core/seeds/data/themes.json` (new, from the handover)
+- `scripts/extract_theme_fixture.py` (new, the one-off extractor; already added)
 - `neuromancers_network/core/seeds/themes.py` (new)
 - `neuromancers_network/core/management/commands/seed_theme.py` (new)
 - `neuromancers_network/core/tests/test_seed_themes.py` (new)
