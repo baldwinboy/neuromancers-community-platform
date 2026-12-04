@@ -1,0 +1,134 @@
+{
+  "themes": [
+    {
+      "name": "Other Mode",
+      "default": false,
+      "prefers_dark": false,
+      "color_scheme": "dark",
+      "main_design": [],
+      "colors": {
+        "primary": "#4b1941ff",
+        "primary_content": "#e0e7ffff",
+        "secondary": "#f43098ff",
+        "secondary_content": "#f9e4f0ff",
+        "accent": "#e74a79ff",
+        "accent_content": "#e74a79ff",
+        "neutral": "#0b0809ff",
+        "neutral_content": "#e7e3e4ff",
+        "base_100": "#ffffffff",
+        "base_200": "#f8f8f8ff",
+        "base_300": "#eeeeeeff",
+        "base_content": "#1b1718ff",
+        "info": "#00bafeff",
+        "info_content": "#042e49ff",
+        "success": "#00d390ff",
+        "success_content": "#004c39ff",
+        "warning": "#fcb700ff",
+        "warning_content": "#793205ff",
+        "error": "#ff637dff",
+        "error_content": "#4d0218ff"
+      },
+      "radii": {
+        "box": "0.5rem",
+        "field": "0.25rem",
+        "selector": "1.0rem"
+      },
+      "sizes": {
+        "field": "0.25rem",
+        "selector": "0.25rem",
+        "border": "1.0px"
+      },
+      "effects": {
+        "depth": true,
+        "noise": false
+      },
+      "background": {
+        "layers": []
+      },
+      "fonts": {
+        "base_font_size": "1rem",
+        "line_height": 1.5,
+        "font_families": []
+      },
+      "font_cdns": []
+    },
+    {
+      "name": "neuromancers",
+      "default": true,
+      "prefers_dark": false,
+      "color_scheme": "light",
+      "main_design": [],
+      "colors": {
+        "primary": "#4b1941ff",
+        "primary_content": "#f5d0ffff",
+        "secondary": "#fbcfe9",
+        "secondary_content": "#e74a79",
+        "accent": "#e74a79ff",
+        "accent_content": "#fbcfe9ff",
+        "neutral": "#0b0809ff",
+        "neutral_content": "#e7e3e4ff",
+        "base_100": "#f5d0ffff",
+        "base_200": "#efb5ffff",
+        "base_300": "#e387fcff",
+        "base_content": "#4b1941ff",
+        "info": "#00bafeff",
+        "info_content": "#042e49ff",
+        "success": "#00d390ff",
+        "success_content": "#004c39ff",
+        "warning": "#fcb700ff",
+        "warning_content": "#793205ff",
+        "error": "#ff4161ff",
+        "error_content": "#4d0218ff"
+      },
+      "radii": {
+        "box": "0.5rem",
+        "field": "0.25rem",
+        "selector": "1.0rem"
+      },
+      "sizes": {
+        "field": "0.25rem",
+        "selector": "0.25rem",
+        "border": "1.0px"
+      },
+      "effects": {
+        "depth": true,
+        "noise": false
+      },
+      "background": {
+        "layers": []
+      },
+      "fonts": {
+        "base_font_size": "1.0rem",
+        "line_height": 1.5,
+        "font_families": [
+          {
+            "role": "heading",
+            "name": "",
+            "font_family": "Handjet",
+            "generic_font_family": "monospace",
+            "url": "https://fonts.cdnfonts.com/css/handjet-2",
+            "fallbacks": []
+          },
+          {
+            "role": "body",
+            "name": "",
+            "font_family": "Atkinson Hyperlegible",
+            "generic_font_family": "monospace",
+            "url": "https://fonts.cdnfonts.com/css/atkinson-hyperlegible",
+            "fallbacks": []
+          }
+        ]
+      },
+      "font_cdns": [
+        {
+          "url": "https://fonts.cdnfonts.com/css/handjet-2",
+          "label": "Handjet"
+        },
+        {
+          "url": "https://fonts.cdnfonts.com/css/atkinson-hyperlegible",
+          "label": "Atkinson Hyperligible"
+        }
+      ]
+    }
+  ]
+}

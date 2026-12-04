@@ -112,11 +112,16 @@ class Reader:
                 _warn(f"relation not present in the snapshot: {table}")
 
     def _tables(self) -> set[str]:
+        # Only base tables: indexes and sequences share the ``pg_class``
+        # namespace and would otherwise be mistaken for tables. Uses
+        # ``current_schemas(true)`` so a session whose ``search_path`` differs
+        # from ``current_schema()`` still sees ``public``.
         self.cursor.execute(
             """
             select table_name
             from information_schema.tables
-            where table_schema = current_schema()
+            where table_schema = any(current_schemas(true))
+              and table_type = 'BASE TABLE'
             """,
         )
         return {row[0] for row in self.cursor.fetchall()}
@@ -126,10 +131,12 @@ class Reader:
             """
             select column_name
             from information_schema.columns
-            where table_schema = current_schema() and table_name = %s
+            where table_schema = any(current_schemas(true)) and table_name = %s
             """,
             [table],
         )
+        # ``information_schema`` reports quoted mixed-case names verbatim, so
+        # ``table_name`` matches the physical name exactly.
         return {row[0] for row in self.cursor.fetchall()}
 
     def rows(
@@ -194,7 +201,7 @@ def extract(cursor) -> dict[str, Any]:
         message = "The snapshot has no DaisyUI theme table."
         raise ExtractionError(message)
 
-    themes = reader.rows("theme", ("id", *THEME_FIELDS))
+    themes = reader.rows("theme", THEME_FIELDS)
     if not themes:
         message = "The snapshot has no rows in the DaisyUI theme table."
         raise ExtractionError(message)
@@ -224,10 +231,11 @@ def _theme_document(reader: Reader, theme: dict[str, Any]) -> dict[str, Any]:
         "main_design": main_design,
     }
 
+    # ``DaisyUITheme`` is keyed by its ``name``; there is no integer id.
     def children(key: str) -> list[dict[str, Any]]:
         if key not in reader.columns:
             return []
-        return reader.rows(key, VALUES[key], where=("theme_id", theme["id"]))
+        return reader.rows(key, VALUES[key], where=("theme_id", name))
 
     # Single-row relations: the admin enforces max_num=1.
     for key in ("colors", "radii", "sizes", "effects"):
@@ -251,7 +259,7 @@ def _theme_document(reader: Reader, theme: dict[str, Any]) -> dict[str, Any]:
 
 
 def _background(reader: Reader, theme: dict[str, Any]) -> dict[str, Any]:
-    rows = reader.rows("background", ("id",), where=("theme_id", theme["id"]))
+    rows = reader.rows("background", ("id",), where=("theme_id", theme["name"]))
     if not rows:
         return {"layers": []}
 
@@ -286,7 +294,7 @@ def _fonts(reader: Reader, theme: dict[str, Any]) -> dict[str, Any]:
     rows = reader.rows(
         "fonts",
         ("id", *VALUES["fonts"]),
-        where=("theme_id", theme["id"]),
+        where=("theme_id", theme["name"]),
     )
     if not rows:
         return {"base_font_size": "1rem", "line_height": 1.5, "font_families": []}
@@ -301,7 +309,7 @@ def _fonts(reader: Reader, theme: dict[str, Any]) -> dict[str, Any]:
         fallbacks = reader.rows(
             "font_fallback",
             ("id", *VALUES["font_fallback"]),
-            where=("font_id", family["id"]),
+            where=("font_family_id", family["id"]),
         )
         families.append(
             {

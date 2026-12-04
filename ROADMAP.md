@@ -3168,14 +3168,27 @@ As a maintainer, I want both current themes to exist after a reset so that page 
 
 - [ ] The theme snapshot is committed as `neuromancers_network/core/seeds/data/themes.json`, extracted from the backup dump by the prerequisite handover below. The seeder never reads the dump at runtime.
 - [ ] `neuromancers` is seeded as the default light theme.
-- [ ] `Other Mode` is seeded as a dark theme (`prefers_dark=True`).
+- [ ] `Other Mode` is seeded as the dark theme. The snapshot records it as `color_scheme="dark"` with `prefers_dark=False`; seed that value rather than inventing `prefers_dark=True`, which would change which theme browsers pick automatically.
 - [ ] Both themes recreate their colours, backgrounds, effects, radii and sizes from the committed fixture.
+- [ ] Each theme gets its `background` row even though the snapshot has no background layers: seed an empty layer list rather than skipping the row.
+- [ ] `Other Mode` has no `fonts` row and no CDNs in the snapshot; the seeder falls back to the model defaults (`1rem`, `1.5`, no families) instead of failing.
 - [ ] `neuromancers` recreates the Handjet and Atkinson Hyperlegible font CDN entries and roles.
 - [ ] Theme seeding is idempotent and uses `update_or_create` by theme name.
 - [ ] Child rows are reconciled, not appended: `0003_seed_chrome` already created one empty row per relation, so each relation is updated in place to keep the admin `max_num=1` constraint satisfied.
 - [ ] No page or email is seeded before the default theme exists.
 - [ ] `seed_theme` is available as a standalone command.
 - [ ] Tests assert both themes and their required child rows exist.
+
+### Snapshot findings
+
+Extracted from `neuromancers-db-20261119-163646.dump` on 2026-12-04. The schema predates the installed models:
+
+- `wagtail_daisIE_daisyuithemebackgroundlayer` has no `image` column, so no layer can reference a `wagtailimages.Image`.
+- `wagtail_daisIE_daisyuithemefontfallback` keys on `font_family_id`, not `font_id`.
+- `DaisyUITheme` is keyed by `name`; there is no integer `id`.
+- Both themes have a `background` row and **no** background layers.
+- `Other Mode` has no `fonts` row and no font CDNs.
+- `neuromancers` carries `heading: Handjet` and `body: Atkinson Hyperlegible`, with both CDN URLs (`fonts.cdnfonts.com`). The CDN label reads "Atkinson Hyperligible" in the snapshot; that typo is preserved rather than silently corrected.
 
 ### Prerequisite handover
 
