@@ -106,13 +106,19 @@ def _apply(row, values: dict[str, Any]) -> bool:
 
 
 def _single_row(theme, relation: str, values: dict[str, Any]) -> None:
-    """Reconcile the one row for *relation*, updating an existing row in place."""
+    """Reconcile *relation* to exactly one row for *theme*.
+
+    The admin caps these relations at one row (``max_num=1``); migration
+    ``0003_seed_chrome`` created one per theme, and earlier seeding passes may
+    have left more, so surplus rows are removed rather than left orphaned.
+    """
     model = single_row_models()[relation]
     row = model.objects.filter(theme=theme).order_by("sort_order", "pk").first()
     if row is None:
         row = model(theme=theme)
     if _apply(row, values):
         row.save()
+    model.objects.filter(theme=theme).exclude(pk=row.pk).delete()
 
 
 def _clear_children(manager, model) -> None:

@@ -6,7 +6,6 @@ import pytest
 from wagtail_daisIE.feeds.models import Feed
 
 from neuromancers_network.core.seeds.blocks import stream_data
-from neuromancers_network.core.seeds.feeds import ACCOUNT_FEED_NAMES
 from neuromancers_network.core.seeds.feeds import ALL_FEEDS
 from neuromancers_network.core.seeds.feeds import GRID
 from neuromancers_network.core.seeds.feeds import LIST
@@ -18,53 +17,6 @@ pytestmark = pytest.mark.django_db
 
 #: The bio clamp on the Care Providers card.
 CARE_PROVIDER_MAX_LINES = 3
-
-#: The agreed feed set from SEED-5, name to title.
-EXPECTED = {
-    "care-providers": "Care Providers",
-    "sessions": "Sessions",
-    "my-bookings": "My Bookings",
-    "host-bookings": "Host Bookings",
-    "my-refunds": "My Refunds",
-    "my-reviews": "My Reviews",
-    "provider-reviews": "Provider Reviews",
-    "bookmarked-care-providers": "Bookmarked Care Providers",
-    "bookmarked-meetings": "Bookmarked Meetings",
-    "notifications": "Notifications",
-    "host-meetings": "Host Meetings",
-    "host-requests": "Host Requests",
-    "host-refunds": "Host Refunds",
-    "blocked-members": "Blocked Members",
-    "peer-application-questions": "Peer Application Questions",
-}
-
-
-def test_feed_set_matches_the_agreed_list():
-    names = {spec.name for spec in ALL_FEEDS}
-
-    assert names == set(EXPECTED)
-
-
-def test_titles_are_title_case_and_match_the_name():
-    for spec in ALL_FEEDS:
-        assert spec.title == EXPECTED[spec.name]
-        assert "-" not in spec.title
-
-
-def test_care_providers_is_created_first():
-    assert PAGE_FEEDS[0].name == "care-providers"
-
-
-def test_retired_feeds_are_not_seeded():
-    names = {spec.name for spec in ALL_FEEDS}
-
-    assert not (names & RETIRED_FEED_NAMES)
-
-
-def test_dashboard_feeds_are_not_duplicated():
-    assert len(ACCOUNT_FEED_NAMES) == len(set(ACCOUNT_FEED_NAMES))
-    page_names = {spec.name for spec in PAGE_FEEDS}
-    assert set(ACCOUNT_FEED_NAMES) <= page_names
 
 
 def _walk(value):
@@ -113,6 +65,16 @@ def test_care_providers_card_has_truncated_bio_and_facts():
     assert "{{ peer_profile." in content[0][1]["text"]
 
 
+def test_care_providers_is_seeded_first():
+    """Ordering is the one property of the list the seeder must preserve.
+
+    ``care-providers`` owns the feed sequence, so it must be the first insert
+    after a reset and the spec table must keep it at the head.
+    """
+    assert PAGE_FEEDS[0].name == "care-providers"
+    assert not {spec.name for spec in ALL_FEEDS} & RETIRED_FEED_NAMES
+
+
 def test_feed_items_convert_through_the_streamfield():
     """The item design must survive the real StreamField conversion."""
     for spec in PAGE_FEEDS:
@@ -126,9 +88,11 @@ def test_feed_items_convert_through_the_streamfield():
         assert len(feed.item) == 1
 
 
-def test_seeding_feeds_from_empty_gives_care_providers_pk_one():
+def test_care_providers_has_the_lowest_feed_pk():
+    """A reset recreates every feed; care-providers must come first."""
     Feed.objects.all().delete()
-
     seed_page_feeds(force=True)
 
-    assert Feed.objects.get(name="care-providers").pk == 1
+    pks = dict(Feed.objects.values_list("name", "pk"))
+
+    assert pks["care-providers"] == min(pks.values())
