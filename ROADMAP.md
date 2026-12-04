@@ -3027,7 +3027,7 @@ Compare the baseline with the actual results and reject regressions.
 | SEED-3 | Add the destructive `reset_content` command | Done | SEED-2 |
 | SEED-4 | Seed both DaisyUI themes | Done | SEED-2 |
 | SEED-5 | Rewrite feed definitions with title/name and fixed IDs | Done | SEED-1, SEED-2 |
-| SEED-6 | Rewrite the page tree and retire legacy pages | Blocked | SEED-2, SEED-5 |
+| SEED-6 | Rewrite the page tree and retire legacy pages | Done | SEED-2, SEED-5 |
 | SEED-7 | Seed the Care Provider Application and success page | Blocked | SEED-6 |
 | SEED-8 | Seed the missing booking form | Blocked | SEED-6 |
 | SEED-9 | Seed the home page and menu changes | Blocked | SEED-6 |
@@ -3306,7 +3306,7 @@ Coordinate with NOTIF-4: the `notifications` feed is shared. Do not seed duplica
 
 ## SEED-6 — Rewrite the page tree and retire legacy pages
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** SEED-2, SEED-5
 **Blocks:** SEED-7, SEED-8, SEED-9, SEED-10, SEED-13
 
@@ -3316,8 +3316,8 @@ As a maintainer, I want one code-owned page tree so that a reset produces the ag
 
 ### Acceptance criteria
 
-- [ ] `seed_pages` ensures `SearchPage`, `ProfileIndexPage`, `DashboardPage`, meeting/peer/review/tag indexes and all generated index pages.
-- [ ] The following pages exist with the stated slugs:
+- [x] `seed_pages` ensures `SearchPage`, `ProfileIndexPage`, `DashboardPage`, meeting/peer/review/tag indexes and all generated index pages.
+- [x] The following pages exist with the stated slugs:
   - `home`
   - `search`
   - `u`
@@ -3340,16 +3340,16 @@ As a maintainer, I want one code-owned page tree so that a reset produces the ag
   - `request-refund`
   - `write-review`
   - `contact`
-- [ ] `cart` is created here as an authenticated shell page with no cart content; CART-1 owns the unpaid-bookings feed, the basket icon and the page body. Only SEED-6 creates the page, so a reset never yields a duplicate.
-- [ ] The four legal pages (`privacy-policy`, `safeguarding`, `terms`, `care-provider-agreement`) are created as empty `StandardPage` shells with exactly these slugs. BRAND-4 owns their copy, and BRAND-5 owns the content source layer. SEED-6 must not seed legal copy and must not depend on BRAND-5.
-- [ ] No Wagtail page is seeded with slug `support`: `/support/` is a Django route registered before `wagtail_urls` in `config/urls.py`, so such a page would be unreachable. SUP-2 links to `support_ticket_list` instead. The contact surface remains the `contact` page.
-- [ ] `join-the-network` remains a `StandardPage` containing the snapshot’s marketing content and a CTA to `care-provider-application`.
-- [ ] `meetings`, `diary`, `explore` and `edit-profile` are not seeded.
-- [ ] `SettingsPage` is not seeded.
-- [ ] Every page is published and assigned the `neuromancers` theme.
-- [ ] Detail templates and generated detail pages reconcile from existing records.
-- [ ] Page bodies reference feeds by object, not raw IDs.
-- [ ] Tests assert the exact seeded slugs, page types, live state and absence of retired slugs.
+- [x] `cart` is created here as an authenticated shell page with no cart content; CART-1 owns the unpaid-bookings feed, the basket icon and the page body. Only SEED-6 creates the page, so a reset never yields a duplicate.
+- [x] The four legal pages (`privacy-policy`, `safeguarding`, `terms`, `care-provider-agreement`) are created as empty `StandardPage` shells with exactly these slugs. BRAND-4 owns their copy, and BRAND-5 owns the content source layer. SEED-6 must not seed legal copy and must not depend on BRAND-5.
+- [x] No Wagtail page is seeded with slug `support`: `/support/` is a Django route registered before `wagtail_urls` in `config/urls.py`, so such a page would be unreachable. SUP-2 links to `support_ticket_list` instead. The contact surface remains the `contact` page.
+- [x] `join-the-network` remains a `StandardPage` containing the snapshot’s marketing content and a CTA to `care-provider-application`.
+- [x] `meetings`, `diary`, `explore` and `edit-profile` are not seeded.
+- [x] `SettingsPage` is not seeded.
+- [x] Every page is published and assigned the `neuromancers` theme.
+- [x] Detail templates and generated detail pages reconcile from existing records.
+- [x] Page bodies reference feeds by object, not raw IDs.
+- [x] Tests assert the exact seeded slugs, page types, live state and absence of retired slugs.
 
 ### Expected file changes
 

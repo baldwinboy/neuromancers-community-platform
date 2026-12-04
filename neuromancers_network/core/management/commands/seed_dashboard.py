@@ -11,11 +11,11 @@ from neuromancers_network.core.models.pages import DashboardPage
 from neuromancers_network.core.seeds.blocks import stream_data as _as_stream_data
 from neuromancers_network.core.seeds.compose import action as _action
 from neuromancers_network.core.seeds.compose import action_form as _action_form
+from neuromancers_network.core.seeds.compose import button as _url_button
 from neuromancers_network.core.seeds.compose import header as _header
 from neuromancers_network.core.seeds.compose import page_button as _page_button
 from neuromancers_network.core.seeds.compose import tab as _tab
 from neuromancers_network.core.seeds.compose import text as _text
-from neuromancers_network.core.seeds.compose import url_link as _url_button
 from neuromancers_network.core.seeds.feeds import LIST
 from neuromancers_network.core.seeds.feeds import AccountFeedSpec
 from neuromancers_network.core.seeds.feeds import account_feeds
@@ -31,7 +31,7 @@ def dashboard_page_body(home: HomePage) -> list:
         _page_button(
             "Upgrade to Care Provider",
             pages.get("join-the-network"),
-            audience=["is_not_peer"],
+            audience_keys=["is_not_peer"],
         ),
         _page_button("My Bookings", pages.get("my-bookings")),
         _page_button("My Reviews", pages.get("my-reviews")),
@@ -39,17 +39,17 @@ def dashboard_page_body(home: HomePage) -> list:
         _page_button(
             "Provider Bookings",
             pages.get("provider-bookings"),
-            audience=["has_peer_profile"],
+            audience_keys=["has_peer_profile"],
         ),
         _page_button(
             "Manage Sessions",
             pages.get("manage-sessions"),
-            audience=["has_peer_profile"],
+            audience_keys=["has_peer_profile"],
         ),
         _page_button(
             "Provider Reviews",
             pages.get("provider-reviews"),
-            audience=["has_peer_profile"],
+            audience_keys=["has_peer_profile"],
         ),
     ]
 
@@ -75,12 +75,12 @@ def dashboard_page_body(home: HomePage) -> list:
                 _action(
                     "calendar.rotate_token",
                     "Rotate calendar feed",
-                    audience=["can_rotate_calendar_feed"],
+                    audience_keys=["can_rotate_calendar_feed"],
                 ),
                 _action(
                     "calendar.revoke_token",
                     "Disconnect calendar feed",
-                    audience=["can_revoke_calendar_feed"],
+                    audience_keys=["can_revoke_calendar_feed"],
                 ),
             ],
         ),
@@ -97,12 +97,12 @@ def dashboard_page_body(home: HomePage) -> list:
                 _action(
                     "account.deactivate",
                     "Deactivate account",
-                    audience=["can_deactivate_account"],
+                    audience_keys=["can_deactivate_account"],
                 ),
                 _action(
                     "account.delete_request",
                     "Delete my account",
-                    audience=["can_delete_account"],
+                    audience_keys=["can_delete_account"],
                 ),
             ],
         ),
@@ -113,7 +113,7 @@ def dashboard_page_body(home: HomePage) -> list:
                 _action(
                     "data.export_request",
                     "Request a data export",
-                    audience=["can_request_data_export"],
+                    audience_keys=["can_request_data_export"],
                 ),
                 _action_form("settings.privacy", "Save privacy"),
             ],
@@ -126,7 +126,7 @@ def dashboard_page_body(home: HomePage) -> list:
                 _action(
                     "peer.accept_provider_agreement",
                     "Accept provider agreement",
-                    audience=["can_accept_provider_agreement"],
+                    audience_keys=["can_accept_provider_agreement"],
                 ),
             ],
         ),
@@ -137,27 +137,27 @@ def dashboard_page_body(home: HomePage) -> list:
                 _action(
                     "peer.open_customer_portal",
                     "Manage subscription",
-                    audience=["peer"],
+                    audience_keys=["peer"],
                 ),
                 _action(
                     "peer.open_stripe_dashboard",
                     "Manage finances",
-                    audience=["can_open_stripe_dashboard"],
+                    audience_keys=["can_open_stripe_dashboard"],
                 ),
                 _action(
                     "peer.subscribe",
                     "Start plan",
-                    audience=["can_start_plan"],
+                    audience_keys=["can_start_plan"],
                 ),
                 _action(
                     "peer.connect_stripe",
                     "Connect Stripe",
-                    audience=["can_connect_stripe"],
+                    audience_keys=["can_connect_stripe"],
                 ),
                 _action(
                     "peer.stripe_disconnect",
                     "Disconnect Stripe",
-                    audience=["can_disconnect_stripe"],
+                    audience_keys=["can_disconnect_stripe"],
                 ),
             ],
         ),

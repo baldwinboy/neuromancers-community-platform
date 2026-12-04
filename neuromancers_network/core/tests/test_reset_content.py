@@ -117,3 +117,34 @@ def test_failed_seed_rolls_back_the_wipe(content, home):
 
     assert Feed.objects.filter(pk=feed_pk).exists()
     assert HomePage.objects.filter(pk=home.pk).exists()
+
+
+def test_pages_seed_repopulates_the_tree_after_a_wipe(home):
+    from wagtail_daisIE.models import DaisyUITheme  # noqa: PLC0415
+
+    from neuromancers_network.core.models.pages import ProfileIndexPage  # noqa: PLC0415
+    from neuromancers_network.core.models.pages import SearchPage  # noqa: PLC0415
+    from neuromancers_network.core.seeds.content import wipe_content  # noqa: PLC0415
+    from neuromancers_network.core.seeds.pages import PAGE_SPECS  # noqa: PLC0415
+    from neuromancers_network.core.seeds.pages import seed_pages  # noqa: PLC0415
+    from neuromancers_network.core.seeds.themes import seed_themes  # noqa: PLC0415
+
+    # Only the steps SEED-6 owns: the full pipeline still contains unimplemented
+    # steps owned by other stories (SEED-11).
+    wipe_content()
+    seed_themes(force=True)
+    seed_pages(force=True)
+
+    slugs = set(home.get_children().values_list("slug", flat=True))
+    assert SearchPage.objects.filter(slug="search").exists()
+    assert ProfileIndexPage.objects.filter(slug="u").exists()
+    assert {"edit-profile", "support", "meetings", "diary", "explore"}.isdisjoint(
+        slugs,
+    )
+    assert {spec.slug for spec in PAGE_SPECS} <= slugs
+
+    theme = DaisyUITheme.objects.get(name="neuromancers")
+    for spec in PAGE_SPECS:
+        page = home.get_children().get(slug=spec.slug).specific
+        assert page.live, spec.slug
+        assert page.page_theme_id == theme.pk, spec.slug
