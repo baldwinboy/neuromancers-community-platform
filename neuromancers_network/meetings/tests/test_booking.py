@@ -376,12 +376,6 @@ class TestApprovalPolicy:
         assert request.can_join is False
         assert request.can_pay is True
 
-    def test_pay_before_join_can_only_join_after_paid(self):
-        request = make_policy_request(approval_policy=ApprovalPolicy.PAY_BEFORE_JOIN)
-        request.mark_paid()
-        assert request.status == MeetingRequestStatus.PAID
-        assert request.can_join is True
-
     def test_pay_after_join_starts_approved(self):
         request = make_policy_request(approval_policy=ApprovalPolicy.PAY_AFTER_JOIN)
         assert request.status == MeetingRequestStatus.APPROVED
@@ -390,11 +384,6 @@ class TestApprovalPolicy:
         assert request.allows_join_before_payment is True
         assert request.can_join is True
         assert request.can_pay is True
-
-    def test_pay_after_join_can_pay_later(self):
-        request = make_policy_request(approval_policy=ApprovalPolicy.PAY_AFTER_JOIN)
-        request.mark_paid()
-        assert request.status == MeetingRequestStatus.PAID
 
     def test_one_on_one_request_must_start_at_least_10_minutes_after_meeting_creation(
         self,

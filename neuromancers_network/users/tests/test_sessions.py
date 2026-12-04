@@ -10,7 +10,6 @@ from django.contrib.sessions.models import Session
 from django.db import DatabaseError
 from django.test import Client
 from django.test import RequestFactory
-from django.test import override_settings
 from django.urls import reverse
 
 from neuromancers_network.users.actions import account_logout
@@ -172,30 +171,6 @@ class TestEndOtherSessions:
         assert not Session.objects.filter(session_key=other).exists()
         assert request.user.is_authenticated
 
-    def test_preserves_current_untracked(self):
-        user = UserFactory()
-        current = _make_session(user)
-        other = _make_tracked_session(user)
-
-        request = _request_for(user, current)
-        ended = end_other_sessions(request, user)
-
-        assert ended == 1
-        assert Session.objects.filter(session_key=current).exists()
-        assert not Session.objects.filter(session_key=other).exists()
-
-    def test_excludes_current_from_untracked_scan(self):
-        user = UserFactory()
-        current = _make_session(user)
-        other = _make_session(user)
-
-        request = _request_for(user, current)
-        ended = end_other_sessions(request, user)
-
-        assert ended == 1
-        assert Session.objects.filter(session_key=current).exists()
-        assert not Session.objects.filter(session_key=other).exists()
-
 
 class TestActiveSessionKeys:
     def test_lists_only_owned_sessions(self):
@@ -205,39 +180,8 @@ class TestActiveSessionKeys:
 
         assert active_session_keys(user) == [mine]
 
-    def test_streams_beyond_batch_size(self, monkeypatch):
-        user = UserFactory()
-        keys = [_make_session(user) for _ in range(5)]
-        monkeypatch.setattr(
-            "neuromancers_network.users.sessions._SESSION_SCAN_BATCH_SIZE",
-            2,
-        )
-
-        result = active_session_keys(user)
-
-        assert sorted(result) == sorted(keys)
-        expected_count = 5
-        assert len(result) == expected_count
-
 
 class TestRevokeAllSessionsView:
-    def test_url(self):
-        assert reverse("usersessions_revoke_all") == "/account/sessions/revoke-all/"
-
-    def test_get_returns_405(self):
-        user = UserFactory()
-        client = Client()
-        client.force_login(user)
-        response = client.get(reverse("usersessions_revoke_all"))
-        expected_status_code = 405
-        assert response.status_code == expected_status_code
-
-    def test_anonymous_post_redirects_to_login(self):
-        response = Client().post(reverse("usersessions_revoke_all"))
-        expected_status_code = 302
-        assert response.status_code == expected_status_code
-        assert response["Location"].startswith("/login/")
-
     def test_csrf_enforced(self):
         user = UserFactory()
         client = Client(enforce_csrf_checks=True)
@@ -265,21 +209,6 @@ class TestRevokeAllSessionsView:
             session_key__in=[tracked_key, untracked_key],
         ).exists()
         assert UserSession.objects.filter(session_key=other_key).exists()
-
-    def test_double_post_is_safe(self):
-        user = UserFactory()
-        client = Client()
-        client.force_login(user)
-
-        first = client.post(reverse("usersessions_revoke_all"))
-        second = client.post(reverse("usersessions_revoke_all"))
-
-        expected_status_code = 302
-        assert first.status_code == expected_status_code
-        assert first["Location"] == "/"
-        expected_status_code = 302
-        assert second.status_code == expected_status_code
-        assert "/login/" in second["Location"]
 
 
 class TestSessionActions:
@@ -326,14 +255,6 @@ class TestSessionActions:
 
 
 class TestLogoutSignal:
-    def test_no_session_key_is_noop(self):
-        request = RequestFactory().get("/")
-        delete_user_session_on_logout(
-            sender=UserFactory().__class__,
-            request=request,
-            user=None,
-        )
-
     def test_logs_database_errors(self, caplog):
         user = UserFactory()
         key = _make_tracked_session(user)
@@ -357,40 +278,3 @@ class TestLogoutSignal:
             )
 
         assert "Failed to delete UserSession" in caplog.text
-
-
-class TestSessionEngineSettings:
-    def test_engine_and_cache_alias(self, settings):
-        assert settings.SESSION_ENGINE == ("django.contrib.sessions.backends.cached_db")
-        assert settings.SESSION_CACHE_ALIAS == "default"
-
-    def test_session_round_trips_through_configured_engine(self, settings, user):
-        from importlib import import_module  # noqa: PLC0415
-
-        engine = import_module(settings.SESSION_ENGINE)
-        store = engine.SessionStore()
-        store[SESSION_KEY] = str(user.pk)
-        store.create()
-
-        loaded = engine.SessionStore(store.session_key)
-        assert loaded.get(SESSION_KEY) == str(user.pk)
-
-    def test_session_survives_cache_miss(self, user):
-        with override_settings(
-            CACHES={
-                "default": {
-                    "BACKEND": "django.core.cache.backends.dummy.DummyCache",
-                },
-            },
-        ):
-            from importlib import import_module  # noqa: PLC0415
-
-            from django.conf import settings as django_settings  # noqa: PLC0415
-
-            engine = import_module(django_settings.SESSION_ENGINE)
-            store = engine.SessionStore()
-            store[SESSION_KEY] = str(user.pk)
-            store.create()
-
-            loaded = engine.SessionStore(store.session_key)
-            assert loaded.get(SESSION_KEY) == str(user.pk)

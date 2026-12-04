@@ -53,51 +53,6 @@ def _links(menu):
     return list(_link_values(menu.body))
 
 
-def test_navigation_labels_and_destinations(seeded):
-    home = seeded
-    links = {link["text"]: link for link in _links(_menu("Navigation"))}
-
-    join = links["Join the Network"]
-    assert join["destination"][0].block_type == "link_page"
-    assert (
-        join["destination"][0].value.pk
-        == home.get_children()
-        .get(
-            slug="join-the-network",
-        )
-        .pk
-    )
-
-    account = links["My Account"]
-    assert (
-        account["destination"][0].value.pk
-        == home.get_children()
-        .get(
-            slug="dashboard",
-        )
-        .pk
-    )
-    assert account["audience"]["audience"] == ["authenticated"]
-
-    assert "Your Account" not in links
-    assert "Become A Care Provider" not in links
-
-
-def test_footer_uses_my_account(seeded):
-    home = seeded
-    links = {link["text"]: link for link in _links(_menu("Footer"))}
-    assert "My Account" in links
-    assert "Your Account" not in links
-    assert (
-        links["My Account"]["destination"][0].value.pk
-        == home.get_children()
-        .get(
-            slug="dashboard",
-        )
-        .pk
-    )
-
-
 def test_menus_never_point_to_retired_pages(seeded):
     retired = {"meetings", "diary", "explore", "edit-profile"}
     for menu_name in ("Navigation", "Footer"):

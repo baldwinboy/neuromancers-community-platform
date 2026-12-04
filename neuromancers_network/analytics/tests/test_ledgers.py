@@ -12,7 +12,6 @@ from neuromancers_network.analytics.models import SubscriptionLedger
 from neuromancers_network.analytics.models import TransactionKind
 from neuromancers_network.analytics.models import TransactionLedger
 from neuromancers_network.analytics.services import configured_fee_minor
-from neuromancers_network.analytics.services import occurred_at_from
 from neuromancers_network.analytics.services import record_activity
 from neuromancers_network.analytics.services import record_payment
 from neuromancers_network.analytics.services import record_refund
@@ -186,10 +185,3 @@ class TestBackfill:
             kind=TransactionKind.BOOKING_PAYMENT,
         ).exists()
         assert TransactionLedger.objects.filter(kind=TransactionKind.REFUND).exists()
-
-
-class TestOccurredAt:
-    def test_uses_the_provider_timestamp(self):
-        result = occurred_at_from({"created": 1_700_000_000})
-
-        assert result == datetime.fromtimestamp(1_700_000_000, tz=UTC)

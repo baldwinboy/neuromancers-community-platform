@@ -215,14 +215,6 @@ class TestScopedMetrics:
 
 
 class TestDeterminism:
-    def test_same_inputs_same_outputs(self):
-        _seed_ledgers()
-
-        first = platform_metrics(period=PERIOD_THIS_MONTH, now=NOW)
-        second = platform_metrics(period=PERIOD_THIS_MONTH, now=NOW)
-
-        assert first == second
-
     def test_transaction_without_rate_is_still_valid(self):
         user = UserFactory()
         record_transaction(

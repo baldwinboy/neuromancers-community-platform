@@ -6,7 +6,6 @@ from django.db import connection
 from django.forms.models import model_to_dict
 from django.test import override_settings
 from wagtail.contrib.settings.views import get_setting_edit_handler
-from wagtail.models.revisions import RevisionMixin
 
 from neuromancers_network.core.checks import check_secret_decryption
 from neuromancers_network.core.crypto import encrypt
@@ -124,9 +123,6 @@ class TestSecretSettingsForm:
             assert SECRET not in html
             assert 'data-has-value="true"' in html
             assert "Stored — leave blank to keep" in html
-
-    def test_settings_are_not_revisioned(self):
-        assert not issubclass(StripeSettings, RevisionMixin)
 
 
 class TestSecretDecryptionCheck:

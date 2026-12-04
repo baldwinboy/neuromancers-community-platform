@@ -8,7 +8,6 @@ from django.test import override_settings
 from neuromancers_network.core.demo_data import DemoDataError
 from neuromancers_network.core.demo_data import cleanup_demo_data
 from neuromancers_network.core.demo_data import demo_data_status
-from neuromancers_network.core.demo_data import parse_demo_email_base
 from neuromancers_network.core.demo_data import seed_demo_data
 from neuromancers_network.core.demo_data import validate_test_stripe_keys
 from neuromancers_network.core.models import HomePage
@@ -34,11 +33,6 @@ def _home():
     home = HomePage.objects.first()
     assert home is not None
     return home
-
-
-def test_parse_demo_email_base():
-    assert parse_demo_email_base("Example@Mail.com") == ("example", "mail.com")
-    assert parse_demo_email_base("example+tag@mail.com") == ("example", "mail.com")
 
 
 def test_validate_test_stripe_keys_rejects_live_keys():

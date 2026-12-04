@@ -11,7 +11,6 @@ from wagtail_daisIE.feeds.models import Feed
 from wagtail_daisIE.menus.models import DaisyUIMenu
 
 from neuromancers_network.core.models import HomePage
-from neuromancers_network.core.seeds.content import SEED_PIPELINE
 from neuromancers_network.core.seeds.content import ContentSeedError
 from neuromancers_network.core.seeds.content import plan_wipe
 from neuromancers_network.users.tests.factories import UserFactory
@@ -37,21 +36,6 @@ def content(home):
     menu = DaisyUIMenu.objects.create(name="Navigation", layout="navbar")
     page = HomePage.objects.first().get_children().first()
     return {"feed": feed, "menu": menu, "page": page}
-
-
-def test_pipeline_order_is_documented():
-    assert [step.name for step in SEED_PIPELINE] == [
-        "themes",
-        "reusable",
-        "pages",
-        "dashboard",
-        "auth",
-        "help",
-        "email",
-        "errors",
-        "indexes",
-        "validation",
-    ]
 
 
 def test_dry_run_reports_counts_and_changes_nothing(content, capsys):

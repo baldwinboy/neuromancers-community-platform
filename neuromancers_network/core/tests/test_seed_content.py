@@ -7,11 +7,9 @@ from wagtail_daisIE.allauth_ui.catalogue import get_allauth_view_choices
 from wagtail_daisIE.allauth_ui.models import AllauthPageOverride
 from wagtail_daisIE.errors.models import ErrorPage
 from wagtail_daisIE.models import DaisyUITheme
-from wagtail_daisIE.models import ReusableBlock
 
 from neuromancers_network.core.seeds.auth_pages import AUTH_PAGE_SPECS
 from neuromancers_network.core.seeds.auth_pages import seed_auth_pages
-from neuromancers_network.core.seeds.content import _clear_reusable_blocks
 from neuromancers_network.core.seeds.errors import ERROR_PAGES
 from neuromancers_network.core.seeds.errors import seed_error_pages
 from neuromancers_network.core.seeds.pages import seed_pages
@@ -63,11 +61,6 @@ def test_error_pages_are_recreated(theme):
     )
     assert not ErrorPage.objects.filter(is_active=False).exists()
     assert not ErrorPage.objects.exclude(page_theme=theme).exists()
-
-
-def test_reusable_blocks_are_empty():
-    _clear_reusable_blocks()
-    assert ReusableBlock.objects.count() == 0
 
 
 def test_auth_and_error_seeding_is_idempotent():

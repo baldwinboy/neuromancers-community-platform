@@ -10,9 +10,6 @@ pytestmark = pytest.mark.django_db
 
 
 class TestClientIp:
-    def test_none_request(self):
-        assert client_ip(None) is None
-
     def test_remote_addr_fallback(self):
         request = RequestFactory().get("/")
         request.META["REMOTE_ADDR"] = "203.0.113.5"

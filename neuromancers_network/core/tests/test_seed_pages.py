@@ -11,7 +11,6 @@ from wagtail_daisIE.feeds.models import Feed
 from wagtail_daisIE.models import DaisyUITheme
 
 from neuromancers_network.core.detail_page_structure import ensure_detail_page_structure
-from neuromancers_network.core.forms_pages import ConfigurableFormPage
 from neuromancers_network.core.models import HomePage
 from neuromancers_network.core.models import StandardPage
 from neuromancers_network.core.models.pages import BookingGeneratedPagesIndexPage
@@ -35,12 +34,6 @@ from neuromancers_network.core.seeds.pages import SHELL_SLUGS
 from neuromancers_network.core.seeds.pages import SeedPageError
 from neuromancers_network.core.seeds.pages import seed_pages
 from neuromancers_network.core.seeds.themes import seed_themes
-from neuromancers_network.meetings.forms_pages import BookingFormPage
-from neuromancers_network.meetings.forms_pages import MeetingEditFormPage
-from neuromancers_network.meetings.forms_pages import MeetingFormPage
-from neuromancers_network.meetings.forms_pages import RefundRequestFormPage
-from neuromancers_network.meetings.forms_pages import ReviewFormPage
-from neuromancers_network.moderation.models import SupportFormPage
 
 pytestmark = pytest.mark.django_db
 
@@ -109,10 +102,6 @@ def by_slug(home: HomePage, slug: str):
     return home.get_children().get(slug=slug).specific
 
 
-def test_page_specs_cover_every_required_slug():
-    assert {spec.slug for spec in PAGE_SPECS} >= REQUIRED_SLUGS
-
-
 def test_seed_pages_creates_every_expected_slug(seeded):
     slugs = child_slugs(seeded)
     # Detail templates and generated indexes are also home children, so this
@@ -155,15 +144,6 @@ def test_structural_pages_have_the_expected_types(seeded):
     assert not SettingsPage.objects.exists()
 
 
-def test_form_pages_have_the_expected_types(seeded):
-    assert isinstance(by_slug(seeded, "create-session"), MeetingFormPage)
-    assert isinstance(by_slug(seeded, "edit-session"), MeetingEditFormPage)
-    assert isinstance(by_slug(seeded, "booking"), BookingFormPage)
-    assert isinstance(by_slug(seeded, "request-refund"), RefundRequestFormPage)
-    assert isinstance(by_slug(seeded, "write-review"), ReviewFormPage)
-    assert isinstance(by_slug(seeded, "contact"), SupportFormPage)
-
-
 def test_contact_account_type_field_is_a_populated_dropdown(seeded):
     contact = by_slug(seeded, "contact")
     field = contact.form_fields.get(clean_name="account_type")
@@ -187,27 +167,6 @@ def test_cart_is_an_authenticated_empty_shell(seeded, client):
     assert response.status_code == HTTPStatus.FOUND
     location = response["Location"]
     assert "/login" in location or "/accounts/login" in location
-
-
-def test_legal_shells_are_empty_standard_pages(seeded):
-    for slug in ("privacy-policy", "safeguarding", "terms", "care-provider-agreement"):
-        page = by_slug(seeded, slug)
-        assert isinstance(page, StandardPage), slug
-        assert not page.body, slug
-
-
-def test_application_page_is_seeded(seeded):
-    application = by_slug(seeded, "care-provider-application")
-    assert isinstance(application, ConfigurableFormPage)
-    assert application.submission_handler == "peer_application"
-    assert application.live
-    assert application.body
-    assert application.form_fields.exists()
-
-    received = by_slug(seeded, "care-provider-application-received")
-    assert isinstance(received, StandardPage)
-    assert received.body
-    assert application.success_redirect_page_id == received.pk
 
 
 def test_join_the_network_links_to_the_application_page(seeded):

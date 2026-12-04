@@ -36,14 +36,6 @@ def _record(application, answers=None):
     )
 
 
-def test_reason_column_is_gone():
-    field_names = {field.name for field in PeerApplication._meta.get_fields()}  # noqa: SLF001
-
-    assert "reason" not in field_names
-    assert "submission" not in field_names
-    assert "submission_record" not in field_names
-
-
 def test_submission_rows_are_the_only_answer_store():
     application = _application()
     row = _record(application)

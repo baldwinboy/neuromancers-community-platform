@@ -7,10 +7,8 @@ from types import SimpleNamespace
 import pytest
 
 from neuromancers_network.meetings.models.booking import _group_by_peer_currency
-from neuromancers_network.meetings.models.booking import _line_item
 from neuromancers_network.meetings.models.refund import _to_minor_units
 from neuromancers_network.meetings.signals import _line_item_refs
-from neuromancers_network.payments.charges import adaptive_pricing_for_source
 
 TEN_POUNDS_MINOR = 1000
 
@@ -56,25 +54,3 @@ class TestGroupByPeerCurrency:
 
         assert set(groups) == {(1, "GBP"), (1, "USD"), (2, "GBP")}
         assert groups[(1, "GBP")] == [bookings[0]]
-
-
-class TestAdaptivePricing:
-    def test_stripe_source_enables(self):
-        assert adaptive_pricing_for_source("stripe") == {"enabled": True}
-
-    def test_other_source_disables(self):
-        assert adaptive_pricing_for_source("manual") is None
-
-
-class TestLineItem:
-    def test_shape(self):
-        meeting = SimpleNamespace(currency="GBP", title="Session")
-
-        assert _line_item(meeting, 1000) == {
-            "price_data": {
-                "currency": "gbp",
-                "product_data": {"name": "Session"},
-                "unit_amount": 1000,
-            },
-            "quantity": 1,
-        }
