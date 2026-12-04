@@ -32,6 +32,15 @@ def test_seed_creates_both_themes_with_one_row_per_relation():
             rows = getattr(theme, relation).all()
             assert rows.count() == 1, f"{name}: {relation}"
 
+    # A second pass must not duplicate or drop anything.
+    seed_themes(force=True)
+
+    for name in ("neuromancers", "Other Mode"):
+        theme = _theme(name)
+        for relation in SINGLE_ROW:
+            rows = getattr(theme, relation).all()
+            assert rows.count() == 1, f"{name}: {relation}"
+
 
 def test_neuromancers_carries_its_fonts_and_cdns():
     seed_themes(force=True)

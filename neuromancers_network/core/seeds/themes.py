@@ -116,9 +116,15 @@ def _single_row(theme, relation: str, values: dict[str, Any]) -> None:
     row = model.objects.filter(theme=theme).order_by("sort_order", "pk").first()
     if row is None:
         row = model(theme=theme)
-    if _apply(row, values):
-        row.save()
-    model.objects.filter(theme=theme).exclude(pk=row.pk).delete()
+    _apply(row, values)
+    # Always save: a relation whose values already match the model defaults
+    # (effects, for one) would otherwise stay unsaved and have no pk.
+    row.save()
+
+    surplus = model.objects.filter(theme=theme)
+    if row.pk is not None:
+        surplus = surplus.exclude(pk=row.pk)
+    surplus.delete()
 
 
 def _clear_children(manager, model) -> None:
