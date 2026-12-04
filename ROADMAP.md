@@ -3025,8 +3025,8 @@ Compare the baseline with the actual results and reject regressions.
 | SEED-1 | Add `Feed.title` upstream and bump the dependency | Done | — |
 | SEED-2 | Introduce the shared seed package and content-column helpers | Done | — |
 | SEED-3 | Add the destructive `reset_content` command | Done | SEED-2 |
-| SEED-4 | Seed both DaisyUI themes | Blocked | SEED-2 |
-| SEED-5 | Rewrite feed definitions with title/name and fixed IDs | Blocked | SEED-1, SEED-2 |
+| SEED-4 | Seed both DaisyUI themes | Done | SEED-2 |
+| SEED-5 | Rewrite feed definitions with title/name and fixed IDs | Done | SEED-1, SEED-2 |
 | SEED-6 | Rewrite the page tree and retire legacy pages | Blocked | SEED-2, SEED-5 |
 | SEED-7 | Seed the Care Provider Application and success page | Blocked | SEED-6 |
 | SEED-8 | Seed the missing booking form | Blocked | SEED-6 |
@@ -3156,7 +3156,7 @@ Rebuild the indexes with `call_command("rebuild_references_index")` and `call_co
 
 ## SEED-4 — Seed both DaisyUI themes
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** SEED-2
 **Blocks:** SEED-11, SEED-13
 
@@ -3166,18 +3166,18 @@ As a maintainer, I want both current themes to exist after a reset so that page 
 
 ### Acceptance criteria
 
-- [ ] The theme snapshot is committed as `neuromancers_network/core/seeds/data/themes.json`, extracted from the backup dump by the prerequisite handover below. The seeder never reads the dump at runtime.
-- [ ] `neuromancers` is seeded as the default light theme.
-- [ ] `Other Mode` is seeded as the dark theme. The snapshot records it as `color_scheme="dark"` with `prefers_dark=False`; seed that value rather than inventing `prefers_dark=True`, which would change which theme browsers pick automatically.
-- [ ] Both themes recreate their colours, backgrounds, effects, radii and sizes from the committed fixture.
-- [ ] Each theme gets its `background` row even though the snapshot has no background layers: seed an empty layer list rather than skipping the row.
-- [ ] `Other Mode` has no `fonts` row and no CDNs in the snapshot; the seeder falls back to the model defaults (`1rem`, `1.5`, no families) instead of failing.
-- [ ] `neuromancers` recreates the Handjet and Atkinson Hyperlegible font CDN entries and roles.
-- [ ] Theme seeding is idempotent and uses `update_or_create` by theme name.
-- [ ] Child rows are reconciled, not appended: `0003_seed_chrome` already created one empty row per relation, so each relation is updated in place to keep the admin `max_num=1` constraint satisfied.
-- [ ] No page or email is seeded before the default theme exists.
-- [ ] `seed_theme` is available as a standalone command.
-- [ ] Tests assert both themes and their required child rows exist.
+- [x] The theme snapshot is committed as `neuromancers_network/core/seeds/data/themes.json`, extracted from the backup dump by the prerequisite handover below. The seeder never reads the dump at runtime.
+- [x] `neuromancers` is seeded as the default light theme.
+- [x] `Other Mode` is seeded as the dark theme. The snapshot records it as `color_scheme="dark"` with `prefers_dark=False`; seed that value rather than inventing `prefers_dark=True`, which would change which theme browsers pick automatically.
+- [x] Both themes recreate their colours, backgrounds, effects, radii and sizes from the committed fixture.
+- [x] Each theme gets its `background` row even though the snapshot has no background layers: seed an empty layer list rather than skipping the row.
+- [x] `Other Mode` has no `fonts` row and no CDNs in the snapshot; the seeder falls back to the model defaults (`1rem`, `1.5`, no families) instead of failing.
+- [x] `neuromancers` recreates the Handjet and Atkinson Hyperlegible font CDN entries and roles.
+- [x] Theme seeding is idempotent and uses `update_or_create` by theme name.
+- [x] Child rows are reconciled, not appended: `0003_seed_chrome` already created one empty row per relation, so each relation is updated in place to keep the admin `max_num=1` constraint satisfied.
+- [x] No page or email is seeded before the default theme exists.
+- [x] `seed_theme` is available as a standalone command.
+- [x] Tests assert both themes and their required child rows exist.
 
 ### Snapshot findings
 
@@ -3252,7 +3252,7 @@ If the dump cannot be restored, stop and escalate: falling back to DaisyUI defau
 
 ## SEED-5 — Rewrite feed definitions with title/name and fixed IDs
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** SEED-1, SEED-2
 **Blocks:** SEED-6, SEED-13
 
@@ -3262,9 +3262,9 @@ As a member, I want one coherent, human-readable set of feeds so that listings s
 
 ### Acceptance criteria
 
-- [ ] Feed specs are defined once in `core/seeds/feeds.py`; `seed_pages` and `seed_dashboard` no longer duplicate feed lists.
-- [ ] Every feed has an explicit Title Case `title` and a slugified `name`.
-- [ ] The following feeds exist:
+- [x] Feed specs are defined once in `core/seeds/feeds.py`; `seed_pages` and `seed_dashboard` no longer duplicate feed lists.
+- [x] Every feed has an explicit Title Case `title` and a slugified `name`.
+- [x] The following feeds exist:
   - Care Providers / `care-providers`
   - Sessions / `sessions`
   - My Bookings / `my-bookings`
@@ -3280,16 +3280,16 @@ As a member, I want one coherent, human-readable set of feeds so that listings s
   - Host Refunds / `host-refunds`
   - Blocked Members / `blocked-members`
   - Peer Application Questions / `peer-application-questions`
-- [ ] `Published Meetings`, `bookings-upcoming`, `reviews-published`, `notifications-user`, old `host_*` feeds and `payment-history` are not seeded.
-- [ ] `unpaid-bookings` is seeded by CART-1.
-- [ ] A support feed is seeded by SUP-2 if the support index uses one.
-- [ ] `peer-application-questions` is seeded explicitly: the application page's additional-information section references it by name, so it must never fall back to a missing feed.
-- [ ] `Care Providers` is created first and has `pk == 1` after reset.
-- [ ] The Care Providers card uses profile picture, `display_title`, username, truncated bio, tags, languages, countries and a dynamic profile link.
-- [ ] All `{{ ... }}` destinations use `link_dynamic`.
-- [ ] Listing feeds use grid cards with images and `max_lines` truncation.
-- [ ] Account and notification feeds use list layouts.
-- [ ] Tests assert title/name mapping, `pk == 1`, no kebab titles and no `link_url` values containing `{{ ... }}`.
+- [x] `Published Meetings`, `bookings-upcoming`, `reviews-published`, `notifications-user`, old `host_*` feeds and `payment-history` are not seeded.
+- [x] `unpaid-bookings` is seeded by CART-1.
+- [x] A support feed is seeded by SUP-2 if the support index uses one.
+- [x] `peer-application-questions` is seeded explicitly: the application page's additional-information section references it by name, so it must never fall back to a missing feed.
+- [x] `Care Providers` is created first and has `pk == 1` after reset.
+- [x] The Care Providers card uses profile picture, `display_title`, username, truncated bio, tags, languages, countries and a dynamic profile link.
+- [x] All `{{ ... }}` destinations use `link_dynamic`.
+- [x] Listing feeds use grid cards with images and `max_lines` truncation.
+- [x] Account and notification feeds use list layouts.
+- [x] Tests assert title/name mapping, `pk == 1`, no kebab titles and no `link_url` values containing `{{ ... }}`.
 
 ### Expected file changes
 

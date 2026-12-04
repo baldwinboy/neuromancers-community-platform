@@ -393,6 +393,7 @@ def _ensure_feed(spec: FeedSpec, *, force: bool) -> Feed:
             "page_size": 6,
             "infinite": False,
             "empty_message": "Nothing to show yet.",
+            "layout": spec.layout,
             "item": stream_data(spec.item_design()),
         },
     )
@@ -400,6 +401,7 @@ def _ensure_feed(spec: FeedSpec, *, force: bool) -> Feed:
         feed.title = spec.title
         feed.context_model = spec.context_model
         feed.order_by = "-created_at"
+        feed.layout = spec.layout
         feed.item = stream_data(spec.item_design())
         feed.save()
     return feed
@@ -626,7 +628,7 @@ def _page_body(slug: str) -> list[dict]:  # noqa: PLR0911
     if slug == "my-bookmarks":
         return [
             _header_block("Care providers"),
-            _feed_block("bookmarked-peers"),
+            _feed_block("bookmarked-care-providers"),
             _header_block("Meetings"),
             _feed_block("bookmarked-meetings"),
         ]

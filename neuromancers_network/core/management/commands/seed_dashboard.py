@@ -16,6 +16,7 @@ from neuromancers_network.core.seeds.compose import page_button as _page_button
 from neuromancers_network.core.seeds.compose import tab as _tab
 from neuromancers_network.core.seeds.compose import text as _text
 from neuromancers_network.core.seeds.compose import url_link as _url_button
+from neuromancers_network.core.seeds.feeds import LIST
 from neuromancers_network.core.seeds.feeds import AccountFeedSpec
 from neuromancers_network.core.seeds.feeds import account_feeds
 
@@ -197,12 +198,14 @@ def _ensure_feed(spec: AccountFeedSpec, *, force: bool) -> Feed:
             "page_size": 9,
             "infinite": False,
             "empty_message": "Nothing to show yet.",
+            "layout": LIST,
         },
     )
     if created or force:
         feed.title = spec.title
         feed.context_model = spec.context_model
         feed.order_by = "-created_at"
+        feed.layout = LIST
         feed.save()
     return feed
 

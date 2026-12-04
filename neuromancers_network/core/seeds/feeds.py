@@ -2,22 +2,41 @@
 
 One spec table so the two seeders never keep divergent lists. The order is
 significant: ``care-providers`` is created first and owns ``pk == 1`` after a
-content reset.
+content reset, so it must stay at the head of :data:`PAGE_FEEDS`.
+
+Every feed has a Title Case ``title`` for the CMS and a slugified ``name`` used
+by templates, feed blocks and the context bindings.
 
 ``FeedSpec`` describes a page feed with its item design. ``AccountFeedSpec``
-describes a Dashboard shortcut feed that only needs a title and context model.
+describes a Dashboard shortcut feed that only needs a title and context model —
+it is never a second copy of a page feed.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from dataclasses import field
+from typing import TYPE_CHECKING
+from typing import Any
 
 from neuromancers_network.core.seeds.blocks import block
 from neuromancers_network.core.seeds.blocks import default_design
 from neuromancers_network.core.seeds.blocks import link_destination
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
-#: Feeds are seeded in this order; ``care-providers`` must stay first.
+#: Item layouts. Listing feeds render as grid cards, account and notification
+#: feeds as a list.
+GRID = "grid"
+LIST = "list"
+
+#: Fields shown for the Care Providers card.
+CARE_PROVIDER_HEADER = "{{ peer_profile.display_title }}"
+CARE_PROVIDER_TEXT = "{{ peer_profile.bio }}"
+CARE_PROVIDER_URL = "{{ peer_profile.url }}"
+
+
 @dataclass(frozen=True)
 class FeedSpec:
     """One seeded feed."""
@@ -30,6 +49,9 @@ class FeedSpec:
     url: str
     actions: tuple[tuple[str, str, str], ...] = ()
     receipt: bool = False
+    layout: str = GRID
+    max_lines: int | None = 3
+    preview: Callable[[], list[dict]] | None = field(default=None, repr=False)
 
     def as_legacy_tuple(self) -> tuple[str, str, str, str, str]:
         """Return the pre-spec ``(name, model, header, text, url)`` shape."""
@@ -43,6 +65,8 @@ class FeedSpec:
 
     def item_design(self) -> list[dict]:
         """Return the ``Feed.item`` stream for this feed."""
+        if self.preview is not None:
+            return self.preview()
         return feed_card(
             self.header,
             self.text,
@@ -50,15 +74,8 @@ class FeedSpec:
             actions=[(action, label) for action, label, _ in self.actions],
             actions_target=_single_target(self.actions),
             receipt=self.receipt,
+            max_lines=self.max_lines,
         )
-
-
-def _single_target(actions: tuple[tuple[str, str, str], ...]) -> str:
-    targets = {target for _, _, target in actions if target}
-    if len(targets) > 1:
-        message = f"Feed actions use conflicting targets: {sorted(targets)!r}"
-        raise ValueError(message)
-    return targets.pop() if targets else ""
 
 
 @dataclass(frozen=True)
@@ -68,6 +85,14 @@ class AccountFeedSpec:
     name: str
     context_model: str
     title: str
+
+
+def _single_target(actions: tuple[tuple[str, str, str], ...]) -> str:
+    targets = {target for _, _, target in actions if target}
+    if len(targets) > 1:
+        message = f"Feed actions use conflicting targets: {sorted(targets)!r}"
+        raise ValueError(message)
+    return targets.pop() if targets else ""
 
 
 def _button(
@@ -110,6 +135,37 @@ def _feed_action(action: str, text: str, target: str) -> dict:
     )
 
 
+def _avatar(url: str) -> dict:
+    """Return an inline image block bound to a dynamic profile picture URL."""
+    return block(
+        "image",
+        {
+            "image": {"type": "link_dynamic", "value": url},
+            "design": default_design(),
+            "audience": {},
+        },
+    )
+
+
+def _text(value: str, *, max_lines: int | None = None) -> dict:
+    design = default_design()
+    if max_lines:
+        design["max_lines"] = max_lines
+    return block("text", {"text": value, "design": design, "audience": {}})
+
+
+def _tag_badges(source: str) -> dict:
+    """Return a badge row bound to a dynamic tag list."""
+    return block(
+        "text",
+        {
+            "text": source,
+            "design": default_design(),
+            "audience": {},
+        },
+    )
+
+
 def feed_card(  # noqa: PLR0913
     header: str,
     text: str,
@@ -118,15 +174,24 @@ def feed_card(  # noqa: PLR0913
     actions: list[tuple[str, str]] | None = None,
     actions_target: str = "",
     receipt: bool = False,
+    max_lines: int | None = None,
+    image: dict | None = None,
+    extras: list[dict] | None = None,
 ) -> list[dict]:
-    """Return a one-card feed item showing a header, text and links."""
-    content = [
-        block(
-            "header",
-            {"text": header, "design": default_design(), "audience": {}},
-        ),
-        block("text", {"text": text, "design": default_design(), "audience": {}}),
-    ]
+    """Return a one-card feed item showing an optional image, text and links."""
+    content = []
+    if image is not None:
+        content.append(image)
+    content.extend(
+        [
+            block(
+                "header",
+                {"text": header, "design": default_design(), "audience": {}},
+            ),
+            _text(text, max_lines=max_lines),
+        ],
+    )
+    content.extend(extras or [])
     if url:
         content.append(_button("View", url=url))
     if receipt:
@@ -148,6 +213,27 @@ def feed_card(  # noqa: PLR0913
     ]
 
 
+def care_provider_card() -> list[dict]:
+    """Return the Care Providers card.
+
+    Profile picture, title, tag badges, languages, countries and the profile
+    link are all dynamic bindings, so each card resolves the member's own
+    values. The bio is clamped to three lines.
+    """
+    return feed_card(
+        CARE_PROVIDER_HEADER,
+        CARE_PROVIDER_TEXT,
+        CARE_PROVIDER_URL,
+        max_lines=3,
+        image=_avatar("{{ peer_profile.user.user_profile.profile_picture_url }}"),
+        extras=[
+            _tag_badges("{{ peer_profile.tags }}"),
+            _text("Languages: {{ peer_profile.languages }}"),
+            _text("Countries: {{ peer_profile.countries }}"),
+        ],
+    )
+
+
 def feed_block(name: str, *, audience_keys: list[str] | None = None) -> dict | None:
     """Return a feed block for the feed *name*, or ``None`` when it is absent."""
     from wagtail_daisIE.feeds.models import Feed  # noqa: PLC0415
@@ -165,8 +251,18 @@ def feed_block(name: str, *, audience_keys: list[str] | None = None) -> dict | N
     )
 
 
-#: The page feeds, in creation order. ``care-providers`` must stay first.
+#: Page feeds in creation order. ``care-providers`` must stay first so it owns
+#: ``pk == 1`` when feeds are recreated from an empty table.
 PAGE_FEEDS: tuple[FeedSpec, ...] = (
+    FeedSpec(
+        name="care-providers",
+        context_model="peer_profile",
+        title="Care Providers",
+        header=CARE_PROVIDER_HEADER,
+        text=CARE_PROVIDER_TEXT,
+        url=CARE_PROVIDER_URL,
+        preview=care_provider_card,
+    ),
     FeedSpec(
         name="sessions",
         context_model="meeting",
@@ -176,29 +272,27 @@ PAGE_FEEDS: tuple[FeedSpec, ...] = (
         url="{{ meeting.url }}",
     ),
     FeedSpec(
-        name="care-providers",
-        context_model="peer_profile",
-        title="Care Providers",
-        header="{{ peer_profile.display_title }}",
-        text="{{ peer_profile.bio }}",
-        url="{{ peer_profile.url }}",
-    ),
-    FeedSpec(
         name="my-bookings",
         context_model="my_bookings",
         title="My Bookings",
         header="{{ my_bookings.meeting.title }}",
-        text="{{ my_bookings.url }}",
-        url="",
+        text="{{ my_bookings.status }} — {{ my_bookings.total_amount }} "
+        "{{ my_bookings.currency }}",
+        url="{{ my_bookings.url }}",
         receipt=True,
+        layout=LIST,
+        max_lines=None,
     ),
     FeedSpec(
         name="host-bookings",
         context_model="host_bookings",
         title="Host Bookings",
         header="{{ host_bookings.meeting.title }}",
-        text="{{ host_bookings.url }}",
-        url="",
+        text="{{ host_bookings.status }} — {{ host_bookings.total_amount }} "
+        "{{ host_bookings.currency }}",
+        url="{{ host_bookings.url }}",
+        layout=LIST,
+        max_lines=None,
     ),
     FeedSpec(
         name="my-refunds",
@@ -207,6 +301,8 @@ PAGE_FEEDS: tuple[FeedSpec, ...] = (
         header="{{ my_refunds.reason }}",
         text="{{ my_refunds.status }}",
         url="{{ my_refunds.url }}",
+        layout=LIST,
+        max_lines=None,
     ),
     FeedSpec(
         name="my-reviews",
@@ -215,6 +311,8 @@ PAGE_FEEDS: tuple[FeedSpec, ...] = (
         header="{{ my_authored_reviews.rating }}",
         text="{{ my_authored_reviews.comment }}",
         url="{{ my_authored_reviews.url }}",
+        layout=LIST,
+        max_lines=None,
     ),
     FeedSpec(
         name="provider-reviews",
@@ -229,9 +327,9 @@ PAGE_FEEDS: tuple[FeedSpec, ...] = (
         ),
     ),
     FeedSpec(
-        name="bookmarked-peers",
+        name="bookmarked-care-providers",
         context_model="bookmarked_peer",
-        title="Bookmarked Peers",
+        title="Bookmarked Care Providers",
         header="{{ bookmarked_peer.display_title }}",
         text="{{ bookmarked_peer.bio }}",
         url="{{ bookmarked_peer.url }}",
@@ -251,6 +349,8 @@ PAGE_FEEDS: tuple[FeedSpec, ...] = (
         header="{{ notification.title }}",
         text="{{ notification.body }}",
         url="",
+        layout=LIST,
+        max_lines=None,
     ),
     FeedSpec(
         name="host-meetings",
@@ -265,6 +365,8 @@ PAGE_FEEDS: tuple[FeedSpec, ...] = (
             ("meetings.archive", "Archive", "{{ host_meeting.pk }}"),
             ("meetings.delete", "Delete", "{{ host_meeting.pk }}"),
         ),
+        layout=LIST,
+        max_lines=None,
     ),
     FeedSpec(
         name="host-requests",
@@ -277,6 +379,8 @@ PAGE_FEEDS: tuple[FeedSpec, ...] = (
             ("bookings.approve", "Approve", "{{ host_request.pk }}"),
             ("bookings.reject", "Reject", "{{ host_request.pk }}"),
         ),
+        layout=LIST,
+        max_lines=None,
     ),
     FeedSpec(
         name="host-refunds",
@@ -285,6 +389,8 @@ PAGE_FEEDS: tuple[FeedSpec, ...] = (
         header="{{ host_refund.reason }}",
         text="{{ host_refund.status }}",
         url="",
+        layout=LIST,
+        max_lines=None,
     ),
     FeedSpec(
         name="peer-application-questions",
@@ -293,6 +399,8 @@ PAGE_FEEDS: tuple[FeedSpec, ...] = (
         header="{{ peer_application_question.question }}",
         text="{{ peer_application_question.answer }}",
         url="",
+        layout=LIST,
+        max_lines=None,
     ),
 )
 
@@ -302,13 +410,13 @@ ACCOUNT_FEED_NAMES: tuple[str, ...] = (
     "my-bookings",
     "host-bookings",
     "my-refunds",
-    "bookmarked-peers",
+    "bookmarked-care-providers",
     "bookmarked-meetings",
 )
 
 #: Account feeds that only the Dashboard seeds.
 EXTRA_ACCOUNT_FEEDS: tuple[AccountFeedSpec, ...] = (
-    AccountFeedSpec("blocked-users", "blocked_user", "Blocked Users"),
+    AccountFeedSpec("blocked-members", "blocked_user", "Blocked Members"),
 )
 
 
@@ -322,4 +430,30 @@ def account_feeds() -> tuple[AccountFeedSpec, ...]:
     return shared + EXTRA_ACCOUNT_FEEDS
 
 
-ALL_FEEDS = PAGE_FEEDS + EXTRA_ACCOUNT_FEEDS
+ALL_FEEDS: tuple[FeedSpec | AccountFeedSpec, ...] = PAGE_FEEDS + EXTRA_ACCOUNT_FEEDS
+
+#: Feeds that must never be seeded. They are either retired or owned by another
+#: story (``unpaid-bookings`` belongs to CART-1, the support feed to SUP-2).
+RETIRED_FEED_NAMES: frozenset[str] = frozenset(
+    {
+        "published-meetings",
+        "bookings-upcoming",
+        "reviews-published",
+        "notifications-user",
+        "payment-history",
+        "bookmarked-peers",
+        "blocked-users",
+    },
+)
+
+
+def spec_values(spec: FeedSpec | AccountFeedSpec) -> dict[str, Any]:
+    """Return the ``Feed`` column values a spec owns."""
+    if isinstance(spec, AccountFeedSpec):
+        return {"title": spec.title, "context_model": spec.context_model}
+    return {
+        "title": spec.title,
+        "context_model": spec.context_model,
+        "layout": spec.layout,
+        "item": spec.item_design(),
+    }
