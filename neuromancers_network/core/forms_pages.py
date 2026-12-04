@@ -18,7 +18,10 @@ from wagtail import blocks
 from wagtail.admin.panels import FieldPanel
 from wagtail.fields import StreamField
 from wagtail_daisIE.base_blocks import ThemedBlock
+from wagtail_daisIE.base_blocks.compact import DaisieStreamBlock
 from wagtail_daisIE.blocks.content import ALL_CONTENT_BLOCKS
+from wagtail_daisIE.blocks.layout import ColumnBlock
+from wagtail_daisIE.blocks.palettes import get_palette
 from wagtail_daisIE.forms.blocks import FormContentBlock
 from wagtail_daisIE.forms.blocks import FormFieldBlock
 from wagtail_daisIE.forms.fields import DaisieFormField
@@ -61,14 +64,39 @@ class FormFieldWrapperBlock(ThemedBlock):
         return context
 
 
-class ProjectFormContentBlock(FormContentBlock):
-    """Form body that accepts both plain and padded bound fields."""
+class ProjectColumnContentBlock(DaisieStreamBlock):
+    """Column content that also accepts the page's placed form fields."""
 
     def __init__(self, *args, **kwargs):
         kwargs.setdefault(
             "local_blocks",
             [
-                *ALL_CONTENT_BLOCKS,
+                *get_palette("column_content"),
+                (FORM_FIELD_BLOCK_TYPE, FormFieldBlock()),
+                (FORM_FIELD_WRAPPER_BLOCK_TYPE, FormFieldWrapperBlock()),
+            ],
+        )
+        super().__init__(*args, **kwargs)
+
+
+class ProjectColumnBlock(ColumnBlock):
+    """A column that can contain ``form_field`` and ``form_field_wrapper``."""
+
+    content = ProjectColumnContentBlock()
+
+
+class ProjectFormContentBlock(FormContentBlock):
+    """Form body that accepts both plain and padded bound fields."""
+
+    def __init__(self, *args, **kwargs):
+        entries = [
+            (name, ProjectColumnBlock() if name == "column" else child)
+            for name, child in ALL_CONTENT_BLOCKS
+        ]
+        kwargs.setdefault(
+            "local_blocks",
+            [
+                *entries,
                 (FORM_FIELD_BLOCK_TYPE, FormFieldBlock()),
                 (FORM_FIELD_WRAPPER_BLOCK_TYPE, FormFieldWrapperBlock()),
             ],

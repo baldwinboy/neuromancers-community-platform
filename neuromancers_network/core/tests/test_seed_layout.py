@@ -76,6 +76,7 @@ def seeded(home):
     seed_themes()
     seed_pages(force=True)
     seed_dashboard(force=True)
+    home.refresh_from_db()
     return home
 
 
@@ -131,6 +132,7 @@ def test_column_design_is_standard(seeded):
 
 
 def _bodies(home):
+    yield "home", home.body
     for spec in PAGE_SPECS:
         if spec.slug in EMPTY_BODY_SLUGS:
             continue
@@ -146,14 +148,14 @@ def test_no_unintended_colour_or_background(seeded):
     for slug, body in _bodies(seeded):
         for value in _dicts(body):
             background = value.get("background")
-            assert background in (None, "", [], {}), f"{slug}: {background!r}"
+            assert not background, f"{slug}: {background!r}"
             typography = value.get("typography")
             if isinstance(typography, dict):
                 assert not typography.get("text_color"), slug
 
 
 def test_home_page_background_is_empty(seeded):
-    assert seeded.page_background == []
+    assert not seeded.page_background
 
 
 def test_nested_form_fields_are_found(seeded):
@@ -167,7 +169,6 @@ def test_nested_form_fields_are_found(seeded):
 
 def test_nested_duplicate_is_rejected(seeded):
     from neuromancers_network.core.seeds.compose import form_field_wrapper  # noqa: PLC0415
-    from neuromancers_network.core.seeds.compose import stack  # noqa: PLC0415
 
     page = _page(seeded, "care-provider-application")
     page.body = stream_data(
@@ -176,8 +177,8 @@ def test_nested_duplicate_is_rejected(seeded):
                 "type": "column",
                 "value": {
                     "content": [
-                        stack([form_field_wrapper("name")]),
-                        stack([form_field_wrapper("name")]),
+                        form_field_wrapper("name"),
+                        form_field_wrapper("name"),
                     ],
                     "design": {},
                     "alignment": {},

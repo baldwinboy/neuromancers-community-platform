@@ -20,7 +20,6 @@ from neuromancers_network.core.seeds.blocks import stream_data
 from neuromancers_network.core.seeds.compose import action_form
 from neuromancers_network.core.seeds.compose import form_field_wrapper
 from neuromancers_network.core.seeds.compose import header
-from neuromancers_network.core.seeds.compose import stack
 from neuromancers_network.core.seeds.compose import text
 from neuromancers_network.core.seeds.feeds import feed_block
 from neuromancers_network.core.seeds.peer_application.loader import (
@@ -168,38 +167,46 @@ def _intro_blocks(spec: dict) -> list[dict]:
     return blocks
 
 
-def _section_blocks(section: dict) -> list[dict]:
+def _section_blocks(section: dict, *, audience_keys: list[str]) -> list[dict]:
     blocks: list[dict] = []
     for item in section["blocks"]:
         block_type = item["type"]
         if block_type == "header":
-            blocks.append(header(item["text"]))
+            blocks.append(header(item["text"], audience_keys=audience_keys))
         elif block_type == "text":
-            blocks.append(text(item["text"]))
+            blocks.append(text(item["text"], audience_keys=audience_keys))
         elif block_type == "fields":
-            blocks.extend(form_field_wrapper(name) for name in item["names"])
+            blocks.extend(
+                form_field_wrapper(name, audience_keys=audience_keys)
+                for name in item["names"]
+            )
         elif block_type == "feed":
-            feed = feed_block(item["feed"])
+            feed = feed_block(item["feed"], audience_keys=audience_keys)
             if feed is None:
                 message = f"Application section feed {item['feed']!r} is missing."
                 raise FormSeedError(message)
             blocks.append(feed)
         elif block_type == "action_form":
             blocks.append(
-                action_form(item["action"], item.get("button_text", "")),
+                action_form(
+                    item["action"],
+                    item.get("button_text", ""),
+                    audience_keys=audience_keys,
+                ),
             )
     return blocks
 
 
 def _application_body(spec: dict) -> list[dict]:
-    sections = [
-        stack(
-            _section_blocks(section),
-            audience_keys=[section["audience"]],
+    blocks = _intro_blocks(spec)
+    for section in spec["sections"]:
+        blocks.extend(
+            _section_blocks(
+                section,
+                audience_keys=[section["audience"]],
+            ),
         )
-        for section in spec["sections"]
-    ]
-    return [content_column([*_intro_blocks(spec), *sections])]
+    return [content_column(blocks)]
 
 
 def _success_body(spec: dict) -> list[dict]:

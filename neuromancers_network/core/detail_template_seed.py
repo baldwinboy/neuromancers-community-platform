@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from neuromancers_network.core.seeds.blocks import content_column
+from neuromancers_network.core.seeds.blocks import link_destination
 
 
 def _as_stream_data(value):
@@ -61,7 +62,7 @@ def _button(text: str, url: str) -> dict:
         "type": "button",
         "value": {
             "text": text,
-            "destination": [{"type": "link_url", "value": url}],
+            "destination": [link_destination(url)],
             "open_in_new_tab": False,
             "icon": "",
             "icon_after": True,

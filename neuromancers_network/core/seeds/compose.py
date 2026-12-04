@@ -214,6 +214,19 @@ def action(
     )
 
 
+def layout_item(content: list[dict], *, audience_keys: AudienceKeys = None) -> dict:
+    """Return one layout item, optionally limited to an audience."""
+    return block(
+        "layout_item",
+        {
+            "content": content,
+            "design": default_design(),
+            "audience": _audience(audience_keys),
+            "visibility": {},
+        },
+    )
+
+
 def action_form(
     action_key: str,
     button_text: str = "",
@@ -221,26 +234,24 @@ def action_form(
     audience_keys: AudienceKeys = None,
 ) -> dict:
     """Return an inline action form with a submit button."""
-    return stack(
-        [
-            block(
-                "action_form",
-                {
-                    "action": action_key,
-                    "target_expression": "",
-                    "fields": [],
-                    "button": _button_design() | {"text": button_text},
-                    "behaviour": "inline",
-                    "confirmation": [],
-                    "container_design": {},
-                    "fields_layout": {},
-                    "field_wrapper_layout": {},
-                    "visibility": {},
-                },
-            ),
-        ],
-        audience_keys=audience_keys,
+    form_block = block(
+        "action_form",
+        {
+            "action": action_key,
+            "target_expression": "",
+            "fields": [],
+            "button": _button_design() | {"text": button_text},
+            "behaviour": "inline",
+            "confirmation": [],
+            "container_design": {},
+            "fields_layout": {},
+            "field_wrapper_layout": {},
+            "visibility": {},
+        },
     )
+    if audience_keys:
+        return layout_item([form_block], audience_keys=audience_keys)
+    return form_block
 
 
 def form_field_wrapper(field_name: str, *, audience_keys: AudienceKeys = None) -> dict:

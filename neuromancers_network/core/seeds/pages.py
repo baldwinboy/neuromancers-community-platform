@@ -45,8 +45,6 @@ from neuromancers_network.core.seeds.compose import button as _button_block
 from neuromancers_network.core.seeds.compose import header as _header_block
 from neuromancers_network.core.seeds.compose import page_button as _page_button
 from neuromancers_network.core.seeds.compose import rich_text as _rich_text_block
-from neuromancers_network.core.seeds.compose import tab as _tab
-from neuromancers_network.core.seeds.compose import tabs as _tabs_block
 from neuromancers_network.core.seeds.compose import text as _text_block
 from neuromancers_network.core.seeds.feeds import feed_block as _feed_block
 from neuromancers_network.core.seeds.feeds import seed_page_feeds
@@ -354,7 +352,7 @@ def _ensure_join_the_network_page(
 def _home_card(html: str, *, centered: bool = False) -> dict:
     design = {"typography": {"text_align": "text-center"}} if centered else {}
     return {
-        "type": "card",
+        "type": "inline_card",
         "value": {
             "content": [
                 {
@@ -363,7 +361,6 @@ def _home_card(html: str, *, centered: bool = False) -> dict:
                 },
             ],
             "design": {},
-            "alignment": {},
             "audience": {},
         },
     }
@@ -473,22 +470,14 @@ def _page_body_blocks(slug: str) -> list[dict]:  # noqa: PLR0911
         }
         return [_header_block(titles[slug])]
     if slug == "sessions":
-        return [
-            _tabs_block(
-                [
-                    _tab(
-                        "Sessions View",
-                        "sessions",
-                        _compact([_feed_block("sessions")]),
-                    ),
-                    _tab(
-                        "Provider View",
-                        "providers",
-                        _compact([_feed_block("care-providers")]),
-                    ),
-                ],
-            ),
-        ]
+        return _compact(
+            [
+                _header_block("Sessions"),
+                _feed_block("sessions"),
+                _header_block("Care Providers"),
+                _feed_block("care-providers"),
+            ],
+        )
     if slug == "my-bookings":
         return _compact(
             [

@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import logging
+from datetime import date
+from datetime import datetime
+from datetime import time
+from decimal import Decimal
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 from typing import Any
 from urllib.parse import urlparse
+from uuid import UUID
 
 from django.db import transaction
 from django.utils import timezone
@@ -118,6 +123,19 @@ def answer_items(
     return items
 
 
+def _json_safe(value: Any) -> Any:
+    """Return a JSON-serialisable copy of a form-data value."""
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    if isinstance(value, (datetime, date, time)):
+        return value.isoformat()
+    if isinstance(value, (Decimal, UUID)):
+        return str(value)
+    return value
+
+
 def record_submission(  # noqa: PLR0913
     application,
     *,
@@ -143,7 +161,7 @@ def record_submission(  # noqa: PLR0913
         application=application,
         kind=kind,
         schema=schema,
-        answers=answers,
+        answers=_json_safe(answers),
         submitted_by=submitted_by,
         form_submission=form_submission,
         submit_time=submit_time or timezone.now(),

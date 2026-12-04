@@ -88,11 +88,16 @@ def test_application_body_is_one_column_with_intro_and_sections(seeded):
 def test_application_sections_carry_the_yaml_audiences(seeded):
     spec = load_peer_application_seed()["application"]
     expected = [section["audience"] for section in spec["sections"]]
-    actual = [
-        list(node.value["audience"]["audience"])
-        for node in _walk(_application(seeded).body)
-        if node.block_type == "stack" and node.value["audience"]["audience"]
-    ]
+
+    actual: list[list[str]] = []
+    for node in _walk(_application(seeded).body):
+        value = node.value
+        if not hasattr(value, "get"):
+            continue
+        keys = list((value.get("audience") or {}).get("audience") or [])
+        if keys and keys not in actual:
+            actual.append(keys)
+
     assert actual == expected
 
 

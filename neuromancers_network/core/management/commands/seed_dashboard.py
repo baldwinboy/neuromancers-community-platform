@@ -170,7 +170,7 @@ def dashboard_page_body(home: HomePage) -> list:
                 _header("Your Dashboard"),
                 *[item for item in shortcuts if item is not None],
                 {
-                    "type": "tabs",
+                    "type": "tabs_inline",
                     "value": {
                         "tabs": tabs,
                         "style": "tabs-box",
