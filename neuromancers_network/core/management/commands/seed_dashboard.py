@@ -8,6 +8,7 @@ from wagtail_daisIE.feeds.models import Feed
 
 from neuromancers_network.core.models import HomePage
 from neuromancers_network.core.models.pages import DashboardPage
+from neuromancers_network.core.seeds.blocks import content_column
 from neuromancers_network.core.seeds.blocks import stream_data as _as_stream_data
 from neuromancers_network.core.seeds.compose import action as _action
 from neuromancers_network.core.seeds.compose import action_form as _action_form
@@ -164,18 +165,22 @@ def dashboard_page_body(home: HomePage) -> list:
     ]
 
     return [
-        _header("Your Dashboard"),
-        *[item for item in shortcuts if item is not None],
-        {
-            "type": "tabs",
-            "value": {
-                "tabs": tabs,
-                "style": "tabs-box",
-                "size": "",
-                "placement": "",
-                "panel_design": {},
-            },
-        },
+        content_column(
+            [
+                _header("Your Dashboard"),
+                *[item for item in shortcuts if item is not None],
+                {
+                    "type": "tabs",
+                    "value": {
+                        "tabs": tabs,
+                        "style": "tabs-box",
+                        "size": "",
+                        "placement": "",
+                        "panel_design": {},
+                    },
+                },
+            ],
+        ),
     ]
 
 

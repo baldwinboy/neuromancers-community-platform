@@ -42,8 +42,10 @@ def content(home):
 def test_pipeline_order_is_documented():
     assert [step.name for step in SEED_PIPELINE] == [
         "themes",
+        "reusable",
         "pages",
         "dashboard",
+        "auth",
         "help",
         "email",
         "errors",
@@ -148,3 +150,37 @@ def test_pages_seed_repopulates_the_tree_after_a_wipe(home):
         page = home.get_children().get(slug=spec.slug).specific
         assert page.live, spec.slug
         assert page.page_theme_id == theme.pk, spec.slug
+
+
+def test_reset_content_seeds_the_full_page_tree(home):
+    from wagtail_daisIE.errors.models import ErrorPage  # noqa: PLC0415
+    from wagtail_daisIE.models import DaisyUITheme  # noqa: PLC0415
+    from wagtail_daisIE.notifications.models import EmailTemplate  # noqa: PLC0415
+
+    from neuromancers_network.core.models import GlossaryTerm  # noqa: PLC0415
+    from neuromancers_network.core.models import HelpArticle  # noqa: PLC0415
+    from neuromancers_network.core.models import HelpCategory  # noqa: PLC0415
+    from neuromancers_network.core.seeds.pages import PAGE_SPECS  # noqa: PLC0415
+
+    call_command("reset_content", "--yes")
+
+    slugs = set(home.get_children().values_list("slug", flat=True))
+    assert {spec.slug for spec in PAGE_SPECS} <= slugs
+    assert {"edit-profile", "support", "meetings", "diary", "explore"}.isdisjoint(
+        slugs,
+    )
+
+    theme = DaisyUITheme.objects.get(name="neuromancers")
+    for spec in PAGE_SPECS:
+        page = home.get_children().get(slug=spec.slug).specific
+        assert page.live, spec.slug
+        assert page.page_theme_id == theme.pk, spec.slug
+
+    assert HelpCategory.objects.count() == 5  # noqa: PLR2004
+    assert HelpArticle.objects.count() == 68  # noqa: PLR2004
+    assert GlossaryTerm.objects.count() == 51  # noqa: PLR2004
+
+    assert ErrorPage.objects.count() == 6  # noqa: PLR2004
+    assert not ErrorPage.objects.exclude(page_theme=theme).exists()
+
+    assert not EmailTemplate.objects.filter(email_theme__isnull=True).exists()

@@ -25,7 +25,6 @@ import logging
 from dataclasses import dataclass
 
 from wagtail_daisIE.detail_pages.validation import validate_detail_pages
-from wagtail_daisIE.menus.models import DaisyUIMenu
 
 from neuromancers_network.core.detail_page_structure import sync_detail_page_structure
 from neuromancers_network.core.forms_pages import ConfigurableFormPage
@@ -40,24 +39,23 @@ from neuromancers_network.core.models.pages import SearchPage
 from neuromancers_network.core.models.pages import SettingsPage
 from neuromancers_network.core.models.pages import TagIndexPage
 from neuromancers_network.core.seeds.blocks import audience as _audience
+from neuromancers_network.core.seeds.blocks import content_column
 from neuromancers_network.core.seeds.blocks import stream_data
-from neuromancers_network.core.seeds.compose import action as _action_value
-from neuromancers_network.core.seeds.compose import (
-    centered_button as _centered_button_block,
-)
+from neuromancers_network.core.seeds.compose import button as _button_block
 from neuromancers_network.core.seeds.compose import header as _header_block
 from neuromancers_network.core.seeds.compose import page_button as _page_button
-from neuromancers_network.core.seeds.compose import page_link as _link_value
 from neuromancers_network.core.seeds.compose import rich_text as _rich_text_block
 from neuromancers_network.core.seeds.compose import tab as _tab
 from neuromancers_network.core.seeds.compose import tabs as _tabs_block
 from neuromancers_network.core.seeds.compose import text as _text_block
-from neuromancers_network.core.seeds.compose import url_link as _url_link
 from neuromancers_network.core.seeds.feeds import feed_block as _feed_block
 from neuromancers_network.core.seeds.feeds import seed_page_feeds
+from neuromancers_network.core.seeds.forms import FORM_BODY_SLUGS
+from neuromancers_network.core.seeds.forms import seed_form_pages
 from neuromancers_network.core.seeds.join_the_network.loader import (
     load_join_the_network_seed,
 )
+from neuromancers_network.core.seeds.menus import seed_menus
 from neuromancers_network.meetings.forms_pages import BookingFormPage
 from neuromancers_network.meetings.forms_pages import MeetingEditFormPage
 from neuromancers_network.meetings.forms_pages import MeetingFormPage
@@ -82,13 +80,21 @@ RETIRED_SLUGS: frozenset[str] = frozenset(
 SHELL_SLUGS: frozenset[str] = frozenset(
     {
         "cart",
-        "care-provider-application",
-        "care-provider-application-received",
         "privacy-policy",
         "safeguarding",
         "terms",
         "care-provider-agreement",
     },
+)
+
+#: Pages whose body is written by another module or story.
+BODY_OWNED_ELSEWHERE: frozenset[str] = (
+    SHELL_SLUGS
+    | FORM_BODY_SLUGS
+    | {
+        "join-the-network",
+        "dashboard",
+    }
 )
 
 
@@ -292,177 +298,6 @@ def _retire(home: HomePage) -> None:
     SettingsPage.objects.all().delete()
 
 
-def _ensure_menus(home: HomePage, *, force: bool) -> None:
-    pages = {
-        slug: _child(home, slug)
-        for slug in (
-            "sessions",
-            "care-providers",
-            "join-the-network",
-            "my-bookings",
-            "dashboard",
-            "contact",
-        )
-    }
-
-    nav_items = []
-    if pages.get("sessions") is not None:
-        nav_items.append(
-            {
-                "type": "link",
-                "value": _link_value("Explore the Network", pages["sessions"]),
-            },
-        )
-    if pages.get("join-the-network") is not None:
-        nav_items.append(
-            {
-                "type": "link",
-                "value": _link_value(
-                    "Join the Network",
-                    pages["join-the-network"],
-                    audience_keys=["is_not_logged_in", "is_not_peer"],
-                ),
-            },
-        )
-    if pages.get("dashboard") is not None:
-        nav_items.append(
-            {"type": "link", "value": _link_value("Your Account", pages["dashboard"])},
-        )
-    nav_items.append(
-        {
-            "type": "link_list",
-            "value": {
-                "heading": {"text": "Help", "design": {}, "audience": {}},
-                "content": [
-                    _url_link(
-                        "Help Centre",
-                        "https://neuromancers.org.uk/about#contact",
-                    ),
-                    _url_link(
-                        "Contact Us",
-                        "/contact/",
-                    ),
-                    _url_link(
-                        "Support",
-                        "/support/",
-                    ),
-                ],
-                "design": {},
-                "audience": {},
-            },
-        },
-    )
-    nav_items.append(
-        {
-            "type": "link",
-            "value": {
-                **_url_link("Sign up", "/signup/", audience_keys=["not_logged_in"]),
-                "icon": "user",
-            },
-        },
-    )
-    nav_items.append(
-        _action_value(
-            "account.logout",
-            "Sign out",
-            audience_keys=["authenticated"],
-            icon="arrow-right-start-on-rectangle",
-        ),
-    )
-
-    footer_links = [_link_value("Home", home)]
-
-    if pages.get("join-the-network") is not None:
-        footer_links.append(
-            _link_value(
-                "Join the Network",
-                pages["join-the-network"],
-                audience_keys=["is_not_logged_in", "is_not_peer"],
-            ),
-        )
-    if pages.get("my-bookings") is not None:
-        footer_links.append(_link_value("My Bookings", pages["my-bookings"]))
-    if pages.get("dashboard") is not None:
-        footer_links.append(_link_value("Your Account", pages["dashboard"]))
-    footer_body = [
-        {
-            "type": "link_list",
-            "value": {
-                "heading": {"text": "Explore", "design": {}, "audience": {}},
-                "content": footer_links,
-                "design": {},
-                "audience": {},
-            },
-        },
-        {
-            "type": "link_list",
-            "value": {
-                "heading": {"text": "Help", "design": {}, "audience": {}},
-                "content": [
-                    _url_link(
-                        "Help Centre",
-                        "https://neuromancers.org.uk/about#contact",
-                    ),
-                    _url_link("Contact Us", "/contact/"),
-                    _url_link("Support", "/support/"),
-                ],
-                "design": {},
-                "audience": {},
-            },
-        },
-    ]
-
-    branding = [
-        {
-            "type": "branding",
-            "value": {
-                "logo": {},
-                "logo_after": False,
-                "wordmark": {
-                    "text": "NEUROMANCERS Network",
-                    "design": {},
-                    "audience": {},
-                },
-                "destination": [{"type": "link_page", "value": home}],
-                "open_in_new_tab": False,
-                "design": {},
-                "audience": {},
-            },
-        },
-    ]
-    _ensure_menu(
-        "Navigation",
-        layout="navbar",
-        body=nav_items,
-        branding=branding,
-        force=force,
-    )
-    _ensure_menu("Footer", layout="footer", body=footer_body, force=force)
-
-
-def _ensure_menu(
-    name: str,
-    *,
-    layout: str,
-    body: list,
-    branding: list | None = None,
-    force: bool,
-) -> DaisyUIMenu:
-    names = [name]
-    if name == "Navigation":
-        names.append("Main navigation")
-    menu = DaisyUIMenu.objects.filter(name__in=names).order_by("pk").first()
-    if menu is None:
-        menu = DaisyUIMenu(name=name, layout=layout)
-    menu.name = name
-    menu.layout = layout
-    menu.body = stream_data(body)
-    if branding is not None:
-        menu.branding = stream_data(branding)
-    menu.save()
-    return menu
-
-
 def _ensure_join_the_network_page(
     home: HomePage,
     application_page,
@@ -495,9 +330,13 @@ def _ensure_join_the_network_page(
         )
         page.body = stream_data(
             [
-                _rich_text_block(before_html),
-                _centered_button_block(button),
-                _rich_text_block(after_html),
+                content_column(
+                    [
+                        _rich_text_block(before_html),
+                        button,
+                        _rich_text_block(after_html),
+                    ],
+                ),
             ],
         )
     page.audience = stream_data(
@@ -512,27 +351,111 @@ def _ensure_join_the_network_page(
     return page
 
 
-def _ensure_home_hero(home: HomePage, *, force: bool) -> None:
-    if home.body and not force:
-        return
-    home.body = stream_data(
-        [
-            {
-                "type": "hero",
-                "value": {
-                    "overlay": True,
-                    "full_width": True,
-                    "content": [
-                        _header_block("NEUROMANCERS Network"),
-                        _text_block("Find and offer online support."),
-                    ],
-                    "design": {},
-                    "alignment": {},
-                    "audience": {},
+def _home_card(html: str, *, centered: bool = False) -> dict:
+    design = {"typography": {"text_align": "text-center"}} if centered else {}
+    return {
+        "type": "card",
+        "value": {
+            "content": [
+                {
+                    "type": "rich_text",
+                    "value": {"text": html, "design": design, "audience": {}},
                 },
+            ],
+            "design": {},
+            "alignment": {},
+            "audience": {},
+        },
+    }
+
+
+def _home_body(home: HomePage) -> list[dict]:
+    """Return the agreed home body: marquee first, then one content column."""
+    sessions = _child(home, "sessions")
+    join = _child(home, "join-the-network")
+    blocks = [
+        {
+            "type": "marquee",
+            "value": {
+                "content": [_text_block("THIS IS NOT A DIRECTORY")],
+                "repeat": True,
+                "reverse": False,
+                "direction": "horizontal",
+                "pause_on_click": False,
+                "pause_on_hover": False,
+                "design": {},
+                "alignment": {},
+                "audience": {},
             },
-        ],
+        },
+        _home_card(
+            '<p><span style="font-size: 25px !important;" '
+            'data-entity-type="TEXT_STYLE">Your all-in-one stop to find, book, '
+            "and receive holistic care.\xa0🤲🏽🤲🏼🤲🏿</span></p><p></p>"
+            "<p><b>Our Care Network, powered by</b> "
+            '<a href="https://www.neuromancers.org.uk"><b>NEUROMANCERS</b></a>'
+            "<b>, is a platform hosting\xa0 politicised Care Providers across the "
+            "globe.\xa0<br/><br/></b></p><p><b>Each Care Provider is vetted for "
+            "alignment with our principles of autonomous, abolitionist, and "
+            "accessible support.</b></p>",
+            centered=True,
+        ),
+        _home_card(
+            "<p><b>Who Is This For? 👀</b></p><p><br/>We value "
+            "lived-experience-informed care, grounded in nonhierarchical and "
+            "anti-oppressive approaches to mental health.\xa0</p><p><br/>The Care "
+            "Network has been created for and by the neurodivergent+ community \u2013 "
+            "we welcome marginalised peoples of all kinds drawing upon their own "
+            "lived experiences to deliver high quality, community centred Care "
+            "Services.</p>",
+        ),
+        _home_card(
+            "<p><b>How It Works 🔍<br/></b></p><p>Through our Network, you\u2019ll be "
+            "able to <b>find, book, and receive</b> virtual support.\xa0<br/></p>"
+            "<p></p><p>We centralise the search for appropriate, trustworthy Care "
+            "Services across a wide range of modalities.\xa0<br/></p><p></p>"
+            "<p>Care Providers offer both group and 1:1 sessions \u2013 with varied, "
+            "sliding-scale pricing.</p>",
+        ),
+    ]
+    if sessions is not None:
+        blocks.append(_page_button("Explore the Network", sessions))
+    blocks.append(
+        _home_card(
+            "<p><b>Who are the Care Providers? 🤗</b></p><p></p><p>Care Providers "
+            "on our Network are humans independently running their own practice "
+            "using our platform.\xa0</p><p></p><p></p><p>Our Care Providers are "
+            "vetted for alignment with our politicised values and are required to "
+            "follow our consent-led safeguarding policy.</p>",
+        ),
     )
+    if join is not None:
+        blocks.append(_page_button("Join Us", join))
+    blocks.append(
+        _home_card(
+            '<p><span style="font-size: 24px !important;" '
+            'data-entity-type="TEXT_STYLE"><b>About NEUROMANCERS 🧠</b></span></p>'
+            "<p></p><p>NEUROMANCERS is a peer-led organisation providing "
+            "autonomous, abolitionist, and accessible mental health care for and "
+            "by the neurodivergent+ community.\xa0\xa0</p><p></p><p>Our Care Network "
+            "is hosted by NEUROMANCERS. Using this platform financially sustains "
+            "our nonprofit organisation and enables us to continue our vital "
+            "work.</p>",
+        ),
+    )
+    blocks.append(
+        _button_block(
+            "Learn More About NEUROMANCERS",
+            "https://www.neuromancers.org.uk",
+        ),
+    )
+    return [blocks[0], content_column(blocks[1:])]
+
+
+def _ensure_home_body(home: HomePage, *, force: bool) -> None:
+    if force or not home.body:
+        home.body = stream_data(_home_body(home))
+    home.page_background = stream_data([])
     home.save_revision().publish()
 
 
@@ -540,7 +463,15 @@ def _compact(items: list[dict | None]) -> list[dict]:
     return [item for item in items if item is not None]
 
 
-def _page_body(slug: str) -> list[dict]:  # noqa: PLR0911
+def _page_body_blocks(slug: str) -> list[dict]:  # noqa: PLR0911
+    if slug in {"u", "care-providers", "reviews", "tags"}:
+        titles = {
+            "u": "Members",
+            "care-providers": "Care Providers",
+            "reviews": "Reviews",
+            "tags": "Tags",
+        }
+        return [_header_block(titles[slug])]
     if slug == "sessions":
         return [
             _tabs_block(
@@ -611,8 +542,14 @@ def _page_body(slug: str) -> list[dict]:  # noqa: PLR0911
     return []
 
 
+def _page_body(slug: str) -> list[dict]:
+    """Return one content column, or no body when the page has no editorial copy."""
+    blocks = _page_body_blocks(slug)
+    return [content_column(blocks)] if blocks else []
+
+
 def _ensure_page_body(home: HomePage, slug: str, *, force: bool) -> None:
-    if slug in SHELL_SLUGS:
+    if slug in BODY_OWNED_ELSEWHERE:
         return
     page = _child(home, slug)
     if page is None:
@@ -625,35 +562,6 @@ def _ensure_page_body(home: HomePage, slug: str, *, force: bool) -> None:
         return
     page.body = stream_data(body)
     page.save_revision().publish()
-
-
-def _ensure_contact_fields(page, *, force: bool) -> None:
-    """Reconcile the contact form's fields."""
-    if not force and page.form_fields.exists():
-        return
-    from neuromancers_network.moderation.models import SupportFormField  # noqa: PLC0415
-
-    page.form_fields.all().delete()
-    fields = [
-        ("name", "Your Name", "singleline", True, None),
-        ("account_email", "Account Email", "email", True, None),
-        ("subject", "Subject", "singleline", True, "subject"),
-        ("account_type", "Account Type", "dropdown", True, "account_type"),
-        ("description", "Description", "multiline", True, "message"),
-    ]
-    for clean_name, label, field_type, required, model_field in fields:
-        SupportFormField.objects.create(
-            page=page,
-            label=label,
-            clean_name=clean_name,
-            field_type=field_type,
-            required=required,
-            model_field=model_field or "",
-        )
-    account_type_field = page.form_fields.filter(clean_name="account_type").first()
-    if account_type_field is not None:
-        account_type_field.choices = "Care Provider\nCare Seeker"
-        account_type_field.save(update_fields=["choices"])
 
 
 def seed_pages(*, force: bool = False) -> None:
@@ -675,14 +583,11 @@ def seed_pages(*, force: bool = False) -> None:
         theme,
         force=force,
     )
+    seed_form_pages(home, force=force)
     for spec in PAGE_SPECS:
-        if spec.page_class is SupportFormPage:
-            page = _child(home, spec.slug)
-            if page is not None:
-                _ensure_contact_fields(page.specific, force=force)
         _ensure_page_body(home, spec.slug, force=force)
-    _ensure_home_hero(home, force=force)
-    _ensure_menus(home, force=force)
+    _ensure_home_body(home, force=force)
+    seed_menus(home, force=force)
     validate_detail_pages(records=True)
 
 

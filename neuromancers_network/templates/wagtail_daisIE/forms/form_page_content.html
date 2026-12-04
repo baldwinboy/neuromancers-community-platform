@@ -1,0 +1,39 @@
+{% load wagtailcore_tags wagtail_daisIE_tags %}
+
+{# Project override of wagtail-daisIE 4.0.0 form_page_content.html. #}
+{# The only change is the `show_form` guard: the peer application is shown to #}
+{# pending/rejected applicants for its status sections, without a submit form. #}
+{% if page.title %}<h1 class="mb-6 text-4xl font-bold">{{ page.title }}</h1>{% endif %}
+{% if form_has_errors and page.error_body %}
+  <div class="mb-6">
+    {% for block in page.error_body %}
+      {% include_block block %}
+    {% endfor %}
+  </div>
+{% endif %}
+{% for block in page.body %}
+  {% include_block block %}
+{% endfor %}
+{% if show_form %}
+  {% with form_css=page.get_form_css form_style=page.get_form_style %}
+    <form id="{{ page.form_id }}"
+          method="post"
+          action=""
+          enctype="multipart/form-data"
+          class="{% if form_css %}{{ form_css }}{% else %}mt-8 space-y-4{% endif %}"
+          {% if form_style %} style="{{ form_style }}"{% endif %}>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="alert alert-error" role="alert">
+          {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+        </div>
+      {% endif %}
+      {% unplaced_form_fields page form as unplaced_fields %}
+      {% for field in unplaced_fields %}
+        {% include "wagtail_daisIE/forms/form_field.html" with field=field %}
+      {% endfor %}
+      <button type="submit"
+              class="{% if button_css %}{{ button_css }} {% endif %}{{ page.get_submit_css }} mt-2">{{ page.submit_label|default:"Submit" }}</button>
+    </form>
+  {% endwith %}
+{% endif %}

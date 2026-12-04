@@ -196,31 +196,33 @@ def test_legal_shells_are_empty_standard_pages(seeded):
         assert not page.body, slug
 
 
-def test_application_shells_are_created_without_content(seeded):
+def test_application_page_is_seeded(seeded):
     application = by_slug(seeded, "care-provider-application")
     assert isinstance(application, ConfigurableFormPage)
     assert application.submission_handler == "peer_application"
-    assert not application.body
-    assert not application.form_fields.exists()
+    assert application.live
+    assert application.body
+    assert application.form_fields.exists()
 
     received = by_slug(seeded, "care-provider-application-received")
     assert isinstance(received, StandardPage)
-    assert not received.body
+    assert received.body
+    assert application.success_redirect_page_id == received.pk
 
 
 def test_join_the_network_links_to_the_application_page(seeded):
     join = by_slug(seeded, "join-the-network")
     assert isinstance(join, StandardPage)
+    assert len(join.body) == 1
+    assert join.body[0].block_type == "column"
 
     application = by_slug(seeded, "care-provider-application")
-    destinations = []
-    for block in join.body:
-        if block.block_type != "column":
-            continue
-        for inner in block.value["content"]:
-            if inner.block_type != "button":
-                continue
-            destinations.extend(inner.value["destination"])
+    destinations = [
+        destination
+        for inner in join.body[0].value["content"]
+        if inner.block_type == "button"
+        for destination in inner.value["destination"]
+    ]
 
     assert destinations, "join-the-network has no CTA button"
     assert any(

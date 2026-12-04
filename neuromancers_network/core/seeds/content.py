@@ -2,8 +2,9 @@
 
 :func:`seed_content` runs the steps in the order the roadmap documents:
 
-    themes → feeds → pages/forms → menus → help → email → error pages,
-    then reference/search index rebuilds and detail-page validation.
+    themes → reusable blocks → pages/forms → menus → auth pages → help →
+    email → error pages, then reference/search index rebuilds and detail-page
+    validation.
 
 :func:`wipe_content` removes everything those steps own and nothing else. It is
 the inverse of :func:`seed_content` and is only called from
@@ -24,6 +25,7 @@ from django.core.management.color import no_style
 from django.db import connection
 from django.db import transaction
 
+from neuromancers_network.core.seeds.auth_pages import seed_auth_pages
 from neuromancers_network.core.seeds.errors import seed_error_pages
 from neuromancers_network.core.seeds.pages import seed_dashboard
 from neuromancers_network.core.seeds.pages import seed_pages
@@ -60,6 +62,13 @@ def _seed_email() -> None:
     call_command("seed_email_templates", force=True)
 
 
+def _clear_reusable_blocks() -> None:
+    """Keep the reusable-block library empty (SEED-11)."""
+    from wagtail_daisIE.models import ReusableBlock  # noqa: PLC0415
+
+    ReusableBlock.objects.all().delete()
+
+
 def _rebuild_indexes() -> None:
     from django.core.management import call_command  # noqa: PLC0415
 
@@ -76,9 +85,11 @@ def _validate_pages() -> None:
 #: The documented seeding order, run with forced content.
 SEED_PIPELINE: tuple[SeedStep, ...] = (
     SeedStep("themes", lambda: seed_themes(force=True)),
+    SeedStep("reusable", _clear_reusable_blocks),
     # Feeds, pages, forms and menus are created together by the page seeder.
     SeedStep("pages", lambda: seed_pages(force=True)),
     SeedStep("dashboard", lambda: seed_dashboard(force=True)),
+    SeedStep("auth", lambda: seed_auth_pages(force=True)),
     SeedStep("help", _seed_help),
     SeedStep("email", _seed_email),
     SeedStep("errors", lambda: seed_error_pages(force=True)),

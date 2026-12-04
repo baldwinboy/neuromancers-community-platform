@@ -155,6 +155,25 @@ def _tag_badges(source: str) -> dict:
     )
 
 
+def _profile_image() -> dict:
+    """Return the profile picture block, resolved from the member's URL field."""
+    return block(
+        "image",
+        {
+            "image": None,
+            "image_source": "dynamic",
+            "image_expression": (
+                "{{ peer_profile.user.user_profile.profile_picture_url }}"
+            ),
+            "caption": "",
+            "attribution": "",
+            "rendition": "",
+            "design": default_design(),
+            "audience": {},
+        },
+    )
+
+
 def feed_card(  # noqa: PLR0913
     header: str,
     text: str,
@@ -203,13 +222,9 @@ def care_provider_card() -> list[dict]:
     """Return the Care Providers card.
 
     Title, tag badges, languages, countries and the profile link are dynamic
-    bindings, so each card resolves the member's own values. The bio is
-    clamped to three lines.
-
-    The card carries no image: a feed item's ``image`` block is a
-    ``WagtailImageBlock``, which requires a stored ``wagtailimages.Image``,
-    while the profile picture is a URL on ``UserProfile``. The picture is
-    rendered by the profile detail template, which the card links to.
+    bindings, so each card resolves the member's own values. The profile
+    picture is a URL on ``UserProfile``, rendered by the image block's dynamic
+    source. The bio is clamped to three lines.
     """
     return feed_card(
         CARE_PROVIDER_HEADER,
@@ -217,6 +232,7 @@ def care_provider_card() -> list[dict]:
         CARE_PROVIDER_URL,
         max_lines=3,
         extras=[
+            _profile_image(),
             _tag_badges("{{ peer_profile.tags }}"),
             _text("Languages: {{ peer_profile.languages }}"),
             _text("Countries: {{ peer_profile.countries }}"),

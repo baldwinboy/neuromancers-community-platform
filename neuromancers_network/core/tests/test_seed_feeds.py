@@ -58,9 +58,20 @@ def test_care_providers_card_has_truncated_bio_and_facts():
     assert blocks == ["card"]
 
     content = item[0][1]["content"]
-    assert [child[0] for child in content] == ["header"] + ["text"] * 4 + ["button"]
+    assert [child[0] for child in content] == [
+        "header",
+        "text",
+        "image",
+        "text",
+        "text",
+        "text",
+        "button",
+    ]
     bio = content[1]
     assert bio[1]["design"]["max_lines"] == CARE_PROVIDER_MAX_LINES
+    image = content[2]
+    assert image[1]["image_source"] == "dynamic"
+    assert "profile_picture_url" in image[1]["image_expression"]
     # Every card value is a dynamic binding resolved per member.
     assert "{{ peer_profile." in content[0][1]["text"]
 

@@ -7,7 +7,9 @@ import yaml
 
 DEFAULT_PATH = Path(__file__).with_name("content.yaml")
 
+# TODO(SEED-7): replace with the final public terms URL when BRAND-4 lands.
 CARE_PROVIDER_TERMS_URL = "/care-provider-agreement/"
+# TODO(SEED-7): confirm the support mailbox before launch.
 PEER_APPLICATION_SUPPORT_EMAIL = "support@ourcarenetwork.org"
 
 _FIELD_TYPES = frozenset(
@@ -126,16 +128,28 @@ def _blocks(raw: Any, where: str) -> list[dict]:
     return result
 
 
-def _sections(raw: Any) -> list[dict]:
+def _sections(raw: Any, field_names: set[str]) -> list[dict]:
     sections = _list(raw, "application.sections")
     result = []
     for index, item in enumerate(sections):
         where = f"application.sections[{index}]"
         section = _mapping(item, where)
+        blocks = _blocks(section.get("blocks"), f"{where}.blocks")
+        for block in blocks:
+            if block["type"] != "fields":
+                continue
+            names = block.get("names")
+            if not isinstance(names, list):
+                msg = f"{where}.fields.names must be a list."
+                raise PeerApplicationSeedError(msg)
+            unknown = [name for name in names if name not in field_names]
+            if unknown:
+                msg = f"{where} references unknown fields: {unknown!r}."
+                raise PeerApplicationSeedError(msg)
         result.append(
             {
                 "audience": _non_empty(section, where, "audience"),
-                "blocks": _blocks(section.get("blocks"), f"{where}.blocks"),
+                "blocks": blocks,
             },
         )
     return result
@@ -160,6 +174,8 @@ def load_peer_application_seed(path: str | Path = DEFAULT_PATH) -> dict:
     root = _mapping(raw, "root")
     application = _mapping(root.get("application"), "application")
     success = _mapping(root.get("success_page"), "success_page")
+    fields = _fields(application.get("fields"))
+    field_names = {field["name"] for field in fields}
 
     application_spec = {
         "slug": _non_empty(application, "application", "slug"),
@@ -180,8 +196,8 @@ def load_peer_application_seed(path: str | Path = DEFAULT_PATH) -> dict:
             "audience_denied_destination",
         ),
         "intro": _blocks(application.get("intro"), "application.intro"),
-        "fields": _fields(application.get("fields")),
-        "sections": _sections(application.get("sections")),
+        "fields": fields,
+        "sections": _sections(application.get("sections"), field_names),
     }
 
     success_spec = {

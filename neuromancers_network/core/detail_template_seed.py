@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from neuromancers_network.core.seeds.blocks import content_column
+
 
 def _as_stream_data(value):
     """Convert ``{"type", "value"}`` dicts into Wagtail's tuple form."""
@@ -99,11 +101,15 @@ def _feed(name: str) -> dict | None:
 
 
 def _compact(blocks):
-    return _as_stream_data([block for block in blocks if block is not None])
+    return [block for block in blocks if block is not None]
+
+
+def _body(blocks):
+    return _as_stream_data([content_column(_compact(blocks))])
 
 
 def meeting_template_body():
-    return _compact(
+    return _body(
         [
             _header("{{ meeting.title }}"),
             _text("{{ meeting.description }}"),
@@ -117,7 +123,7 @@ def meeting_template_body():
 
 
 def peer_template_body():
-    return _compact(
+    return _body(
         [
             _header("{{ peer_profile.display_title }}"),
             _text("{{ peer_profile.bio }}"),
@@ -137,7 +143,7 @@ def peer_template_body():
 
 
 def review_template_body():
-    return _compact(
+    return _body(
         [
             _header("Review by {{ review.reviewer.display_name }}"),
             _text("Rating: {{ review.rating }}"),
@@ -153,7 +159,7 @@ def review_template_body():
 
 
 def user_profile_template_body():
-    return _compact(
+    return _body(
         [
             _header("{{ user_profile.user.display_name }}"),
             _text("{{ user_profile.bio }}"),
@@ -163,7 +169,7 @@ def user_profile_template_body():
 
 
 def tag_template_body():
-    return _compact(
+    return _body(
         [
             _header("{{ tag.name }}"),
             _text("{{ tag.description }}"),
@@ -173,7 +179,7 @@ def tag_template_body():
 
 
 def booking_template_body():
-    return _compact(
+    return _body(
         [
             _header("{{ booking.display_title }}"),
             _text("Meeting: {{ booking.meeting.title }}"),
@@ -186,7 +192,7 @@ def booking_template_body():
 
 
 def refund_template_body():
-    return _compact(
+    return _body(
         [
             _header("{{ refund_request.display_title }}"),
             _text("Reason: {{ refund_request.reason }}"),

@@ -6,6 +6,9 @@ available everywhere, without changing the package-level ``FormContentBlock``.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from collections.abc import Sequence
+
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.module_loading import import_string
@@ -73,6 +76,31 @@ class ProjectFormContentBlock(FormContentBlock):
         super().__init__(*args, **kwargs)
 
 
+def _field_names_in(value):
+    """Yield every placed field name, descending into layout containers.
+
+    ``StreamValue`` is a ``MutableSequence``, not a ``list``, so containers
+    such as ``column`` and ``stack`` are only reached when any sequence is
+    traversed.
+    """
+    if hasattr(value, "block_type"):
+        if value.block_type == FORM_FIELD_BLOCK_TYPE and value.value:
+            yield value.value
+        elif value.block_type == FORM_FIELD_WRAPPER_BLOCK_TYPE:
+            name = (value.value or {}).get("field")
+            if name:
+                yield name
+        yield from _field_names_in(value.value)
+        return
+    if isinstance(value, Mapping):
+        for item in value.values():
+            yield from _field_names_in(item)
+        return
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+        for item in value:
+            yield from _field_names_in(item)
+
+
 class ProjectDaisieFormPage(
     AnonymousLoginOnAudienceDenialMixin,
     DaisieFormPage,
@@ -93,22 +121,19 @@ class ProjectDaisieFormPage(
     class Meta:
         abstract = True
 
+    def get_context(self, request, *args, **kwargs):
+        context = super().get_context(request, *args, **kwargs)
+        context.setdefault("show_form", True)
+        return context
+
     def get_placed_field_names(self):
-        names = []
-        for child in self.body:
-            if child.block_type == FORM_FIELD_BLOCK_TYPE and child.value:
-                names.append(child.value)
-            elif child.block_type == FORM_FIELD_WRAPPER_BLOCK_TYPE:
-                name = (child.value or {}).get("field")
-                if name:
-                    names.append(name)
-        return names
+        return list(_field_names_in(self.body))
 
     def clean(self):
-        super().clean()
+        names = self.get_placed_field_names()
         seen = set()
         duplicates = []
-        for name in self.get_placed_field_names():
+        for name in names:
             if name in seen and name not in duplicates:
                 duplicates.append(name)
             seen.add(name)
@@ -117,6 +142,7 @@ class ProjectDaisieFormPage(
                 "These form fields are placed more than once: %(names)s",
             ) % {"names": ", ".join(duplicates)}
             raise ValidationError({"body": message})
+        super().clean()
 
 
 class ConfigurableFormField(DaisieFormField):
@@ -164,6 +190,14 @@ class ConfigurableFormPage(ProjectDaisieFormPage):
         if not path:
             return None
         return import_string(path)
+
+    def get_context(self, request, *args, **kwargs):
+        context = super().get_context(request, *args, **kwargs)
+        if self.submission_handler == "peer_application":
+            from wagtail_daisIE.base_blocks.audience import evaluate_audience  # noqa: PLC0415
+
+            context["show_form"] = evaluate_audience(["can_apply_as_peer"], request)
+        return context
 
     def save_instance_from_submission(self, form, submission=None):
         handler = self.get_submission_handler()
