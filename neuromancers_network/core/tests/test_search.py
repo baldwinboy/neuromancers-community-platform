@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from http import HTTPStatus
+
 import pytest
 from django.test import RequestFactory
 from wagtail.models import Page
@@ -14,8 +16,6 @@ from neuromancers_network.peers.tests.factories import make_peer
 from neuromancers_network.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
-
-SUCCESS = 200
 
 
 def _home() -> HomePage:
@@ -103,7 +103,7 @@ class TestSearchPage:
 
         response = client.get(page.get_url(), {"query": "needle"})
 
-        assert response.status_code == SUCCESS
+        assert response.status_code == HTTPStatus.OK
         content = response.content.decode()
         assert "Needle meeting" in content
         assert "No results" not in content

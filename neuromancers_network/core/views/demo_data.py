@@ -54,6 +54,9 @@ class DemoDataView(View):
                 password=form.cleaned_data["password"],
                 actor=request.user,
                 include_paused_peer=form.cleaned_data["include_paused_peer"],
+                peer_count=form.cleaned_data["peer_count"],
+                seeker_count=form.cleaned_data["seeker_count"],
+                meetings_per_peer=form.cleaned_data["meetings_per_peer"],
             )
         except DemoDataError as exc:
             form.add_error(None, str(exc))

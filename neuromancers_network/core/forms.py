@@ -7,6 +7,8 @@ from django import forms
 from django.utils.translation import gettext_lazy as _
 from wagtail.admin.forms import WagtailAdminModelForm
 
+from neuromancers_network.core.demo_data import DEMO_COUNT_MAX
+from neuromancers_network.core.demo_data import DEMO_COUNT_MIN
 from neuromancers_network.core.models import EmailSettings
 from neuromancers_network.core.models import IntegrationSettings
 from neuromancers_network.core.models import LocalizationSettings
@@ -148,6 +150,30 @@ class DemoSeedForm(forms.Form):
         min_length=8,
         help_text=_("Used for every seeded demo account."),
     )
+    peer_count = forms.IntegerField(
+        label=_("Peers"),
+        min_value=DEMO_COUNT_MIN,
+        max_value=DEMO_COUNT_MAX,
+        initial=2,
+        help_text=_("How many demo peer accounts to create."),
+    )
+    seeker_count = forms.IntegerField(
+        label=_("Support seekers"),
+        min_value=DEMO_COUNT_MIN,
+        max_value=DEMO_COUNT_MAX,
+        initial=2,
+        help_text=_("How many demo support-seeker accounts to create."),
+    )
+    meetings_per_peer = forms.IntegerField(
+        label=_("Meetings per peer"),
+        min_value=DEMO_COUNT_MIN,
+        max_value=DEMO_COUNT_MAX,
+        initial=3,
+        help_text=_(
+            "Total meetings per peer, split across 1:1, Group and "
+            "Approval-required meetings. Values above three add extra 1:1 meetings.",
+        ),
+    )
     include_paused_peer = forms.BooleanField(
         required=False,
         initial=True,
@@ -157,6 +183,20 @@ class DemoSeedForm(forms.Form):
         required=True,
         label=_("I understand these are test accounts."),
     )
+
+    def clean(self):
+        cleaned = super().clean()
+        if not cleaned:
+            return cleaned
+        if (
+            cleaned.get("include_paused_peer")
+            and cleaned.get("peer_count") == DEMO_COUNT_MIN
+        ):
+            self.add_error(
+                "include_paused_peer",
+                _("A paused peer requires at least one peer."),
+            )
+        return cleaned
 
 
 class DemoCleanupForm(forms.Form):

@@ -1,5 +1,6 @@
 import logging
 from datetime import timedelta
+from http import HTTPStatus
 from unittest.mock import patch
 
 import pytest
@@ -24,10 +25,6 @@ from neuromancers_network.users.tests.factories import PeerSubscriptionFactory
 from neuromancers_network.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
-
-
-SUCCESS = 200
-GONE = 410
 
 
 class TestRequestDeletion:
@@ -295,7 +292,7 @@ class TestDeletionCancelLink:
             reverse("account_deletion_cancel", args=[token]),
         )
 
-        assert response.status_code == SUCCESS
+        assert response.status_code == HTTPStatus.OK
         deletion.refresh_from_db()
         user.refresh_from_db()
         assert deletion.status == DeletionStatus.PENDING
@@ -313,7 +310,7 @@ class TestDeletionCancelLink:
             reverse("account_deletion_cancel", args=[token]),
         )
 
-        assert response.status_code == SUCCESS
+        assert response.status_code == HTTPStatus.OK
         deletion.refresh_from_db()
         user.refresh_from_db()
         assert deletion.status == DeletionStatus.CANCELLED
@@ -328,8 +325,8 @@ class TestDeletionCancelLink:
         token = deletion_cancel_token(deletion)
         url = reverse("account_deletion_cancel", args=[token])
 
-        assert client.post(url).status_code == SUCCESS
-        assert client.post(url).status_code == GONE
+        assert client.post(url).status_code == HTTPStatus.OK
+        assert client.post(url).status_code == HTTPStatus.GONE
 
     def test_tampered_token_is_rejected(self, client):
         from django.urls import reverse  # noqa: PLC0415
@@ -337,5 +334,5 @@ class TestDeletionCancelLink:
         _user, _deletion = self._deletion()
         url = reverse("account_deletion_cancel", args=["not-a-token"])
 
-        assert client.get(url).status_code == GONE
-        assert client.post(url).status_code == GONE
+        assert client.get(url).status_code == HTTPStatus.GONE
+        assert client.post(url).status_code == HTTPStatus.GONE
