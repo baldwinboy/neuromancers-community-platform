@@ -16,7 +16,7 @@ Order matters:
 8. detail pages and their records are validated.
 
 Shell pages (their slug is in :data:`SHELL_SLUGS`) never have their body
-written: their content is owned by another story (SEED-7, CART-1, BRAND-4).
+written: their content is owned by another story (CART-1, PEER-9).
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ from neuromancers_network.core.models.pages import TagIndexPage
 from neuromancers_network.core.seeds.blocks import audience as _audience
 from neuromancers_network.core.seeds.blocks import content_column
 from neuromancers_network.core.seeds.blocks import stream_data
-from neuromancers_network.core.seeds.compose import button as _button_block
+from neuromancers_network.core.seeds.branding import seed_brand_identity
 from neuromancers_network.core.seeds.compose import header as _header_block
 from neuromancers_network.core.seeds.compose import page_button as _page_button
 from neuromancers_network.core.seeds.compose import rich_text as _rich_text_block
@@ -50,9 +50,12 @@ from neuromancers_network.core.seeds.feeds import feed_block as _feed_block
 from neuromancers_network.core.seeds.feeds import seed_page_feeds
 from neuromancers_network.core.seeds.forms import FORM_BODY_SLUGS
 from neuromancers_network.core.seeds.forms import seed_form_pages
+from neuromancers_network.core.seeds.home.loader import load_home_seed
 from neuromancers_network.core.seeds.join_the_network.loader import (
     load_join_the_network_seed,
 )
+from neuromancers_network.core.seeds.legal.loader import load_legal_pages
+from neuromancers_network.core.seeds.markdown import markdown_to_blocks
 from neuromancers_network.core.seeds.menus import seed_menus
 from neuromancers_network.meetings.forms_pages import BookingFormPage
 from neuromancers_network.meetings.forms_pages import MeetingEditFormPage
@@ -74,15 +77,17 @@ RETIRED_SLUGS: frozenset[str] = frozenset(
 )
 
 #: Pages whose content is owned by another story: the seeder creates the page
-#: and never writes its body. Sourced from the roadmap's SEED-6 acceptance list.
+#: and never writes its body.
 SHELL_SLUGS: frozenset[str] = frozenset(
     {
         "cart",
-        "privacy-policy",
-        "safeguarding",
-        "terms",
         "care-provider-agreement",
     },
+)
+
+#: Slugs whose bodies come from the legal Markdown seed files.
+LEGAL_SLUGS: frozenset[str] = frozenset(
+    {"privacy-policy", "safeguarding", "terms"},
 )
 
 #: Pages whose body is written by another module or story.
@@ -233,6 +238,14 @@ def _child(home: HomePage, slug: str):
     return home.get_children().filter(slug=slug).first()
 
 
+def _page_for_link(home: HomePage, slug: str):
+    page = _child(home, slug)
+    if page is None:
+        message = f"Seed content links to a missing page: {slug!r}."
+        raise SeedPageError(message)
+    return page.specific
+
+
 def _publish(page):
     if not page.live:
         page.save_revision().publish()
@@ -349,104 +362,43 @@ def _ensure_join_the_network_page(
     return page
 
 
-def _home_card(html: str, *, centered: bool = False) -> dict:
-    design = {"typography": {"text_align": "text-center"}} if centered else {}
-    return {
-        "type": "inline_card",
+def _home_body(home: HomePage) -> list[dict]:
+    """Return the agreed home body: marquee first, then one content column."""
+    spec = load_home_seed()
+    blocks = markdown_to_blocks(
+        spec["body"],
+        resolve_page=lambda slug: _page_for_link(home, slug),
+    )
+    if not blocks or blocks[0].get("type") != "header":
+        message = "The home content must start with a level-one heading."
+        raise SeedPageError(message)
+
+    marquee_text = str(blocks[0]["value"].get("text", "")).strip()
+    if not marquee_text:
+        message = "The home marquee text is empty."
+        raise SeedPageError(message)
+
+    content = blocks[1:]
+    if content and content[0].get("type") == "rich_text":
+        first_value = content[0]["value"]
+        if "Your all-in-one stop" in str(first_value.get("text", "")):
+            first_value["design"] = {"typography": {"text_align": "text-center"}}
+
+    marquee = {
+        "type": "marquee",
         "value": {
-            "content": [
-                {
-                    "type": "rich_text",
-                    "value": {"text": html, "design": design, "audience": {}},
-                },
-            ],
+            "content": [_text_block(marquee_text)],
+            "repeat": True,
+            "reverse": False,
+            "direction": "horizontal",
+            "pause_on_click": False,
+            "pause_on_hover": False,
             "design": {},
+            "alignment": {},
             "audience": {},
         },
     }
-
-
-def _home_body(home: HomePage) -> list[dict]:
-    """Return the agreed home body: marquee first, then one content column."""
-    sessions = _child(home, "sessions")
-    join = _child(home, "join-the-network")
-    blocks = [
-        {
-            "type": "marquee",
-            "value": {
-                "content": [_text_block("THIS IS NOT A DIRECTORY")],
-                "repeat": True,
-                "reverse": False,
-                "direction": "horizontal",
-                "pause_on_click": False,
-                "pause_on_hover": False,
-                "design": {},
-                "alignment": {},
-                "audience": {},
-            },
-        },
-        _home_card(
-            '<p><span style="font-size: 25px !important;" '
-            'data-entity-type="TEXT_STYLE">Your all-in-one stop to find, book, '
-            "and receive holistic care.\xa0🤲🏽🤲🏼🤲🏿</span></p><p></p>"
-            "<p><b>Our Care Network, powered by</b> "
-            '<a href="https://www.neuromancers.org.uk"><b>NEUROMANCERS</b></a>'
-            "<b>, is a platform hosting\xa0 politicised Care Providers across the "
-            "globe.\xa0<br/><br/></b></p><p><b>Each Care Provider is vetted for "
-            "alignment with our principles of autonomous, abolitionist, and "
-            "accessible support.</b></p>",
-            centered=True,
-        ),
-        _home_card(
-            "<p><b>Who Is This For? 👀</b></p><p><br/>We value "
-            "lived-experience-informed care, grounded in nonhierarchical and "
-            "anti-oppressive approaches to mental health.\xa0</p><p><br/>The Care "
-            "Network has been created for and by the neurodivergent+ community \u2013 "
-            "we welcome marginalised peoples of all kinds drawing upon their own "
-            "lived experiences to deliver high quality, community centred Care "
-            "Services.</p>",
-        ),
-        _home_card(
-            "<p><b>How It Works 🔍<br/></b></p><p>Through our Network, you\u2019ll be "
-            "able to <b>find, book, and receive</b> virtual support.\xa0<br/></p>"
-            "<p></p><p>We centralise the search for appropriate, trustworthy Care "
-            "Services across a wide range of modalities.\xa0<br/></p><p></p>"
-            "<p>Care Providers offer both group and 1:1 sessions \u2013 with varied, "
-            "sliding-scale pricing.</p>",
-        ),
-    ]
-    if sessions is not None:
-        blocks.append(_page_button("Explore the Network", sessions))
-    blocks.append(
-        _home_card(
-            "<p><b>Who are the Care Providers? 🤗</b></p><p></p><p>Care Providers "
-            "on our Network are humans independently running their own practice "
-            "using our platform.\xa0</p><p></p><p></p><p>Our Care Providers are "
-            "vetted for alignment with our politicised values and are required to "
-            "follow our consent-led safeguarding policy.</p>",
-        ),
-    )
-    if join is not None:
-        blocks.append(_page_button("Join Us", join))
-    blocks.append(
-        _home_card(
-            '<p><span style="font-size: 24px !important;" '
-            'data-entity-type="TEXT_STYLE"><b>About NEUROMANCERS 🧠</b></span></p>'
-            "<p></p><p>NEUROMANCERS is a peer-led organisation providing "
-            "autonomous, abolitionist, and accessible mental health care for and "
-            "by the neurodivergent+ community.\xa0\xa0</p><p></p><p>Our Care Network "
-            "is hosted by NEUROMANCERS. Using this platform financially sustains "
-            "our nonprofit organisation and enables us to continue our vital "
-            "work.</p>",
-        ),
-    )
-    blocks.append(
-        _button_block(
-            "Learn More About NEUROMANCERS",
-            "https://www.neuromancers.org.uk",
-        ),
-    )
-    return [blocks[0], content_column(blocks[1:])]
+    return [marquee, content_column(content)]
 
 
 def _ensure_home_body(home: HomePage, *, force: bool) -> None:
@@ -546,7 +498,18 @@ def _ensure_page_body(home: HomePage, slug: str, *, force: bool) -> None:
     page = page.specific
     if page.body and not force:
         return
-    body = _page_body(slug)
+    if slug in LEGAL_SLUGS:
+        spec = load_legal_pages()[slug]
+        body = [
+            content_column(
+                markdown_to_blocks(
+                    spec["body"],
+                    resolve_page=lambda target: _page_for_link(home, target),
+                ),
+            ),
+        ]
+    else:
+        body = _page_body(slug)
     if not body:
         return
     page.body = stream_data(body)
@@ -556,6 +519,7 @@ def _ensure_page_body(home: HomePage, slug: str, *, force: bool) -> None:
 def seed_pages(*, force: bool = False) -> None:
     """Create or update the code-owned page tree, feeds and menus."""
     home = _live_home()
+    seed_brand_identity(home)
     theme = _default_theme()
 
     _retire(home)

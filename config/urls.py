@@ -10,6 +10,7 @@ from wagtail.documents import urls as wagtaildocs_urls
 from neuromancers_network.core.views.calendar import CalendarFeedView
 from neuromancers_network.core.views.consent import accept_consent
 from neuromancers_network.core.views.consent import reset_consent
+from neuromancers_network.core.views.newsletter import unsubscribe
 from neuromancers_network.core.views.provider_webhooks import daily_webhook
 from neuromancers_network.core.views.provider_webhooks import whereby_webhook
 from neuromancers_network.meetings.views import PaymentCancelledView
@@ -51,6 +52,12 @@ urlpatterns = [
     path("daisie/", include("wagtail_daisIE.dynamic.urls")),
     # DaisIE Tailwind artifacts and compilation input
     path("daisie/tailwind/", include("wagtail_daisIE.tailwindcss.urls")),
+    # Newsletter unsubscribe (signed, no login required)
+    path(
+        "newsletter/unsubscribe/<str:token>/",
+        unsubscribe,
+        name="newsletter_unsubscribe",
+    ),
     # DaisIE notifications (newsletter subscribe/unsubscribe)
     path("", include("wagtail_daisIE.notifications.urls")),
     # Read-only ICS calendar feed

@@ -21,7 +21,9 @@ from neuromancers_network.core.seeds.compose import action_form
 from neuromancers_network.core.seeds.compose import form_field_wrapper
 from neuromancers_network.core.seeds.compose import header
 from neuromancers_network.core.seeds.compose import text
+from neuromancers_network.core.seeds.contact.loader import load_contact_seed
 from neuromancers_network.core.seeds.feeds import feed_block
+from neuromancers_network.core.seeds.markdown import markdown_to_blocks
 from neuromancers_network.core.seeds.peer_application.loader import (
     load_peer_application_seed,
 )
@@ -59,33 +61,6 @@ class FieldSpec:
     choices: tuple[str, ...] = ()
     model_field: str = ""
 
-
-CONTACT_FIELDS: tuple[FieldSpec, ...] = (
-    FieldSpec("name", "Your Name", "singleline", required=True),
-    FieldSpec("account_email", "Account Email", "email", required=True),
-    FieldSpec(
-        "subject",
-        "Subject",
-        "singleline",
-        required=True,
-        model_field="subject",
-    ),
-    FieldSpec(
-        "account_type",
-        "Account Type",
-        "dropdown",
-        required=True,
-        choices=("Care Provider", "Care Seeker"),
-        model_field="account_type",
-    ),
-    FieldSpec(
-        "description",
-        "Description",
-        "multiline",
-        required=True,
-        model_field="message",
-    ),
-)
 
 BOOKING_FIELDS: tuple[FieldSpec, ...] = (
     FieldSpec(
@@ -259,15 +234,35 @@ def seed_booking_form(home, *, force: bool) -> None:
     )
 
 
+def _contact_field_specs(spec: dict) -> list[FieldSpec]:
+    return [
+        FieldSpec(
+            name=item["name"],
+            label=item["label"],
+            field_type=YAML_TO_WAGTAIL_FIELD_TYPE.get(item["type"], item["type"]),
+            required=item["required"],
+            choices=tuple(item["choices"]),
+            model_field=item["model_field"],
+        )
+        for item in spec["fields"]
+    ]
+
+
 def seed_contact_form(home, *, force: bool) -> None:
-    """Seed the contact page's fields."""
+    """Seed the contact page's fields and intro copy."""
     page = _child(home, "contact")
     if page is None:
         message = "Contact page must exist before seeding its fields."
         raise FormSeedError(message)
     page = page.specific
 
-    _ensure_fields(page, CONTACT_FIELDS, force=force)
+    spec = load_contact_seed()
+    _ensure_fields(page, _contact_field_specs(spec), force=force)
+    _ensure_body(
+        page,
+        [content_column(markdown_to_blocks(spec["body"]))],
+        force=force,
+    )
 
 
 def seed_form_pages(home, *, force: bool = False) -> None:
@@ -286,7 +281,6 @@ def seed_forms(*, force: bool = False) -> None:
 
 __all__ = [
     "BOOKING_FIELDS",
-    "CONTACT_FIELDS",
     "FORM_BODY_SLUGS",
     "FieldSpec",
     "FormSeedError",

@@ -344,8 +344,13 @@ EMAIL_TIMEOUT = 5
 # https://docs.djangoproject.com/en/dev/ref/settings/#default-from-email
 DEFAULT_FROM_EMAIL = env(
     "DJANGO_DEFAULT_FROM_EMAIL",
-    default="NEUROMANCERS Network <noreply@neuromancers.org.uk>",
+    default="Our Care Network <support@ourcarenetwork.org>",
 )
+EMAIL_SUBJECT_PREFIX = env(
+    "DJANGO_EMAIL_SUBJECT_PREFIX",
+    default="Our Care Network -",
+)
+ACCOUNT_EMAIL_SUBJECT_PREFIX = EMAIL_SUBJECT_PREFIX
 
 # ADMIN
 # ------------------------------------------------------------------------------
@@ -476,7 +481,7 @@ DJSTRIPE_FOREIGN_KEY_TO_FIELD = "id"
 # -----------------------------------------------------------------------------
 # https://docs.wagtail.org/en/stable/getting_started/integrating_into_django.html
 DATA_UPLOAD_MAX_NUMBER_FIELDS = 10_000
-WAGTAIL_SITE_NAME = "NEUROMANCERS Network"
+WAGTAIL_SITE_NAME = "Our Care Network"
 WAGTAILADMIN_BASE_URL = env(
     "WAGTAILADMIN_BASE_URL",
     default="https://network.neuromancers.org.uk",
@@ -1084,6 +1089,9 @@ WAGTAIL_DAISIE_CONTEXT_MODELS = {
 # Business notifications are delivered through the internal inbox event bus and
 # rendered by admin-authored daisIE EmailTemplates.
 WAGTAIL_DAISIE_NOTIFICATION_FROM_EMAIL = DEFAULT_FROM_EMAIL
+WAGTAIL_DAISIE_UNSUBSCRIBE_URL_PROVIDER = (
+    "neuromancers_network.core.newsletter.unsubscribe_url_for_recipient"
+)
 # One bridge per inbox event type. `template` matches an EmailTemplate by name
 # or template_key (admin-authored); the shared builders resolve the payload and
 # the opted-in recipients.
@@ -1156,6 +1164,14 @@ WAGTAIL_DAISIE_AUDIENCE_RULES = {
     "not_logged_in": {
         "label": "Not signed in",
         "rule": "neuromancers_network.core.audience.is_not_logged_in",
+    },
+    "is_newsletter_subscriber": {
+        "label": "Newsletter subscriber",
+        "rule": "neuromancers_network.core.newsletter.is_newsletter_subscriber",
+    },
+    "is_not_newsletter_subscriber": {
+        "label": "Not a newsletter subscriber",
+        "rule": "neuromancers_network.core.newsletter.is_not_newsletter_subscriber",
     },
     "authenticated": {
         "label": "Signed-in members",

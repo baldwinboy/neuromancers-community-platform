@@ -159,19 +159,58 @@ def page_button(
     return button(text, block("link_page", page), audience_keys=audience_keys)
 
 
-def page_link(
+def page_link(  # noqa: PLR0913
     text: str,
     page,
     *,
     audience_keys: AudienceKeys = None,
+    icon: str = "",
+    icon_after: bool = True,
+    label: str = "",
 ) -> dict:
     """Return a menu link value pointing at *page*."""
-    return {
+    value = {
         "text": text,
         "destination": [block("link_page", page)],
         "open_in_new_tab": False,
         "audience": _audience(audience_keys),
     }
+    if icon:
+        value.update({"icon": icon, "icon_after": icon_after, "label": label})
+    return value
+
+
+def link_list(heading: str, content: list[dict]) -> dict:
+    """Return a footer/navigation link-list block."""
+    return block(
+        "link_list",
+        {
+            "heading": {"text": heading, "design": {}, "audience": {}},
+            "content": content,
+            "design": {},
+            "audience": {},
+        },
+    )
+
+
+def newsletter(audience, *, audience_keys: AudienceKeys = None) -> dict:
+    """Return a manual-audience newsletter signup menu block."""
+    return block(
+        "newsletter",
+        {
+            "mode": "daisie",
+            "action": "",
+            "target_audience": audience,
+            "method": "post",
+            "email_field": "email",
+            "placeholder": "Enter your email",
+            "button_label": "Subscribe",
+            "success_message": "Thanks! Please check your inbox.",
+            "button_appearance": {},
+            "design": {},
+            "audience": _audience(audience_keys),
+        },
+    )
 
 
 def url_link(

@@ -17,7 +17,7 @@ Our Care Network, powered by [NEUROMANCERS](https://www.neuromancers.org.uk), is
 
 Each Care Provider is vetted for alignment with our principles of autonomous, abolitionist, and accessible support.
 
-[Explore the Network](/u/)
+[Explore the Network](page:sessions)
 
 ## Who Is This For? 👀
 
@@ -33,7 +33,7 @@ We centralise the search for appropriate, trustworthy Care Services across a wid
 
 Care Providers offer both group and 1:1 sessions – with varied, sliding-scale pricing.
 
-[Explore the Network](/u/)
+[Explore the Network](page:sessions)
 
 ## Who are the Care Providers? 🤗
 
@@ -49,7 +49,7 @@ Our all-in-one platform empowers you to choose your own rates, hours, and servic
 
 If you believe in care over capitalism, join us today.
 
-[Join Us](/join-the-network/)
+[Join Us](page:join-the-network)
 
 ## About NEUROMANCERS 🧠
 

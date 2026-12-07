@@ -20,7 +20,7 @@ fields:
     label: Subject
     type: singleline
     required: true
-    model_field: null
+    model_field: subject
   - name: account_type
     label: Account Type
     type: select
@@ -28,26 +28,14 @@ fields:
     choices:
       - Care Provider
       - Care Seeker
-    model_field: null
+    model_field: account_type
   - name: description
     label: Description
     type: multiline
     required: true
-    model_field: null
+    model_field: message
 ---
 
-# Contact Us
-
-Use this form to submit a support request! if you have issues with your account, billing, or simply have a question get in touch.
+Use this form to submit a support request! If you have issues with your account, billing, or simply have a question, get in touch.
 
 We will get back to you within five (5) working days - although usually much sooner. Thank you for your patience.
-
-Your Name*
-
-Account Email*
-
-Subject*
-
-Account Type* [select: Care Provider OR Care Seeker]
-
-Description*

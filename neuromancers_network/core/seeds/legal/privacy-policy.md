@@ -1,5 +1,5 @@
 ---
-slug: privacy
+slug: privacy-policy
 title: Privacy Policy
 page_type: StandardPage
 audience: []

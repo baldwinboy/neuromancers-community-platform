@@ -1,4 +1,4 @@
-"""Seed the navigation and footer menus (SEED-9).
+"""Seed the navigation and footer menus (SEED-9, BRAND-2).
 
 The menu tree is code-owned so a content reset never leaves dead labels or
 links to retired pages.
@@ -9,9 +9,17 @@ from __future__ import annotations
 from wagtail_daisIE.menus.models import DaisyUIMenu
 
 from neuromancers_network.core.seeds.blocks import stream_data
+from neuromancers_network.core.seeds.branding import SITE_NAME
 from neuromancers_network.core.seeds.compose import action
+from neuromancers_network.core.seeds.compose import link_list
+from neuromancers_network.core.seeds.compose import newsletter
 from neuromancers_network.core.seeds.compose import page_link
 from neuromancers_network.core.seeds.compose import url_link
+from neuromancers_network.core.seeds.newsletter import ensure_newsletter_audience
+
+HELP_CENTRE_URL = "https://help.ourcarenetwork.org"
+ABOUT_URL = "https://neuromancers.org.uk/"
+BASKET_ICON = "lucide:shopping-basket"
 
 
 def _child(home, slug: str):
@@ -40,29 +48,17 @@ def _ensure_menu(
     return menu
 
 
-def seed_menus(home, *, force: bool = False) -> None:
-    """Create or update the Main navigation and Footer menus."""
-    pages = {
-        slug: _child(home, slug)
-        for slug in (
-            "sessions",
-            "join-the-network",
-            "my-bookings",
-            "dashboard",
-            "contact",
-        )
-    }
-
-    nav_items = []
+def _navigation_items(pages: dict) -> list:
+    items = []
     if pages.get("sessions") is not None:
-        nav_items.append(
+        items.append(
             {
                 "type": "link",
-                "value": page_link("Explore the Network", pages["sessions"]),
+                "value": page_link("Explore Network", pages["sessions"]),
             },
         )
     if pages.get("join-the-network") is not None:
-        nav_items.append(
+        items.append(
             {
                 "type": "link",
                 "value": page_link(
@@ -73,7 +69,7 @@ def seed_menus(home, *, force: bool = False) -> None:
             },
         )
     if pages.get("dashboard") is not None:
-        nav_items.append(
+        items.append(
             {
                 "type": "link",
                 "value": page_link(
@@ -83,25 +79,26 @@ def seed_menus(home, *, force: bool = False) -> None:
                 ),
             },
         )
-    nav_items.append(
-        {
-            "type": "link_list",
-            "value": {
-                "heading": {"text": "Help", "design": {}, "audience": {}},
-                "content": [
-                    url_link(
-                        "Help Centre",
-                        "https://neuromancers.org.uk/about#contact",
-                    ),
-                    url_link("Contact Us", "/contact/"),
-                    url_link("Support", "/support/"),
-                ],
-                "design": {},
-                "audience": {},
+    if pages.get("cart") is not None:
+        items.append(
+            {
+                "type": "link",
+                "value": page_link(
+                    "",
+                    pages["cart"],
+                    audience_keys=["authenticated"],
+                    icon=BASKET_ICON,
+                    icon_after=False,
+                    label="Cart",
+                ),
             },
-        },
-    )
-    nav_items.append(
+        )
+
+    help_items = [url_link("Help Centre", HELP_CENTRE_URL)]
+    if pages.get("contact") is not None:
+        help_items.append(page_link("Contact Us", pages["contact"]))
+    items.append(link_list("Help", help_items))
+    items.append(
         {
             "type": "link",
             "value": {
@@ -110,7 +107,7 @@ def seed_menus(home, *, force: bool = False) -> None:
             },
         },
     )
-    nav_items.append(
+    items.append(
         action(
             "account.logout",
             "Sign out",
@@ -118,62 +115,60 @@ def seed_menus(home, *, force: bool = False) -> None:
             icon="arrow-right-start-on-rectangle",
         ),
     )
+    return items
 
-    footer_links = [page_link("Home", home)]
+
+def _footer_items(home, pages: dict, audience) -> list:
+    about_links = [page_link("Home", home)]
+    about_links.append(url_link("About NEUROMANCERS", ABOUT_URL))
     if pages.get("join-the-network") is not None:
-        footer_links.append(
+        about_links.append(
             page_link(
                 "Join the Network",
                 pages["join-the-network"],
                 audience_keys=["is_not_logged_in", "is_not_peer"],
             ),
         )
+
+    explore_links = []
+    if pages.get("sessions") is not None:
+        explore_links.append(page_link("Explore Network", pages["sessions"]))
     if pages.get("my-bookings") is not None:
-        footer_links.append(page_link("My Bookings", pages["my-bookings"]))
+        explore_links.append(page_link("My Bookings", pages["my-bookings"]))
     if pages.get("dashboard") is not None:
-        footer_links.append(
+        explore_links.append(
             page_link(
                 "My Account",
                 pages["dashboard"],
                 audience_keys=["authenticated"],
             ),
         )
-    footer_body = [
-        {
-            "type": "link_list",
-            "value": {
-                "heading": {"text": "Explore", "design": {}, "audience": {}},
-                "content": footer_links,
-                "design": {},
-                "audience": {},
-            },
-        },
-        {
-            "type": "link_list",
-            "value": {
-                "heading": {"text": "Help", "design": {}, "audience": {}},
-                "content": [
-                    url_link(
-                        "Help Centre",
-                        "https://neuromancers.org.uk/about#contact",
-                    ),
-                    url_link("Contact Us", "/contact/"),
-                    url_link("Support", "/support/"),
-                ],
-                "design": {},
-                "audience": {},
-            },
-        },
+
+    legal_links = []
+    if pages.get("terms") is not None:
+        legal_links.append(page_link("Terms", pages["terms"]))
+    if pages.get("safeguarding") is not None:
+        legal_links.append(page_link("Safeguarding", pages["safeguarding"]))
+    if pages.get("privacy-policy") is not None:
+        legal_links.append(page_link("Privacy policy", pages["privacy-policy"]))
+
+    return [
+        link_list("About", about_links),
+        link_list("Explore", explore_links),
+        link_list("Legal", legal_links),
+        newsletter(audience, audience_keys=["is_not_newsletter_subscriber"]),
     ]
 
-    branding = [
+
+def _branding(home) -> list:
+    return [
         {
             "type": "branding",
             "value": {
                 "logo": {},
                 "logo_after": False,
                 "wordmark": {
-                    "text": "NEUROMANCERS Network",
+                    "text": SITE_NAME,
                     "design": {},
                     "audience": {},
                 },
@@ -184,13 +179,38 @@ def seed_menus(home, *, force: bool = False) -> None:
             },
         },
     ]
+
+
+def seed_menus(home, *, force: bool = False) -> None:
+    """Create or update the Main navigation and Footer menus."""
+    pages = {
+        slug: _child(home, slug)
+        for slug in (
+            "sessions",
+            "join-the-network",
+            "my-bookings",
+            "dashboard",
+            "contact",
+            "care-providers",
+            "cart",
+            "privacy-policy",
+            "safeguarding",
+            "terms",
+        )
+    }
+    audience = ensure_newsletter_audience()
+
     _ensure_menu(
         "Navigation",
         layout="navbar",
-        body=nav_items,
-        branding=branding,
+        body=_navigation_items(pages),
+        branding=_branding(home),
     )
-    _ensure_menu("Footer", layout="footer", body=footer_body)
+    _ensure_menu(
+        "Footer",
+        layout="footer",
+        body=_footer_items(home, pages, audience),
+    )
 
 
 __all__ = ["seed_menus"]

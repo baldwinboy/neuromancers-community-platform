@@ -250,18 +250,18 @@ Verify the complete peer application, clarification, approval, rejection, audien
 
 | ID | Story | Status | Blocked by |
 |---|---|---|---|
-| BRAND-1 | Rename the site to `Our Care Network` | Blocked | — |
-| BRAND-2 | Rewrite navigation and footer | Blocked | BRAND-1 |
-| BRAND-3 | Add newsletter subscription suppression and unsubscribe tokens | Blocked | — |
-| BRAND-4 | Seed legal pages from `content/*.md` | Blocked | BRAND-5 |
-| BRAND-5 | Add the `content/*.md` source layer | Blocked | — |
-| BRAND-6 | Brand and content verification and release gate | Blocked | BRAND-1 to BRAND-5 |
+| BRAND-1 | Rename the site to `Our Care Network` | Done | — |
+| BRAND-2 | Rewrite navigation and footer | Done | BRAND-1 |
+| BRAND-3 | Add newsletter subscription suppression and unsubscribe tokens | Done | — |
+| BRAND-4 | Seed legal pages from `core/seeds/` | Done | BRAND-5 |
+| BRAND-5 | Add the `core/seeds/` content source layer | Done | — |
+| BRAND-6 | Brand and content verification and release gate | Done | BRAND-1 to BRAND-5 |
 
 ---
 
 ## BRAND-1 — Rename the site to `Our Care Network`
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** None
 **Blocks:** BRAND-2, BRAND-6
 
@@ -271,15 +271,15 @@ Replace user-facing “NEUROMANCERS Network” with “Our Care Network” while
 
 ### Acceptance criteria
 
-- [ ] Site record, `WAGTAIL_SITE_NAME`, base template metadata and default email sender/subject use `Our Care Network`.
-- [ ] Legal copy keeps `NEUROMANCERS CIC` where it is the legal entity.
-- [ ] No user-facing `NEUROMANCERS Network` remains.
+- [x] Site record, `WAGTAIL_SITE_NAME`, base template metadata and default email sender/subject use `Our Care Network`.
+- [x] Legal copy keeps `NEUROMANCERS CIC` where it is the legal entity.
+- [x] No user-facing `NEUROMANCERS Network` remains.
 
 ---
 
 ## BRAND-2 — Rewrite navigation and footer
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** BRAND-1
 **Blocks:** BRAND-6
 
@@ -289,19 +289,19 @@ Update labels, links, footer sections and the basket icon.
 
 ### Acceptance criteria
 
-- [ ] Navigation: `Explore Network`, `Join the Network`, `My Account`.
-- [ ] Help Centre links to `https://help.ourcarenetwork.org`.
-- [ ] Contact Us links to the seeded Contact page.
-- [ ] Footer has About, Explore and Legal sections with the specified links.
-- [ ] `Home` is removed from Explore.
-- [ ] A basket icon links authenticated users to the cart page.
-- [ ] Newsletter signup remains manual and audience-backed.
+- [x] Navigation: `Explore Network`, `Join the Network`, `My Account`.
+- [x] Help Centre links to `https://help.ourcarenetwork.org`.
+- [x] Contact Us links to the seeded Contact page.
+- [x] Footer has About, Explore and Legal sections with the specified links.
+- [x] `Home` is removed from Explore.
+- [x] A basket icon links authenticated users to the cart page.
+- [x] Newsletter signup remains manual and audience-backed.
 
 ---
 
 ## BRAND-3 — Add newsletter subscription suppression and unsubscribe tokens
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** None
 **Blocks:** BRAND-6
 
@@ -311,17 +311,17 @@ Hide newsletter signup for subscribed users and add per-email unsubscribe tokens
 
 ### Acceptance criteria
 
-- [ ] Subscribed users do not see the footer signup.
-- [ ] Each recipient email has a unique unsubscribe token.
-- [ ] Unsubscribe works without login and deactivates matching audience memberships.
-- [ ] Token/URL is available to email templates.
-- [ ] No `wagtail_daisIE` model change is required for token storage; signed tokens are sufficient.
+- [x] Subscribed users do not see the footer signup.
+- [x] Each recipient email has a unique unsubscribe token.
+- [x] Unsubscribe works without login and deactivates matching audience memberships.
+- [x] Token/URL is available to email templates.
+- [x] No `wagtail_daisIE` model change is required for token storage; signed tokens are sufficient.
 
 ---
 
-## BRAND-4 — Seed legal pages from `content/*.md`
+## BRAND-4 — Seed legal pages from `core/seeds/`
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** BRAND-5
 **Blocks:** BRAND-6
 
@@ -331,15 +331,15 @@ Seed Privacy, Safeguarding and Terms pages from Markdown content files.
 
 ### Acceptance criteria
 
-- [ ] `content/privacy-policy.md`, `content/safeguarding.md` and `content/terms.md` are used.
-- [ ] Pages are public and linked from footer Legal.
-- [ ] No legal copy is hard-coded in Python.
+- [x] `core/seeds/legal/privacy-policy.md`, `core/seeds/legal/safeguarding.md` and `core/seeds/legal/terms.md` are used.
+- [x] Pages are public and linked from footer Legal.
+- [x] No legal copy is hard-coded in Python.
 
 ---
 
-## BRAND-5 — Add the `content/*.md` source layer
+## BRAND-5 — Add the `core/seeds/` content source layer
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** None
 **Blocks:** BRAND-4, PEER-9, SUP-2
 
@@ -349,17 +349,17 @@ Define and populate the Markdown content source layer.
 
 ### Acceptance criteria
 
-- [ ] `content/README.md` documents front matter and conversion rules.
-- [ ] Content files exist for Home, Join the Network, Contact Us, Privacy Policy, Peer Application, pending, additional information needed, rejected, received, Terms and Safeguarding.
-- [ ] Home and Join the Network are extracted from the backup dump.
-- [ ] Copy and links are preserved; layout/design remains in seed code.
-- [ ] No content copy is hard-coded in Python.
+- [x] `core/seeds/README.md` documents front matter and conversion rules.
+- [x] Content files exist for Home, Join the Network, Contact Us, Privacy Policy, Peer Application, pending, additional information needed, rejected, received, Terms and Safeguarding.
+- [x] Home and Join the Network are extracted from the backup dump.
+- [x] Copy and links are preserved; layout/design remains in seed code.
+- [x] No content copy is hard-coded in Python.
 
 ---
 
 ## BRAND-6 — Brand and content verification and release gate
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** BRAND-1 to BRAND-5
 **Blocks:** Release
 
@@ -369,10 +369,10 @@ Verify brand, menus, footer, newsletter and legal content.
 
 ### Acceptance criteria
 
-- [ ] Site name and menu/footer labels are verified.
-- [ ] Newsletter suppression and unsubscribe are verified.
-- [ ] Legal pages render from Markdown.
-- [ ] Focused tests pass.
+- [x] Site name and menu/footer labels are verified.
+- [x] Newsletter suppression and unsubscribe are verified.
+- [x] Legal pages render from Markdown.
+- [x] Focused tests pass.
 
 ---
 
