@@ -203,6 +203,12 @@ Seed the application page with audience-gated sections and redirect policy.
 - [x] The additional-information section shows the question chain and answer form.
 - [x] `Manage Sessions` redirects anonymous users to login and non-peers to the dashboard.
 
+### Verification
+
+- [x] Approved-peer redirects are enforced by `WAGTAIL_DAISIE_AUDIENCE_DENIED_HOOK`.
+- [x] Clarification answers render and persist through `PeerApplicationQuestion.record_answer`.
+- [x] Focused PEER-8 tests pass.
+
 ---
 
 ## PEER-9 — Seed application copy and fields from the peer application seed

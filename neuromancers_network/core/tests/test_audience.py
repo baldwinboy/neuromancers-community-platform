@@ -1,12 +1,19 @@
+from types import SimpleNamespace
+
 import pytest
+from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 from django.test import RequestFactory
 from django.utils import timezone
+from django.utils.module_loading import import_string
 
 from neuromancers_network.core import audience
 from neuromancers_network.meetings.tests.factories import create_meeting
+from neuromancers_network.peers.models import PeerApplication
+from neuromancers_network.peers.models import PeerApplicationStatus
 from neuromancers_network.peers.tests.factories import make_peer
 from neuromancers_network.users.models import StaffState
+from neuromancers_network.users.tests.factories import PeerProfileFactory
 from neuromancers_network.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
@@ -261,6 +268,53 @@ class TestApplicationStatusAudiences:
             if other is matching:
                 continue
             assert other(request) is False
+
+
+class TestAudienceDeniedUrl:
+    page = SimpleNamespace(slug="care-provider-application")
+    other_page = SimpleNamespace(slug="manage-sessions")
+
+    def test_ignores_other_pages(self, rf):
+        request = make_request(rf, UserFactory())
+
+        assert audience.audience_denied_url(request, self.other_page) == ""
+
+    def test_anonymous_keeps_the_static_destination(self, rf):
+        request = rf.get("/")
+        request.user = AnonymousUser()
+
+        assert audience.audience_denied_url(request, self.page) == ""
+
+    def test_non_peer_keeps_the_static_destination(self, rf):
+        request = make_request(rf, UserFactory())
+
+        assert audience.audience_denied_url(request, self.page) == ""
+
+    def test_peer_goes_to_the_dashboard(self, rf):
+        request = make_request(rf, make_peer())
+
+        assert audience.audience_denied_url(request, self.page) == "/dashboard/"
+
+    def test_revoked_peer_profile_still_goes_to_the_dashboard(self, rf):
+        profile = PeerProfileFactory(is_approved=False)
+        request = make_request(rf, profile.user)
+
+        assert audience.audience_denied_url(request, self.page) == "/dashboard/"
+
+    def test_approved_application_without_profile_goes_to_the_dashboard(self, rf):
+        user = UserFactory()
+        PeerApplication.objects.create(
+            user=user,
+            status=PeerApplicationStatus.APPROVED,
+        )
+        request = make_request(rf, user)
+
+        assert audience.audience_denied_url(request, self.page) == "/dashboard/"
+
+    def test_setting_resolves_to_the_hook(self):
+        hook_path = settings.WAGTAIL_DAISIE_AUDIENCE_DENIED_HOOK
+
+        assert import_string(hook_path) is audience.audience_denied_url
 
 
 class TestAccountStatePredicates:

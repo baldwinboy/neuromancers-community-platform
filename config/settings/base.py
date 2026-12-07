@@ -1420,6 +1420,10 @@ WAGTAIL_DAISIE_AUDIENCE_RULES = {
         "rule": "neuromancers_network.core.audience.can_request_data_export",
     },
 }
+# Only consulted when a page's audience denial behaviour is "redirect".
+WAGTAIL_DAISIE_AUDIENCE_DENIED_HOOK = (
+    "neuromancers_network.core.audience.audience_denied_url"
+)
 WAGTAIL_DAISIE_FORM_FIELD_TYPES = {
     "document": {
         "label": _("Document upload"),

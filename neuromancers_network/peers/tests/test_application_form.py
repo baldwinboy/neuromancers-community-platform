@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from http import HTTPStatus
+from urllib.parse import parse_qs
+from urllib.parse import urlparse
 
 import pytest
 from django.test import RequestFactory
+from django.urls import reverse
 
 from neuromancers_network.core.models import HomePage
 from neuromancers_network.core.seeds.forms import YAML_TO_WAGTAIL_FIELD_TYPE
@@ -22,6 +25,9 @@ from neuromancers_network.core.seeds.peer_application.loader import (
 )
 from neuromancers_network.core.seeds.themes import seed_themes
 from neuromancers_network.peers.models import PeerApplication
+from neuromancers_network.peers.models import PeerApplicationStatus
+from neuromancers_network.peers.models import SubmissionKind
+from neuromancers_network.users.tests.factories import PeerProfileFactory
 from neuromancers_network.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
@@ -215,3 +221,144 @@ def test_application_submission_redirects_and_stores_answers(seeded, client):
     answers = application.submissions.first().answers
     assert answers["name"] == "Test Applicant"
     assert answers["care_work_options"] == ["Peer Supporter or Mentor"]
+
+
+def test_anonymous_application_redirects_to_login(seeded, client):
+    response = client.get("/care-provider-application/")
+
+    assert response.status_code == HTTPStatus.FOUND
+    assert response["Location"].startswith(reverse("account_login"))
+    query = parse_qs(urlparse(response["Location"]).query)
+    assert query["next"] == ["/care-provider-application/"]
+
+
+def test_approved_peer_application_redirects_to_dashboard(seeded, client):
+    client.force_login(PeerProfileFactory(is_approved=True).user)
+
+    response = client.get("/care-provider-application/")
+
+    assert response.status_code == HTTPStatus.FOUND
+    assert response["Location"] == "/dashboard/"
+
+
+def test_member_without_application_sees_the_application_form(seeded, client):
+    client.force_login(UserFactory())
+
+    response = client.get("/care-provider-application/")
+
+    assert response.status_code == HTTPStatus.OK
+    content = response.content.decode()
+    assert "Your Details" in content
+    assert "Submit application" in content
+
+
+def test_pending_applicant_sees_pending_section_without_the_form(seeded, client):
+    user = UserFactory()
+    PeerApplication.objects.create(user=user)
+    client.force_login(user)
+
+    response = client.get("/care-provider-application/")
+
+    assert response.status_code == HTTPStatus.OK
+    content = response.content.decode()
+    assert "Application pending" in content
+    assert "Submit application" not in content
+
+
+def test_rejected_applicant_sees_rejected_section(seeded, client):
+    user = UserFactory()
+    PeerApplication.objects.create(
+        user=user,
+        status=PeerApplicationStatus.REJECTED,
+    )
+    client.force_login(user)
+
+    response = client.get("/care-provider-application/")
+
+    assert response.status_code == HTTPStatus.OK
+    assert "Application not approved" in response.content.decode()
+
+
+def test_additional_information_shows_question_and_answer_form(seeded, client):
+    user = UserFactory()
+    application = PeerApplication.objects.create(user=user)
+    application.ask_question("Please tell us more.")
+    other = UserFactory()
+    other_application = PeerApplication.objects.create(user=other)
+    other_application.ask_question("Question from another applicant.")
+    client.force_login(user)
+
+    response = client.get("/care-provider-application/")
+
+    assert response.status_code == HTTPStatus.OK
+    content = response.content.decode()
+    assert "Additional information needed" in content
+    assert "Please tell us more." in content
+    assert "Question from another applicant." not in content
+    assert 'name="answer"' in content
+    assert (
+        reverse(
+            "wagtail_daisIE_dynamic:action",
+            args=["peers.answer_question"],
+        )
+        in content
+    )
+
+
+def test_additional_information_answer_is_recorded(seeded, client):
+    user = UserFactory()
+    application = PeerApplication.objects.create(user=user)
+    question = application.ask_question("Please tell us more.")
+    client.force_login(user)
+
+    response = client.post(
+        reverse("wagtail_daisIE_dynamic:action", args=["peers.answer_question"]),
+        {"answer": "Here is the extra detail."},
+        HTTP_REFERER="/care-provider-application/",
+    )
+
+    assert response.status_code == HTTPStatus.FOUND
+    assert response["Location"] == "/care-provider-application/"
+    question.refresh_from_db()
+    application.refresh_from_db()
+    assert question.answer == "Here is the extra detail."
+    assert question.answered_at is not None
+    assert question.answered_by == user
+    assert application.status == PeerApplicationStatus.PENDING
+    assert (
+        application.submissions.filter(kind=SubmissionKind.CLARIFICATION).count() == 1
+    )
+
+
+def test_blank_answer_is_rejected(seeded, client):
+    user = UserFactory()
+    application = PeerApplication.objects.create(user=user)
+    question = application.ask_question("Please tell us more.")
+    client.force_login(user)
+
+    response = client.post(
+        reverse("wagtail_daisIE_dynamic:action", args=["peers.answer_question"]),
+        {"answer": ""},
+    )
+
+    assert response.status_code == HTTPStatus.FORBIDDEN
+    question.refresh_from_db()
+    application.refresh_from_db()
+    assert question.answer == ""
+    assert application.status == PeerApplicationStatus.ADDITIONAL_INFORMATION_NEEDED
+
+
+def test_member_cannot_answer_another_members_question(seeded, client):
+    other = UserFactory()
+    other_application = PeerApplication.objects.create(user=other)
+    other_question = other_application.ask_question("Another question.")
+    client.force_login(UserFactory())
+
+    response = client.post(
+        reverse("wagtail_daisIE_dynamic:action", args=["peers.answer_question"]),
+        {"answer": "Hijack attempt."},
+    )
+
+    assert response.status_code == HTTPStatus.FORBIDDEN
+    other_question.refresh_from_db()
+    assert other_question.answer == ""

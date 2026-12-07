@@ -246,7 +246,7 @@ def peer_answer_question(request, data):
         raise PermissionDenied(msg)
 
     try:
-        question.answer(
+        question.record_answer(
             data.get("answer") or "",
             answered_by=user,
         )

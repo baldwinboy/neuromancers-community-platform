@@ -15,6 +15,7 @@ from uuid import UUID
 
 from django.db import transaction
 from django.utils import timezone
+from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
 
 if TYPE_CHECKING:
@@ -133,6 +134,8 @@ def _json_safe(value: Any) -> Any:
         return value.isoformat()
     if isinstance(value, (Decimal, UUID)):
         return str(value)
+    if isinstance(value, Promise):
+        return str(value)
     return value
 
 
@@ -160,7 +163,7 @@ def record_submission(  # noqa: PLR0913
     return PeerApplicationSubmission.objects.create(
         application=application,
         kind=kind,
-        schema=schema,
+        schema=_json_safe(schema),
         answers=_json_safe(answers),
         submitted_by=submitted_by,
         form_submission=form_submission,

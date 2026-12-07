@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from http import HTTPStatus
 
 import pytest
+from django.urls import reverse
 from wagtail_daisIE.detail_pages.validation import validate_detail_pages
 from wagtail_daisIE.feeds.models import Feed
 from wagtail_daisIE.models import DaisyUITheme
@@ -33,7 +34,12 @@ from neuromancers_network.core.seeds.pages import RETIRED_SLUGS
 from neuromancers_network.core.seeds.pages import SHELL_SLUGS
 from neuromancers_network.core.seeds.pages import SeedPageError
 from neuromancers_network.core.seeds.pages import seed_pages
+from neuromancers_network.core.seeds.peer_application.loader import (
+    load_peer_application_seed,
+)
 from neuromancers_network.core.seeds.themes import seed_themes
+from neuromancers_network.users.tests.factories import PeerProfileFactory
+from neuromancers_network.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -167,6 +173,45 @@ def test_cart_is_an_authenticated_page(seeded, client):
     assert response.status_code == HTTPStatus.FOUND
     location = response["Location"]
     assert "/login" in location or "/accounts/login" in location
+
+
+def test_application_page_audience_matches_the_seed(seeded):
+    page = by_slug(seeded, "care-provider-application")
+    spec = load_peer_application_seed()["application"]
+
+    assert page.get_audience_keys() == spec["audience"]
+    assert page.audience_denied == "redirect"
+
+
+def test_manage_sessions_is_provider_only_and_redirects(seeded):
+    page = by_slug(seeded, "manage-sessions")
+
+    assert page.get_audience_keys() == ["has_peer_profile"]
+    assert page.audience_denied == "redirect"
+
+
+def test_manage_sessions_redirects_anonymous_to_login(seeded, client):
+    response = client.get("/manage-sessions/")
+
+    assert response.status_code == HTTPStatus.FOUND
+    assert response["Location"].startswith(reverse("account_login"))
+
+
+def test_manage_sessions_redirects_non_peers_to_dashboard(seeded, client):
+    client.force_login(UserFactory())
+
+    response = client.get("/manage-sessions/")
+
+    assert response.status_code == HTTPStatus.FOUND
+    assert response["Location"] == "/dashboard/"
+
+
+def test_manage_sessions_allows_peers(seeded, client):
+    client.force_login(PeerProfileFactory(is_approved=True).user)
+
+    response = client.get("/manage-sessions/")
+
+    assert response.status_code == HTTPStatus.OK
 
 
 def test_join_the_network_links_to_the_application_page(seeded):

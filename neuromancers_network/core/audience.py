@@ -369,6 +369,26 @@ def can_apply_as_peer(request: HttpRequest) -> bool:
     )
 
 
+def audience_denied_url(request: HttpRequest, page: object) -> str:
+    """Return a per-visitor denial destination for the peer application page.
+
+    daisIE calls this only after the page audience check has failed and only
+    when the page's denial behaviour is ``redirect``. It cannot grant access.
+    """
+    if getattr(page, "slug", "") != "care-provider-application":
+        return ""
+    user = _request_user(request)
+    if user is None:
+        return ""
+    # A profile holder is no longer a non-peer, even if peer status was revoked.
+    if _profile(user) is not None:
+        return "/dashboard/"
+    application = _application(user)
+    if application is not None and application.is_approved:
+        return "/dashboard/"
+    return ""
+
+
 def has_accepted_provider_agreement(request: HttpRequest) -> bool:
     user = _request_user(request)
     profile = _profile(user) if user else None
