@@ -15,6 +15,9 @@ services:
     image: ghcr.io/baldwinboy/neuromancers-network-go:${DOCKER_TAG:?DOCKER_TAG must be set to a commit SHA}
     expose:
       - "6060"
+    environment:
+      - COMPILE_CONCURRENCY=2
+      - TAILWIND_CSS_API_TOKEN=${SERVICE_HEX_64_TAILWINDJIT:?TAILWINDJIT token must be generated}
     read_only: true
     cap_drop:
       - ALL
@@ -36,6 +39,8 @@ services:
     environment:
       - BWS_ACCESS_TOKEN=${BWS_ACCESS_TOKEN}
       - TS_APP_DOMAIN=${TS_APP_DOMAIN}
+      - TAILWIND_CSS_API=http://go:6060/compile
+      - TAILWIND_CSS_API_TOKEN=${SERVICE_HEX_64_TAILWINDJIT:?TAILWINDJIT token must be generated}
     command: /start
     healthcheck:
       test:

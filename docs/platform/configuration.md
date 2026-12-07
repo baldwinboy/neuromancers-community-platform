@@ -12,6 +12,9 @@ important ones:
 | `DJANGO_SETTINGS_MODULE` | `config.settings.production` in deployed environments. |
 | `DATABASE_URL` | PostgreSQL connection URL. |
 | `REDIS_URL` / cache URLs | Cache and Celery broker/result backend. |
+| `TAILWIND_CSS_API` | Internal Go sidecar compiler URL (`http://go:6060/compile` in Compose). |
+| `TAILWIND_CSS_API_TOKEN` | Non-empty token switches JIT to the Python-only transport; Coolify generates it as `SERVICE_HEX_64_TAILWINDJIT`. |
+| `TAILWIND_CSS_TIMEOUT` | Compiler HTTP timeout in seconds (default 40). |
 | `DJANGO_AWS_*`, `AWS_*` | Media storage and private exports storage. |
 | `STRIPE_*` (optional bootstrap) | Legacy environment bootstrap; runtime Stripe keys are database settings. |
 

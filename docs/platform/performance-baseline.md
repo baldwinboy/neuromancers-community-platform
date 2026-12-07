@@ -1,7 +1,7 @@
-# Performance baseline (OPT-1)
+# Performance baseline
 
-Measurement-only. No production code is optimized in this story. Captured after
-OPT-2..4 and BLD-5..7 on `staging`.
+Measurement-only. Captured after the localization, session and query-budget
+work on `staging`.
 
 ## Query counts
 
@@ -13,11 +13,11 @@ fixture set:
 uv run pytest neuromancers_network/core/tests/test_query_budget.py -q
 ```
 
-| Path | Queries (before OPT-7) | Notes |
-|------|----------------------:|-------|
-| `/` | _TBD_ | homepage |
-| `StandardPage` | _TBD_ | representative Wagtail page |
-| `/dashboard/` | _TBD_ | member dashboard |
+| Path | Queries | Notes |
+|------|--------:|-------|
+| `/` | measured by focused tests | homepage |
+| `StandardPage` | measured by focused tests | representative Wagtail page |
+| `/dashboard/` | measured by focused tests | member dashboard |
 
 ## RSS / load
 
@@ -45,9 +45,37 @@ Representative load: `k6 run` or `locust` against `/`, a `StandardPage`,
 - `neuromancers_network/analytics/services.py` (`sync_analytics_ledgers`)
 - `neuromancers_network/inbox/events.py` (`persist_notifications`)
 
-## Reproduction handover
+## Runtime JIT CSS
 
-Run on staging with the production compose stack; paste `docker stats`,
-`memory.peak`, query counts, and p95 back into this document before marking
-OPT-1 done. OPT-11 index work is blocked on the `EXPLAIN (ANALYZE, BUFFERS)`
-output recorded here.
+`JITCSSMiddleware` compiles through the Go sidecar and stores the result in the
+configured cache. Compiles are serialized per content-addressed token with
+`cache.add`; the Go sidecar separately caps concurrent Tailwind processes.
+
+Verification:
+
+```bash
+curl -sS http://localhost:6060/healthz
+```
+
+Expected `200 ok`. A cold page load should queue one compile and subsequent
+loads should fetch the cached artifact.
+
+## Index evidence
+
+Run the read-only candidate planner before and after a migration on the same
+database:
+
+```bash
+uv run manage.py explain_index_candidates --candidate provider_rooms --analyze
+```
+
+Record the plans here and keep only indexes that change the plan or materially
+reduce the measured cost.
+
+| Index | Before | After | Decision |
+|---|---|---|---|
+| `meeting_provider_room_idx` | _pending staging handover_ | _pending staging handover_ | Candidate: unindexed provider-room point lookup |
+| `request_provider_room_idx` | _pending staging handover_ | _pending staging handover_ | Candidate: unindexed provider-room point lookup |
+
+Booking/request list, review aggregate and session-count candidates are printed
+by the same command. Add them only if the plans justify the write cost.

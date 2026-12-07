@@ -12,7 +12,8 @@ is no `django-csp` dependency and no `Content-Security-Policy` header is set.
 | `{% daisyui_theme_script %}` | site `<head>` via daisIE | Inline script that persists the theme cookie (`daisie_theme`). |
 | `{% daisie_htmx %}` | site `<head>` | htmx loader (external script plus configuration). |
 | `{% daisyui_icon_assets %}` | site `<head>` | Provider scripts/styles (Iconify, webfonts, custom manifests). |
-| `TailwindCSSMiddleware` | injected JSON config before `</head>` | Per-page compiler config; compiled CSS is fetched from an artifact URL, never inlined. |
+| `JITCSSMiddleware` | injected JSON config before `</head>` | Per-page compiler config; compiled CSS is fetched from an artifact URL, never inlined. |
+| JIT loading screen | `core/includes/jit_loader.html` / `jit_loader_body.html` | Inline style and a small inline script; removes itself on `daisie:tailwind-ready`, `daisie:tailwind-error`, no-config or timeout. |
 | daisIE blocks | inline `style` attributes and occasional inline scripts | Design CSS is emitted inline by the block pipeline. |
 | Cally calendar block | `{% daisie_cally %}` / configured CDN URL | Optional third-party calendar script. |
 | Stripe Checkout | redirects to Stripe-hosted pages | No Stripe.js is embedded by this project. |
@@ -63,8 +64,9 @@ enforcement. Before turning CSP on, capture the rendered HTML and classify:
 - `daisie_htmx` (htmx loader/config),
 - `daisyui_icon_assets` (Iconify/provider bootstrap),
 - the Cally calendar loader,
-- `TailwindCSSMiddleware`'s injected JSON config (requires the Tailwind
-  compiler endpoint in `connect-src`; it does not emit `<style>`),
+- `JITCSSMiddleware`'s injected JSON config (artifact fetches are
+  same-origin; the compiler itself is now server-side, so the Go sidecar does
+  not need to be in browser `connect-src`),
 - any block-level inline `style` attributes (these require `style-src
   'unsafe-inline'` or a hash/nonce strategy).
 

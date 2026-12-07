@@ -226,7 +226,7 @@ MIDDLEWARE = [
 # htmx support for daisIE feeds, actions and form blocks.
 MIDDLEWARE.append("django_htmx.middleware.HtmxMiddleware")
 # Runtime Tailwind compilation for rendered content.
-MIDDLEWARE.append("wagtail_daisIE.middleware.TailwindCSSMiddleware")
+MIDDLEWARE.append("neuromancers_network.core.css_jit.JITCSSMiddleware")
 # IP-ban enforcement (shadow mode until enabled in Ban Settings).
 MIDDLEWARE.append("neuromancers_network.moderation.middleware.BanMiddleware")
 
@@ -303,7 +303,7 @@ TEMPLATES = [
                 "wagtail.contrib.settings.context_processors.settings",
                 "neuromancers_network.users.context_processors.allauth_settings",
                 "neuromancers_network.core.context_processors.localization",
-                "neuromancers_network.core.context_processors.daisie_themes",
+                "neuromancers_network.core.context_processors.site_chrome",
                 "neuromancers_network.core.context_processors.site_scripts",
                 "neuromancers_network.core.context_processors.consent_banner",
             ],
@@ -387,10 +387,20 @@ REDIS_SSL = REDIS_URL.startswith("rediss://")
 
 # Tailwind CSS
 # ------------------------------------------------------------------------------
-# Browser-facing compiler endpoint used by the Tailwind JIT client. The URL is
-# injected into rendered pages, so it must be reachable by the visitor (not an
-# internal service name).
+# Compiler endpoint used by the server-side JIT adapter. When
+# TAILWIND_CSS_API_TOKEN is set the URL is Python-only and is never sent to a
+# browser; this is the supported deployment mode. Without a token DaisIE falls
+# back to its browser-facing transport for callers that still use it.
 TAILWIND_CSS_API = env("TAILWIND_CSS_API", default="")
+TAILWIND_CSS_API_TOKEN = env("TAILWIND_CSS_API_TOKEN", default="")
+TAILWIND_CSS_TIMEOUT = env.float("TAILWIND_CSS_TIMEOUT", default=40)
+
+# Server-side JIT compilation and the waiting-page loader.
+CSS_JIT_ENABLED = env.bool("CSS_JIT_ENABLED", default=True)
+CSS_JIT_SPINNER_TIMEOUT_MS = env.int(
+    "CSS_JIT_SPINNER_TIMEOUT_MS",
+    default=20000,
+)
 
 # Celery
 # ------------------------------------------------------------------------------

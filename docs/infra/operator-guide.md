@@ -9,6 +9,7 @@
 - Coolify owns application deployment for the compose-native stack.
 - Ansible pushes only `BWS_ACCESS_TOKEN`, `DOCKER_TAG`, `POSTGRES_TAG`, `TS_APP_DOMAIN`, `TS_PAAS_DOMAIN`, `TAILSCALE_TAG`, `TS_OAUTH_CLIENT_ID`, and `TS_OAUTH_CLIENT_SECRET` to Coolify.
 - Developers manually add all other secrets from Bitwarden to the Coolify application after first creation.
+- Coolify generates and persists `SERVICE_HEX_64_TAILWINDJIT`; it is not a Bitwarden secret.
 
 ## Secret model
 

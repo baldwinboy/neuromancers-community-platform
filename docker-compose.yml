@@ -13,11 +13,9 @@ services:
     image: neuromancers_network_local_go
     pull_policy: build
     container_name: neuromancers_network_local_go
-    volumes:
-      - ./go/certs:/run/certs:ro
     environment:
-      GO_SERVER_CERT_FILE_PATH: /run/certs/localhost.pem
-      GO_SERVER_KEY_FILE_PATH: /run/certs/localhost-key.pem
+      COMPILE_CONCURRENCY: "2"
+      TAILWIND_CSS_API_TOKEN: internal
     ports:
       - "127.0.0.1:6060:6060"
   django: &django

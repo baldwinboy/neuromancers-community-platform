@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from django.conf import settings
 from django.core.checks import Error
 from django.core.checks import register
 from django.db import DatabaseError
@@ -54,3 +55,19 @@ def check_secret_decryption(app_configs, **kwargs):
                         ),
                     )
     return errors
+
+
+@register()
+def check_tailwind_jit_configuration(app_configs, **kwargs):
+    """The internal JIT endpoint must not be used without its token switch."""
+    api = getattr(settings, "TAILWIND_CSS_API", "")
+    token = getattr(settings, "TAILWIND_CSS_API_TOKEN", "")
+    if api and not token:
+        return [
+            Error(
+                "TAILWIND_CSS_API is set without TAILWIND_CSS_API_TOKEN; "
+                "DaisIE would use its browser-facing transport.",
+                id="core.E002",
+            ),
+        ]
+    return []

@@ -8,6 +8,8 @@
 - Ansible pushes only `BWS_ACCESS_TOKEN`, `DOCKER_TAG` (deployed commit SHA), `POSTGRES_TAG` (postgres content tag), `TS_APP_DOMAIN`, `TS_PAAS_DOMAIN`, `TAILSCALE_TAG`, `TS_OAUTH_CLIENT_ID`, and `TS_OAUTH_CLIENT_SECRET` to Coolify.
 - All other secrets must be manually added to the Coolify application by a developer.
 - Application containers receive secrets from Coolify environment variables at startup.
+- `SERVICE_HEX_64_TAILWINDJIT` is generated and persisted by Coolify for the
+  internal Tailwind compiler; it is not stored in Bitwarden.
 
 ## Key rotation
 

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,7 +14,9 @@ import (
 	"os/exec"
 	"os/signal"
 	"regexp"
+	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -34,21 +37,25 @@ const (
 	outputChunkSize    = 32 << 10 // stream chunks, split on UTF-8 boundaries
 
 	// Compilation.
-	compileTimeout = 30 * time.Second
+	compileTimeout            = 30 * time.Second
+	defaultCompileConcurrency = 2
+	maxCompileConcurrency     = 8
 
 	// WebSocket close codes (RFC 6455).
-	closeNormalClosure   = 1000
 	closeGoingAway       = 1001
 	closePolicyViolation = 1008
 
 	// Session storage keys.
-	sessionKeyNonce  = "nonce"
-	sessionKeyTmpDir = "tmpDir"
-
-	defaultTailwindBinary = "/usr/local/bin/tailwindcss"
+	sessionKeyNonce     = "nonce"
+	sessionKeyConnID    = "connectionID"
+	defaultTailwindPath = "/usr/local/bin/tailwindcss"
 )
 
-var noncePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{22,128}$`)
+var (
+	noncePattern    = regexp.MustCompile(`^[A-Za-z0-9_-]{22,128}$`)
+	tailwindBinary  = defaultTailwindPath
+	errCompilerBusy = errors.New("compiler busy")
+)
 
 type (
 	clientMessageType string
@@ -74,8 +81,35 @@ type serverResponse struct {
 	Message string            `json:"message,omitempty"`
 }
 
-type app struct {
-	sessions *gws.ConcurrentMap[string, *gws.Conn]
+type errorResponse struct {
+	Error string `json:"error"`
+}
+
+// subscriber is the subset of *gws.Conn the room needs. Keeping it small makes
+// room broadcast and late-join behaviour unit-testable without real sockets.
+type subscriber interface {
+	SetDeadline(time.Time) error
+	WriteMessage(gws.Opcode, []byte) error
+	WriteClose(uint16, []byte) error
+}
+
+type room struct {
+	key string
+
+	conns *gws.ConcurrentMap[string, subscriber]
+
+	mu        sync.Mutex
+	compiling bool
+	chunks    []string
+	cancel    context.CancelFunc
+}
+
+type hub struct {
+	rooms *gws.ConcurrentMap[string, *room]
+	slots chan struct{}
+	token string
+
+	mu sync.Mutex
 }
 
 func main() {
@@ -83,14 +117,11 @@ func main() {
 }
 
 func runServer() {
-	if _, err := exec.LookPath(defaultTailwindBinary); err != nil {
+	if _, err := exec.LookPath(tailwindBinary); err != nil {
 		log.Printf("TailwindCSS binary not found: %s", err)
-		return
 	}
 
-	application := &app{
-		sessions: gws.NewConcurrentMap[string, *gws.Conn](),
-	}
+	application := newHub()
 
 	upgrader := gws.NewUpgrader(application, &gws.ServerOption{
 		CheckUtf8Enabled: true,
@@ -104,16 +135,7 @@ func runServer() {
 		Authorize:          application.handleAuth,
 	})
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		socket, err := upgrader.Upgrade(w, r)
-		if err != nil {
-			return
-		}
-		go func() {
-			socket.ReadLoop()
-		}()
-	})
+	mux := newMux(application, upgrader)
 	certFilePath, certFilePathSet := os.LookupEnv("GO_SERVER_CERT_FILE_PATH")
 	keyFilePath, keyFilePathSet := os.LookupEnv("GO_SERVER_KEY_FILE_PATH")
 	serverPort := os.Getenv("ADDR")
@@ -146,13 +168,48 @@ func runServer() {
 	case <-ctx.Done():
 	}
 
-	_, cancel := context.WithTimeout(context.Background(), heartbeatWaitTimeout)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), heartbeatWaitTimeout)
 	defer cancel()
+	_ = srv.Shutdown(shutdownCtx)
 
 	application.closeAll()
 }
 
-func (a *app) OnOpen(socket *gws.Conn) {
+func newMux(application *hub, upgrader *gws.Upgrader) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		socket, err := upgrader.Upgrade(w, r)
+		if err != nil {
+			return
+		}
+		go func() {
+			socket.ReadLoop()
+		}()
+	})
+	mux.HandleFunc("/compile", application.handleCompile)
+	mux.HandleFunc("/healthz", application.handleHealthz)
+	return mux
+}
+
+func newHub() *hub {
+	concurrency := defaultCompileConcurrency
+	if raw := strings.TrimSpace(os.Getenv("COMPILE_CONCURRENCY")); raw != "" {
+		if value, err := strconv.Atoi(raw); err == nil && value > 0 {
+			concurrency = value
+		}
+	}
+	if concurrency > maxCompileConcurrency {
+		concurrency = maxCompileConcurrency
+	}
+
+	return &hub{
+		rooms: gws.NewConcurrentMap[string, *room](),
+		slots: make(chan struct{}, concurrency),
+		token: strings.TrimSpace(os.Getenv("TAILWIND_CSS_API_TOKEN")),
+	}
+}
+
+func (h *hub) OnOpen(socket *gws.Conn) {
 	nonce, ok := loadSession[string](socket.Session(), sessionKeyNonce)
 	if !ok || nonce == "" {
 		// Defense in depth: authorize() should have guaranteed a nonce.
@@ -160,69 +217,44 @@ func (a *app) OnOpen(socket *gws.Conn) {
 		return
 	}
 
-	a.register(nonce, socket)
+	connID, _ := loadSession[string](socket.Session(), sessionKeyConnID)
+	if connID == "" {
+		connID = fmt.Sprintf("%p", socket)
+	}
+
 	_ = socket.SetDeadline(time.Now().Add(pingInterval + heartbeatWaitTimeout))
-	log.Printf("connected: nonce=%s", nonceID(nonce))
+
+	room := h.getRoom(nonce)
+	if err := room.join(connID, socket); err != nil {
+		_ = socket.WriteClose(closePolicyViolation, []byte("join failed"))
+		return
+	}
+	log.Printf("connected: nonce=%s connections=%d", nonceID(nonce), room.conns.Len())
 }
 
-func (a *app) OnPing(socket *gws.Conn, payload []byte) {
+func (h *hub) OnPing(socket *gws.Conn, payload []byte) {
 	_ = socket.SetDeadline(time.Now().Add(pingInterval + heartbeatWaitTimeout))
 	_ = socket.WritePong(payload)
 }
 
-func (a *app) OnPong(socket *gws.Conn, payload []byte) {
+func (h *hub) OnPong(socket *gws.Conn, payload []byte) {
 	_ = socket.SetDeadline(time.Now().Add(pingInterval + heartbeatWaitTimeout))
 }
 
-func (a *app) OnMessage(socket *gws.Conn, message *gws.Message) {
-	defer message.Close()
-
-	_ = socket.SetDeadline(time.Now().Add(pingInterval + heartbeatWaitTimeout))
-
-	payload := message.Bytes()
-	if len(payload) > maxMessageBytes {
-		a.sendError(socket, "message too large")
-		return
-	}
-
-	// Application-level keepalive.
-	if bytes.Equal(payload, []byte("ping")) {
-		_ = socket.WriteString("pong")
-		return
-	}
-
-	var request clientBody
-	if err := json.Unmarshal(payload, &request); err != nil {
-		a.sendError(socket, "invalid request")
-		return
-	}
-
-	if request.Type != requestCompile {
-		a.sendError(socket, "unsupported request type")
-		return
-	}
-
-	if !validateStylesheet(request.Stylesheet) {
-		a.sendError(socket, "invalid stylesheet")
-		return
-	}
-
-	if err := a.compileAndStream(socket, request.Stylesheet); err != nil {
-		log.Printf("compile failed: nonce=%s: %v", nonceOf(socket), err)
-		a.sendError(socket, "compilation failed")
-	}
-}
-
-func (a *app) OnClose(socket *gws.Conn, err error) {
+func (h *hub) OnClose(socket *gws.Conn, err error) {
 	nonce, _ := loadSession[string](socket.Session(), sessionKeyNonce)
-
-	// Only remove the map entry when it still belongs to this connection;
-	// a replacement connection may already have taken over the nonce.
-	if current, ok := a.sessions.Load(nonce); ok && current == socket {
-		a.sessions.Delete(nonce)
+	connID, _ := loadSession[string](socket.Session(), sessionKeyConnID)
+	if connID == "" {
+		connID = fmt.Sprintf("%p", socket)
 	}
 
-	cleanupWorkspace(socket.Session())
+	if nonce != "" {
+		if room, ok := h.rooms.Load(nonce); ok {
+			if room.leave(connID, socket) {
+				h.removeRoomIfEmpty(room)
+			}
+		}
+	}
 
 	if err != nil {
 		log.Printf("disconnected: nonce=%s: %v", nonceID(nonce), err)
@@ -231,37 +263,111 @@ func (a *app) OnClose(socket *gws.Conn, err error) {
 	}
 }
 
-func (a *app) handleAuth(r *http.Request, session gws.SessionStorage) bool {
-	nonce := r.URL.Query().Get("nonce")
-	if !noncePattern.MatchString(nonce) {
-		log.Printf("rejected connection from %s: invalid nonce", r.RemoteAddr)
-		return false
-	}
-	if _, exists := session.Load(sessionKeyNonce); exists {
-		return false
-	}
-	session.Store(sessionKeyNonce, nonce)
-	return true
-}
+func (h *hub) OnMessage(socket *gws.Conn, message *gws.Message) {
+	defer message.Close()
 
-// register claims the nonce for socket, closing any previous connection that
-// used the same nonce.
-func (a *app) register(nonce string, socket *gws.Conn) {
-	previous, loaded := a.sessions.Load(nonce)
-	if !loaded || previous == socket {
+	_ = socket.SetDeadline(time.Now().Add(pingInterval + heartbeatWaitTimeout))
+
+	payload := message.Bytes()
+	if len(payload) > maxMessageBytes {
+		h.sendError(socket, "message too large")
 		return
 	}
-	_ = previous.WriteClose(closeNormalClosure, []byte("connection replaced"))
-	a.sessions.Store(nonce, socket)
+
+	// Application-level keepalive for clients that cannot send ping frames.
+	if bytes.Equal(payload, []byte("ping")) {
+		_ = socket.WriteString("pong")
+		return
+	}
+
+	var request clientBody
+	if err := json.Unmarshal(payload, &request); err != nil {
+		h.sendError(socket, "invalid request")
+		return
+	}
+
+	if request.Type != requestCompile {
+		h.sendError(socket, "unsupported request type")
+		return
+	}
+
+	if !validateStylesheet(request.Stylesheet) {
+		h.sendError(socket, "invalid stylesheet")
+		return
+	}
+
+	nonce, _ := loadSession[string](socket.Session(), sessionKeyNonce)
+	if nonce == "" {
+		h.sendError(socket, "missing nonce")
+		return
+	}
+
+	room := h.getRoom(nonce)
+	ctx, started := room.beginCompile()
+	if !started {
+		// Another connection in this room is already compiling. It will
+		// broadcast the chunks to this subscriber as well.
+		return
+	}
+	go h.compileRoom(ctx, room, request.Stylesheet)
 }
 
-func (a *app) sendError(socket *gws.Conn, message string) {
-	if err := a.send(socket, serverResponse{Type: responseError, Message: message}); err != nil {
+func (h *hub) getRoom(key string) *room {
+	if current, ok := h.rooms.Load(key); ok {
+		return current
+	}
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if current, ok := h.rooms.Load(key); ok {
+		return current
+	}
+	created := newRoom(key)
+	h.rooms.Store(key, created)
+	return created
+}
+
+func (h *hub) removeRoomIfEmpty(room *room) {
+	if room.conns.Len() != 0 {
+		return
+	}
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if current, ok := h.rooms.Load(room.key); ok && current == room && room.conns.Len() == 0 {
+		h.rooms.Delete(room.key)
+	}
+}
+
+func (h *hub) closeAll() {
+	h.rooms.Range(func(_ string, room *room) bool {
+		var conns []subscriber
+		room.mu.Lock()
+		if room.cancel != nil {
+			room.cancel()
+		}
+		room.conns.Range(func(_ string, conn subscriber) bool {
+			conns = append(conns, conn)
+			return true
+		})
+		room.mu.Unlock()
+
+		for _, conn := range conns {
+			_ = conn.WriteClose(closeGoingAway, []byte("server shutting down"))
+		}
+		return true
+	})
+}
+
+func (h *hub) sendError(socket *gws.Conn, message string) {
+	if err := h.send(socket, serverResponse{Type: responseError, Message: message}); err != nil {
 		log.Printf("send error: nonce=%s: %v", nonceOf(socket), err)
 	}
 }
 
-func (a *app) send(socket *gws.Conn, response serverResponse) error {
+func (h *hub) send(socket *gws.Conn, response serverResponse) error {
 	data, err := json.Marshal(response)
 	if err != nil {
 		return fmt.Errorf("marshal response: %w", err)
@@ -272,26 +378,316 @@ func (a *app) send(socket *gws.Conn, response serverResponse) error {
 	return nil
 }
 
-// closeAll closes all live connections and releases their workspaces.
-func (a *app) closeAll() {
-	a.sessions.Range(func(_ string, socket *gws.Conn) bool {
-		cleanupWorkspace(socket.Session())
-		_ = socket.WriteClose(closeGoingAway, []byte("server shutting down"))
+func (h *hub) handleAuth(r *http.Request, session gws.SessionStorage) bool {
+	nonce := r.URL.Query().Get("nonce")
+	if !noncePattern.MatchString(nonce) {
+		log.Printf("rejected connection from %s: invalid nonce", r.RemoteAddr)
+		return false
+	}
+	if _, exists := session.Load(sessionKeyNonce); exists {
+		return false
+	}
+	session.Store(sessionKeyNonce, nonce)
+
+	connID := strings.TrimSpace(r.Header.Get("Sec-WebSocket-Key"))
+	if connID == "" {
+		connID = fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	session.Store(sessionKeyConnID, connID)
+	return true
+}
+
+func (h *hub) authorized(r *http.Request) bool {
+	if h.token == "" {
+		return true
+	}
+	const prefix = "Bearer "
+	header := r.Header.Get("Authorization")
+	if !strings.HasPrefix(header, prefix) {
+		return false
+	}
+	got := strings.TrimSpace(strings.TrimPrefix(header, prefix))
+	return subtle.ConstantTimeCompare([]byte(got), []byte(h.token)) == 1
+}
+
+func (h *hub) handleHealthz(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		writeJSON(w, http.StatusMethodNotAllowed, errorResponse{Error: "method not allowed"})
+		return
+	}
+	if _, err := exec.LookPath(tailwindBinary); err != nil {
+		http.Error(w, "tailwind binary unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte("ok"))
+}
+
+func (h *hub) handleCompile(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		writeJSON(w, http.StatusMethodNotAllowed, errorResponse{Error: "method not allowed"})
+		return
+	}
+	if !h.authorized(r) {
+		writeJSON(w, http.StatusUnauthorized, errorResponse{Error: "unauthorized"})
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, int64(maxMessageBytes))
+	var request clientBody
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "invalid request"})
+		return
+	}
+	if request.Type != "" && request.Type != requestCompile {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "unsupported request type"})
+		return
+	}
+	if !validateStylesheet(request.Stylesheet) {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "invalid stylesheet"})
+		return
+	}
+
+	if !h.tryAcquire() {
+		writeJSON(w, http.StatusTooManyRequests, errorResponse{Error: errCompilerBusy.Error()})
+		return
+	}
+	defer h.release()
+
+	dir, err := os.MkdirTemp("", "tailwindcss-http-*")
+	if err != nil {
+		log.Printf("create compile workspace: %v", err)
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "compilation failed"})
+		return
+	}
+	defer os.RemoveAll(dir)
+
+	inputPath, err := writeTempFile(dir, "input-*.css", request.Stylesheet)
+	if err != nil {
+		log.Printf("write compile input: %v", err)
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "compilation failed"})
+		return
+	}
+	defer removeFile(inputPath)
+
+	outputPath, err := compile(r.Context(), inputPath, dir)
+	if err != nil {
+		log.Printf("compile failed: %v", err)
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "compilation failed"})
+		return
+	}
+	defer removeFile(outputPath)
+
+	data, err := readLimitedFile(outputPath, maxOutputBytes)
+	if err != nil {
+		log.Printf("read compile output: %v", err)
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "compilation failed"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"stylesheet": string(data)})
+}
+
+func newRoom(key string) *room {
+	return &room{
+		key:   key,
+		conns: gws.NewConcurrentMap[string, subscriber](),
+	}
+}
+
+// join sends the already-streamed CSS to a late subscriber before adding it to
+// the broadcast set. The room mutex ensures no chunk is missed or duplicated.
+func (r *room) join(connID string, conn subscriber) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.compiling && len(r.chunks) > 0 {
+		data, err := json.Marshal(serverResponse{
+			Type: responseChunk,
+			Css:  strings.Join(r.chunks, ""),
+		})
+		if err != nil {
+			return fmt.Errorf("marshal snapshot: %w", err)
+		}
+		if err := conn.WriteMessage(gws.OpcodeText, data); err != nil {
+			return fmt.Errorf("write snapshot: %w", err)
+		}
+	}
+
+	r.conns.Store(connID, conn)
+	return nil
+}
+
+func (r *room) leave(connID string, conn subscriber) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if current, ok := r.conns.Load(connID); ok && current == conn {
+		r.conns.Delete(connID)
+	}
+
+	empty := r.conns.Len() == 0
+	if empty && r.cancel != nil {
+		r.cancel()
+		r.cancel = nil
+	}
+	return empty
+}
+
+func (r *room) beginCompile() (context.Context, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.compiling || r.conns.Len() == 0 {
+		return nil, false
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	r.compiling = true
+	r.chunks = nil
+	r.cancel = cancel
+	return ctx, true
+}
+
+func (r *room) appendAndBroadcast(chunk string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if !r.compiling {
+		return
+	}
+	r.chunks = append(r.chunks, chunk)
+
+	data, err := json.Marshal(serverResponse{Type: responseChunk, Css: chunk})
+	if err != nil {
+		log.Printf("marshal chunk: %v", err)
+		return
+	}
+	r.broadcastLocked(gws.OpcodeText, data)
+}
+
+func (r *room) broadcastMessage(response serverResponse) {
+	data, err := json.Marshal(response)
+	if err != nil {
+		log.Printf("marshal room response: %v", err)
+		return
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if !r.compiling {
+		return
+	}
+	r.broadcastLocked(gws.OpcodeText, data)
+}
+
+func (r *room) broadcastLocked(opcode gws.Opcode, payload []byte) {
+	r.conns.Range(func(_ string, conn subscriber) bool {
+		_ = conn.SetDeadline(time.Now().Add(pingInterval + heartbeatWaitTimeout))
+		if err := conn.WriteMessage(opcode, payload); err != nil {
+			log.Printf("broadcast to room %s: %v", nonceID(r.key), err)
+		}
 		return true
 	})
 }
 
-func cleanupWorkspace(session gws.SessionStorage) {
-	dir, ok := loadSession[string](session, sessionKeyTmpDir)
-	if !ok || dir == "" {
+func (r *room) finishCompile() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.compiling = false
+	r.chunks = nil
+	if r.cancel != nil {
+		r.cancel()
+		r.cancel = nil
+	}
+}
+
+func (h *hub) compileRoom(ctx context.Context, room *room, stylesheet string) {
+	if !h.tryAcquire() {
+		room.broadcastMessage(serverResponse{
+			Type:    responseError,
+			Message: errCompilerBusy.Error(),
+		})
+		room.finishCompile()
 		return
 	}
-	// Delete the key first so cleanup is idempotent when called from both
-	// OnClose and closeAll.
-	session.Delete(sessionKeyTmpDir)
+	defer h.release()
 
-	if err := os.RemoveAll(dir); err != nil {
-		log.Printf("cleanup %q: %v", dir, err)
+	dir, err := os.MkdirTemp("", "tailwindcss-room-*")
+	if err != nil {
+		log.Printf("create room workspace: %v", err)
+		room.broadcastMessage(serverResponse{Type: responseError, Message: "compilation failed"})
+		room.finishCompile()
+		return
+	}
+	defer os.RemoveAll(dir)
+
+	inputPath, err := writeTempFile(dir, "input-*.css", stylesheet)
+	if err != nil {
+		log.Printf("write room input: %v", err)
+		room.broadcastMessage(serverResponse{Type: responseError, Message: "compilation failed"})
+		room.finishCompile()
+		return
+	}
+	defer removeFile(inputPath)
+
+	outputPath, err := compile(ctx, inputPath, dir)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Printf("room compile failed: %v", err)
+			room.broadcastMessage(serverResponse{Type: responseError, Message: "compilation failed"})
+		}
+		room.finishCompile()
+		return
+	}
+	defer removeFile(outputPath)
+
+	data, err := readLimitedFile(outputPath, maxOutputBytes)
+	if err != nil {
+		log.Printf("read room output: %v", err)
+		room.broadcastMessage(serverResponse{Type: responseError, Message: "compilation failed"})
+		room.finishCompile()
+		return
+	}
+
+	for _, chunk := range chunkUTF8(data, outputChunkSize) {
+		if ctx.Err() != nil {
+			room.finishCompile()
+			return
+		}
+		room.appendAndBroadcast(string(chunk))
+	}
+
+	if ctx.Err() != nil {
+		room.finishCompile()
+		return
+	}
+	room.broadcastMessage(serverResponse{Type: responseDone})
+	room.finishCompile()
+}
+
+func (h *hub) tryAcquire() bool {
+	select {
+	case h.slots <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func (h *hub) release() {
+	<-h.slots
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(payload); err != nil {
+		log.Printf("write json response: %v", err)
 	}
 }
 
@@ -321,7 +717,11 @@ func nonceID(nonce string) string {
 }
 
 func validateStylesheet(stylesheet string) bool {
-	if len(stylesheet) == 0 || len(stylesheet) > maxStylesheetBytes {
+	return validateStylesheetLimit(stylesheet, maxStylesheetBytes)
+}
+
+func validateStylesheetLimit(stylesheet string, limit int) bool {
+	if len(stylesheet) == 0 || len(stylesheet) > limit {
 		return false
 	}
 
@@ -336,56 +736,8 @@ func validateStylesheet(stylesheet string) bool {
 	}
 }
 
-func (a *app) compileAndStream(socket *gws.Conn, stylesheet string) error {
-	dir, err := a.workspace(socket.Session())
-	if err != nil {
-		return fmt.Errorf("create workspace: %w", err)
-	}
-
-	inputPath, err := writeTempFile(dir, "input-*.css", stylesheet)
-	if err != nil {
-		return fmt.Errorf("write stylesheet: %w", err)
-	}
-	defer removeFile(inputPath)
-
-	outputPath, err := a.compile(inputPath, dir)
-	if err != nil {
-		return err
-	}
-	defer removeFile(outputPath)
-
-	data, err := readLimitedFile(outputPath, maxOutputBytes)
-	if err != nil {
-		return fmt.Errorf("read output: %w", err)
-	}
-
-	for _, chunk := range chunkUTF8(data, outputChunkSize) {
-		if err := a.send(socket, serverResponse{Type: responseChunk, Css: string(chunk)}); err != nil {
-			return err
-		}
-	}
-
-	return a.send(socket, serverResponse{Type: responseDone})
-}
-
-// workspace returns the per-connection temporary directory, creating it on
-// first use.
-func (a *app) workspace(session gws.SessionStorage) (string, error) {
-	if dir, ok := loadSession[string](session, sessionKeyTmpDir); ok && dir != "" {
-		if info, err := os.Stat(dir); err == nil && info.IsDir() {
-			return dir, nil
-		}
-	}
-	dir, err := os.MkdirTemp("", "tailwindcss-*")
-	if err != nil {
-		return "", err
-	}
-	session.Store(sessionKeyTmpDir, dir)
-	return dir, nil
-}
-
 // compile runs tailwindcss and returns the path of the generated stylesheet.
-func (a *app) compile(inputPath, dir string) (string, error) {
+func compile(ctx context.Context, inputPath, dir string) (string, error) {
 	output, err := os.CreateTemp(dir, "output-*.css")
 	if err != nil {
 		return "", fmt.Errorf("create output file: %w", err)
@@ -396,10 +748,10 @@ func (a *app) compile(inputPath, dir string) (string, error) {
 		return "", fmt.Errorf("close output file: %w", err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), compileTimeout)
+	timeoutCtx, cancel := context.WithTimeout(ctx, compileTimeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, defaultTailwindBinary,
+	cmd := exec.CommandContext(timeoutCtx, tailwindBinary,
 		"-i", inputPath,
 		"-o", outputPath,
 		"--minify",

@@ -160,6 +160,12 @@ class MeetingRequest(FSMModelMixin, Timestamped):
                 name="%(app_label)s_%(class)s_unique_session_per_booking",
             ),
         ]
+        indexes = [
+            models.Index(
+                fields=["provider", "provider_room_id"],
+                name="request_provider_room_idx",
+            ),
+        ]
 
     def __str__(self):
         return f"Request for {self.meeting} by {self.support_seeker}"

@@ -19,6 +19,17 @@ See [Operator Guide — First deployment](operator-guide.md#first-deployment) fo
 - `TS_OAUTH_CLIENT_ID`
 - `TS_OAUTH_CLIENT_SECRET`
 
+## Coolify-generated variables
+
+- `SERVICE_HEX_64_TAILWINDJIT` — 64-character hexadecimal token generated and
+  persisted by Coolify. Both the Go sidecar and Django reference the same
+  variable, so the internal `POST /compile` request is authenticated without a
+  manually managed secret. Do not add this to Bitwarden.
+
+`TAILWIND_CSS_API=http://go:6060/compile` is defined in
+`docker-compose.coolify.yml`; it is internal-only and is never sent to a
+browser.
+
 ## Canonical runtime keys (manually added to Coolify)
 
 - `DJANGO_ACCOUNT_ALLOW_REGISTRATION`

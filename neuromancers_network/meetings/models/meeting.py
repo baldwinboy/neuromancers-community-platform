@@ -226,6 +226,10 @@ class Meeting(FSMModelMixin, index.Indexed, ClusterableModel, Timestamped):  # t
                 fields=["status", "scheduled_at"],
                 name="meeting_status_sched_idx",
             ),
+            models.Index(
+                fields=["provider", "provider_room_id"],
+                name="meeting_provider_room_idx",
+            ),
         ]
 
     def __str__(self):

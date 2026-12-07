@@ -11,8 +11,10 @@ REDIS_URL=redis://redis:6379/0
 
 # Tailwind CSS
 # ------------------------------------------------------------------------------
-# wss because the local go sidecar serves TLS with the mkcert localhost cert.
-TAILWIND_CSS_API=wss://localhost:6060/
+# Django compiles through the Go sidecar over the internal network. The token
+# only switches DaisIE to its Python-only transport; local is not a secret.
+TAILWIND_CSS_API=http://go:6060/compile
+TAILWIND_CSS_API_TOKEN=internal
 
 # Celery
 # ------------------------------------------------------------------------------

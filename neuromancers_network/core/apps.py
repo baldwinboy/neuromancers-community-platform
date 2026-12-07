@@ -14,6 +14,21 @@ class CoreConfig(AppConfig):
         """
         Override this method in subclasses to run code when Django starts.
         """
+        from wagtail.models import Site
+        from wagtail_daisIE.assets.models import DaisyUIFavicon
+        from wagtail_daisIE.models import DaisyUITheme
+        from wagtail_daisIE.models import DaisyUIThemeBackground
+        from wagtail_daisIE.models import DaisyUIThemeBackgroundLayer
+        from wagtail_daisIE.models import DaisyUIThemeBackgroundLayerGradientStop
+        from wagtail_daisIE.models import DaisyUIThemeColors
+        from wagtail_daisIE.models import DaisyUIThemeEffects
+        from wagtail_daisIE.models import DaisyUIThemeFontCDN
+        from wagtail_daisIE.models import DaisyUIThemeFontFallback
+        from wagtail_daisIE.models import DaisyUIThemeFontFamily
+        from wagtail_daisIE.models import DaisyUIThemeFonts
+        from wagtail_daisIE.models import DaisyUIThemeRadii
+        from wagtail_daisIE.models import DaisyUIThemeSizes
+
         from neuromancers_network.core.models import EmailSettings
         from neuromancers_network.core.models import IntegrationSettings
         from neuromancers_network.core.models import LocalizationSettings
@@ -22,7 +37,9 @@ class CoreConfig(AppConfig):
         from neuromancers_network.core.models import StripeSettings
         from neuromancers_network.users.validators import bust_blocked_usernames_cache
 
+        from . import checks  # noqa: F401
         from . import signals
+        from .chrome import bust_chrome_cache
         from .forms import EmailSettingsForm
         from .forms import IntegrationSettingsForm
         from .forms import LocalizationSettingsForm
@@ -71,3 +88,32 @@ class CoreConfig(AppConfig):
             sender=ModerationSettings,
             dispatch_uid="core.signals.bust_moderation_blocklist_delete",
         )
+
+        chrome_senders = (
+            DaisyUITheme,
+            DaisyUIThemeColors,
+            DaisyUIThemeRadii,
+            DaisyUIThemeSizes,
+            DaisyUIThemeEffects,
+            DaisyUIThemeBackground,
+            DaisyUIThemeBackgroundLayer,
+            DaisyUIThemeBackgroundLayerGradientStop,
+            DaisyUIThemeFonts,
+            DaisyUIThemeFontFamily,
+            DaisyUIThemeFontFallback,
+            DaisyUIThemeFontCDN,
+            DaisyUIFavicon,
+            Site,
+        )
+        for sender in chrome_senders:
+            label = sender.__name__
+            post_save.connect(
+                bust_chrome_cache,
+                sender=sender,
+                dispatch_uid=f"core.signals.chrome_save.{label}",
+            )
+            post_delete.connect(
+                bust_chrome_cache,
+                sender=sender,
+                dispatch_uid=f"core.signals.chrome_delete.{label}",
+            )

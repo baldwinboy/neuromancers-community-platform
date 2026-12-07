@@ -38,6 +38,22 @@ EMAIL_PORT = 1025
 INSTALLED_APPS = ["whitenoise.runserver_nostatic", *INSTALLED_APPS]
 
 
+# Tailwind CSS
+# ------------------------------------------------------------------------------
+# The local Compose stack runs the Go sidecar on the default network. Compile
+# from Django over plain HTTP so no mkcert trust or browser WebSocket endpoint
+# is required.
+TAILWIND_HOST = "go" if env("USE_DOCKER", default="no") == "yes" else "localhost"
+TAILWIND_CSS_API = env(
+    "TAILWIND_CSS_API",
+    default=f"http://{TAILWIND_HOST}:6060/compile",
+)
+TAILWIND_CSS_API_TOKEN = env(
+    "TAILWIND_CSS_API_TOKEN",
+    default="internal",
+)
+
+
 # django-debug-toolbar
 # ------------------------------------------------------------------------------
 # https://django-debug-toolbar.readthedocs.io/en/latest/installation.html#prerequisites

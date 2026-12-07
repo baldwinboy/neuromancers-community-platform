@@ -47,9 +47,7 @@ COPY --from=builder --chown=1001:1001 /app /app
 COPY --from=builder --chown=1001:1001 /usr/local/bin/tailwindcss /usr/local/bin/tailwindcss
 
 ENV ADDR=":6060" \
-    TMPDIR="/tmp" \
-    GO_SERVER_CERT_FILE_PATH="/run/certs/localhost.pem" \
-    GO_SERVER_KEY_FILE_PATH="/run/certs/localhost-key.pem"
+    TMPDIR="/tmp"
 
 USER 1001
 
