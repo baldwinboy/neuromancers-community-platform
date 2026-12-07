@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+from urllib.parse import parse_qs
+from urllib.parse import urlsplit
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
@@ -36,6 +38,7 @@ from neuromancers_network.meetings.services import unpublish_all
 logger = logging.getLogger(__name__)
 
 _ALLOWED_MEETING_FIELDS = frozenset(MEETING_FORM_FIELDS)
+_CURRENCY_LEN = 3
 
 
 def _owned_meeting(user, data) -> Meeting:
@@ -172,10 +175,13 @@ def bookings_request(request, data):
 def bookings_checkout(request, data):
     """Create a Stripe Checkout session for a booking and redirect to it."""
     user = require_authenticated(request)
-    booking = get_object_or_404(
-        Booking,
-        pk=data.get("booking") or data.get("booking_id"),
+    pk = (
+        data.get("booking")
+        or data.get("booking_id")
+        or data.get("target")
+        or data.get("pk")
     )
+    booking = get_object_or_404(Booking, pk=pk)
     if booking.support_seeker_id != user.pk and not user.is_moderator:
         message = "You cannot pay for this booking"
         raise PermissionDenied(message)
@@ -226,6 +232,46 @@ def bookings_checkout_many(request, data):
         )
         return redirect_back(request)
     return redirect(checkout_url)
+
+
+def _currency_from_referer(request) -> str | None:
+    """Read the currency feed filter from the page that posted the action."""
+    referer = request.headers.get("referer", "")
+    if not referer:
+        return None
+    values = parse_qs(urlsplit(referer).query).get("filter_currency", [])
+    for value in values:
+        currency = value.strip().upper()
+        if len(currency) == _CURRENCY_LEN and currency.isalpha():
+            return currency
+    return None
+
+
+def bookings_checkout_all(request, data):
+    """Pay every unpaid booking in the active currency feed filter."""
+    user = require_authenticated(request)
+    currency = _currency_from_referer(request)
+    if currency is None:
+        messages.error(
+            request,
+            _("Filter the cart by currency before paying all bookings."),
+        )
+        return redirect_back(request)
+
+    from neuromancers_network.meetings.selectors import unpaid_booking_queryset  # noqa: PLC0415
+
+    ids = list(
+        unpaid_booking_queryset(user)
+        .filter(meeting__currency__iexact=currency)
+        .values_list("pk", flat=True),
+    )
+    if not ids:
+        messages.error(
+            request,
+            _("No unpaid bookings were found in that currency."),
+        )
+        return redirect_back(request)
+    return bookings_checkout_many(request, {"bookings": ids})
 
 
 def _host_request(user, data) -> MeetingRequest:

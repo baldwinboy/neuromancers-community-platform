@@ -12,10 +12,7 @@
       <form method="get"
             class="mb-6 space-y-4"
             data-daisie-feed-form
-            hx-get="{{ feed_url }}"
-            hx-target="#daisie-feed-body-{{ block.id }}"
-            hx-swap="outerHTML"
-            hx-trigger="change, input changed delay:400ms from:find input[type='search']">
+            {% if value.feed.name != "unpaid-bookings" %} hx-get="{{ feed_url }}" hx-target="#daisie-feed-body-{{ block.id }}" hx-swap="outerHTML" hx-trigger="change, input changed delay:400ms from:find input[type='search']" {% endif %}>
         <input type="hidden" name="block" value="{{ block.id }}" />
         <input type="hidden" name="offset" value="0" />
         {% if host_page %}
@@ -55,9 +52,13 @@
             {% endfor %}
           </div>
         {% endif %}
-        <noscript>
+        {% if value.feed.name == "unpaid-bookings" %}
           <button type="submit" class="{{ submit_css }}">{% trans "Apply" %}</button>
-        </noscript>
+        {% else %}
+          <noscript>
+            <button type="submit" class="{{ submit_css }}">{% trans "Apply" %}</button>
+          </noscript>
+        {% endif %}
       </form>
     {% endif %}
     {% include "wagtail_daisIE/blocks/data/feed_body.html" with block_id=block.id empty_message=value.feed.empty_message %}

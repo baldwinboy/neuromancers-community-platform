@@ -487,12 +487,13 @@ class TestPeerApplicationTransitions:
         assert application.is_approved is True
         assert profile.is_approved is True
 
-    def test_approving_twice_is_refused(self):
+    def test_approving_twice_is_idempotent(self):
         application = self._application()
-        application.approve()
+        first = application.approve()
+        second = application.approve()
 
-        with pytest.raises(ValueError, match="cannot be approved again"):
-            application.approve()
+        assert first.pk == second.pk
+        assert application.audits.count() == 1
 
 
 class TestStripeDisconnectAction:

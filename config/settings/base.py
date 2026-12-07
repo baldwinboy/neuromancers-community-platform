@@ -938,12 +938,23 @@ WAGTAIL_DAISIE_CONTEXT_MODELS = {
         "select_related": ["meeting", "meeting__peer"],
         "filters": _BOOKING_FILTERS,
     },
-    "unpaid_booking": {
-        "label": _("Unpaid booking"),
+    "unpaid_bookings": {
+        "label": _("Unpaid bookings"),
         "model": "meetings.Booking",
         "source": "request.user",
         "queryset": "neuromancers_network.meetings.selectors.unpaid_bookings",
-        "select_related": ["meeting"],
+        "select_related": ["meeting", "meeting__peer"],
+        "filters": {
+            "currency": {
+                "type": "choice",
+                "field": "meeting__currency",
+                "label": "Currency",
+                "choices": (
+                    "neuromancers_network.meetings.selectors."
+                    "unpaid_booking_currency_choices"
+                ),
+            },
+        },
     },
     "host_meeting": {
         "label": _("Host meeting"),
@@ -1173,6 +1184,10 @@ WAGTAIL_DAISIE_AUDIENCE_RULES = {
         "label": "Not a newsletter subscriber",
         "rule": "neuromancers_network.core.newsletter.is_not_newsletter_subscriber",
     },
+    "cart_currency_filtered": {
+        "label": "Cart filtered by currency",
+        "rule": "neuromancers_network.core.audience.cart_currency_filtered",
+    },
     "authenticated": {
         "label": "Signed-in members",
         "rule": "neuromancers_network.core.audience.is_authenticated",
@@ -1309,7 +1324,7 @@ WAGTAIL_DAISIE_AUDIENCE_RULES = {
         ),
     },
     "no_peer_application": {
-        "label": _("Members with no provider application"),
+        "label": "Members with no provider application",
         "rule": "neuromancers_network.core.audience.no_peer_application",
         "queryset": "neuromancers_network.core.audience.no_peer_application_users",
     },
@@ -1504,6 +1519,10 @@ WAGTAIL_DAISIE_ACTIONS = {
     "bookings.checkout_many": {
         "label": _("Pay for selected bookings"),
         "handler": "neuromancers_network.meetings.actions.bookings_checkout_many",
+    },
+    "bookings.checkout_all": {
+        "label": _("Pay all bookings in this currency"),
+        "handler": "neuromancers_network.meetings.actions.bookings_checkout_all",
     },
     "bookings.approve": {
         "label": _("Approve booking"),

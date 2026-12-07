@@ -157,10 +157,10 @@ def test_contact_account_type_field_is_a_populated_dropdown(seeded):
     ]
 
 
-def test_cart_is_an_authenticated_empty_shell(seeded, client):
+def test_cart_is_an_authenticated_page(seeded, client):
     cart = by_slug(seeded, "cart")
     assert isinstance(cart, StandardPage)
-    assert not cart.body
+    assert cart.body
     assert cart.get_audience_keys() == ["authenticated"]
 
     response = client.get("/cart/")

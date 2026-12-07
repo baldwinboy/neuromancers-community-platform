@@ -382,15 +382,15 @@ Verify brand, menus, footer, newsletter and legal content.
 
 | ID | Story | Status | Blocked by |
 |---|---|---|---|
-| CART-1 | Seed unpaid-bookings feed, cart page and basket icon | Blocked | SEED-5 |
-| CART-2 | Add multi-select payment and pay action | Blocked | CART-1 |
-| CART-3 | Cart verification and release gate | Blocked | CART-1, CART-2 |
+| CART-1 | Seed unpaid-bookings feed, cart page and basket icon | Done | SEED-5 |
+| CART-2 | Add per-booking Pay now and currency-filtered Pay All | Done | CART-1 |
+| CART-3 | Cart verification and release gate | Done | CART-1, CART-2 |
 
 ---
 
 ## CART-1 — Seed unpaid-bookings feed, cart page and basket icon
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** SEED-5
 **Blocks:** CART-2, CART-3
 
@@ -400,35 +400,36 @@ Seed the cart surface using the existing unpaid-bookings feed and action.
 
 ### Acceptance criteria
 
-- [ ] `unpaid-bookings` feed is seeded.
-- [ ] Authenticated `cart` page exists.
-- [ ] Main-menu basket icon is visible only to authenticated users.
-- [ ] Feed uses `unpaid_bookings`.
+- [x] `unpaid-bookings` feed is seeded.
+- [x] Authenticated `cart` page exists.
+- [x] Main-menu basket icon is visible only to authenticated users.
+- [x] Feed uses `unpaid_bookings`.
 
 ---
 
-## CART-2 — Add multi-select payment and pay action
+## CART-2 — Add per-booking Pay now and currency-filtered Pay All
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** CART-1
 **Blocks:** CART-3
 
 ### Task
 
-Let users select one, many or all visible bookings and pay.
+Let users pay one booking from the feed, or all unpaid bookings in the selected currency.
 
 ### Acceptance criteria
 
-- [ ] Selection is limited to one provider and currency per checkout.
-- [ ] Mixed selections show a clear message and cannot start checkout.
-- [ ] `bookings.checkout_many` receives the selected IDs.
-- [ ] `All` selects all bookings in the current provider/currency group.
+- [x] Each feed item exposes a `bookings.checkout` Pay now action.
+- [x] Pay All is visible only when the page is filtered by currency.
+- [x] Pay All resolves the filtered currency's booking IDs and calls `bookings.checkout_many`.
+- [x] Selection remains limited to one provider and currency per checkout; mixed providers show a clear message.
+- [x] All pays every unpaid booking in the filtered currency.
 
 ---
 
 ## CART-3 — Cart verification and release gate
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** CART-1, CART-2
 **Blocks:** Release
 
@@ -438,8 +439,8 @@ Verify cart feed, selection and payment behavior.
 
 ### Acceptance criteria
 
-- [ ] Focused tests pass.
-- [ ] Multi-provider and multi-currency behavior is verified.
+- [x] Focused tests pass.
+- [x] Multi-provider and multi-currency behavior is verified.
 
 ---
 
@@ -3732,7 +3733,7 @@ Verify the complete support flow: member raises a ticket, admin triages and repl
 ## SEED-13 — End-to-end verification and release gate
 
 **Status:** Blocked (not started)
-**Blocked by:** SEED-1 to SEED-12, PEER-10, SUP-5, BRAND-6, CART-3, EMAIL-3
+**Blocked by:** SEED-1 to SEED-12, PEER-10, SUP-5, BRAND-6, EMAIL-3
 **Blocks:** Release
 
 ### Task

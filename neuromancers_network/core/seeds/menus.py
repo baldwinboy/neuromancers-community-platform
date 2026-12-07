@@ -6,7 +6,7 @@ links to retired pages.
 
 from __future__ import annotations
 
-from wagtail_daisIE.menus.models import DaisyUIMenu
+from typing import TYPE_CHECKING
 
 from neuromancers_network.core.seeds.blocks import stream_data
 from neuromancers_network.core.seeds.branding import SITE_NAME
@@ -16,6 +16,9 @@ from neuromancers_network.core.seeds.compose import newsletter
 from neuromancers_network.core.seeds.compose import page_link
 from neuromancers_network.core.seeds.compose import url_link
 from neuromancers_network.core.seeds.newsletter import ensure_newsletter_audience
+
+if TYPE_CHECKING:
+    from wagtail_daisIE.menus.models import DaisyUIMenu
 
 HELP_CENTRE_URL = "https://help.ourcarenetwork.org"
 ABOUT_URL = "https://neuromancers.org.uk/"
@@ -33,6 +36,8 @@ def _ensure_menu(
     body: list,
     branding: list | None = None,
 ) -> DaisyUIMenu:
+    from wagtail_daisIE.menus.models import DaisyUIMenu  # noqa: PLC0415
+
     names = [name]
     if name == "Navigation":
         names.append("Main navigation")

@@ -31,10 +31,7 @@ def events_for(event_type, event_ref):
 
 class TestPreStateStore:
     def test_does_not_retain_instances(self):
-        application = PeerApplication.objects.create(
-            user=UserFactory(),
-            reason="thread-safety",
-        )
+        application = PeerApplication.objects.create(user=UserFactory())
         reference = weakref.ref(application)
 
         signals._stash_pre_state(  # noqa: SLF001
@@ -182,10 +179,7 @@ class TestPeerApprovalEvents:
         ).exists()
 
     def test_peer_application_approval_emits_event(self):
-        application = PeerApplication.objects.create(
-            user=UserFactory(),
-            reason="I want to help",
-        )
+        application = PeerApplication.objects.create(user=UserFactory())
         moderator = UserFactory()
         NotificationEventLog.objects.all().delete()
 

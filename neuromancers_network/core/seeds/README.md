@@ -10,6 +10,7 @@ Loaders read committed files only; no backup dump is read at runtime.
 - `legal/privacy-policy.md`, `legal/safeguarding.md`, `legal/terms.md` — public legal copy.
 - `legal/care-provider-agreement.md` — retained for the peer follow-up; not seeded yet.
 - `join_the_network/content.yaml` — join-the-network page copy.
+- `cart/content.yaml` — cart page copy, feed placement and currency-gated Pay All action.
 - `peer_application/content.yaml` — application and status copy and fields.
 - `email/content.yaml` and `help/content.yaml` — email and help content.
 

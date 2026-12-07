@@ -22,6 +22,9 @@ if TYPE_CHECKING:
     from neuromancers_network.users.models import User as UserType
 
 
+_CURRENCY_LEN = 3
+
+
 def _request_user(request: HttpRequest) -> UserType | None:
     user = getattr(request, "user", None)
     if user is not None and getattr(user, "is_authenticated", False):
@@ -86,6 +89,25 @@ def is_authenticated(request: HttpRequest) -> bool:
 def is_not_logged_in(request: HttpRequest) -> bool:
     """Return True when the request has no authenticated user."""
     return _request_user(request) is None
+
+
+def cart_currency_filtered(request: HttpRequest) -> bool:
+    """Return True when the page URL carries a valid currency feed filter."""
+    if _request_user(request) is None:
+        return False
+    params = getattr(request, "GET", None)
+    if params is None:
+        return False
+    values = (
+        params.getlist("filter_currency")
+        if hasattr(params, "getlist")
+        else [params.get("filter_currency")]
+    )
+    for raw in values:
+        value = str(raw or "").strip()
+        if len(value) == _CURRENCY_LEN and value.isalpha():
+            return True
+    return False
 
 
 def needs_tos_acceptance(request: HttpRequest) -> bool:

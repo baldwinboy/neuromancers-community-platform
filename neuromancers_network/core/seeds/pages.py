@@ -16,7 +16,7 @@ Order matters:
 8. detail pages and their records are validated.
 
 Shell pages (their slug is in :data:`SHELL_SLUGS`) never have their body
-written: their content is owned by another story (CART-1, PEER-9).
+written: their content is owned by another story.
 """
 
 from __future__ import annotations
@@ -42,7 +42,10 @@ from neuromancers_network.core.seeds.blocks import audience as _audience
 from neuromancers_network.core.seeds.blocks import content_column
 from neuromancers_network.core.seeds.blocks import stream_data
 from neuromancers_network.core.seeds.branding import seed_brand_identity
+from neuromancers_network.core.seeds.cart.loader import load_cart_seed
+from neuromancers_network.core.seeds.compose import action as _action_block
 from neuromancers_network.core.seeds.compose import header as _header_block
+from neuromancers_network.core.seeds.compose import layout_item as _layout_item
 from neuromancers_network.core.seeds.compose import page_button as _page_button
 from neuromancers_network.core.seeds.compose import rich_text as _rich_text_block
 from neuromancers_network.core.seeds.compose import text as _text_block
@@ -80,7 +83,6 @@ RETIRED_SLUGS: frozenset[str] = frozenset(
 #: and never writes its body.
 SHELL_SLUGS: frozenset[str] = frozenset(
     {
-        "cart",
         "care-provider-agreement",
     },
 )
@@ -412,6 +414,25 @@ def _compact(items: list[dict | None]) -> list[dict]:
     return [item for item in items if item is not None]
 
 
+def _cart_body_blocks() -> list[dict]:
+    """Return the code-owned cart body: feed, copy and currency-gated Pay All."""
+    spec = load_cart_seed()
+    blocks = []
+    for item in spec["blocks"]:
+        if item["type"] == "header":
+            blocks.append(_header_block(item["text"]))
+        elif item["type"] == "text":
+            blocks.append(_text_block(item["text"]))
+        elif item["type"] == "feed":
+            blocks.append(_feed_block(item["feed"]))
+        else:
+            button = _action_block(item["action"], item["button_text"])
+            blocks.append(
+                _layout_item([button], audience_keys=[item["audience"]]),
+            )
+    return _compact(blocks)
+
+
 def _page_body_blocks(slug: str) -> list[dict]:  # noqa: PLR0911
     if slug in {"u", "care-providers", "reviews", "tags"}:
         titles = {
@@ -421,6 +442,8 @@ def _page_body_blocks(slug: str) -> list[dict]:  # noqa: PLR0911
             "tags": "Tags",
         }
         return [_header_block(titles[slug])]
+    if slug == "cart":
+        return _cart_body_blocks()
     if slug == "sessions":
         return _compact(
             [

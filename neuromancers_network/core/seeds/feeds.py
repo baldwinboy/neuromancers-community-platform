@@ -53,6 +53,8 @@ class FeedSpec:
     layout: str = GRID
     max_lines: int | None = 3
     preview: Callable[[], list[dict]] | None = field(default=None, repr=False)
+    empty_message: str = "Nothing to show yet."
+    filters: tuple[dict, ...] = ()
 
     def as_legacy_tuple(self) -> tuple[str, str, str, str, str]:
         """Return the pre-spec ``(name, model, header, text, url)`` shape."""
@@ -290,6 +292,36 @@ PAGE_FEEDS: tuple[FeedSpec, ...] = (
         max_lines=None,
     ),
     FeedSpec(
+        name="unpaid-bookings",
+        context_model="unpaid_bookings",
+        title="Unpaid Bookings",
+        header="{{ unpaid_bookings.meeting.title }}",
+        text=(
+            "{{ unpaid_bookings.meeting.peer.display_name }} — "
+            "{{ unpaid_bookings.total_amount }} {{ unpaid_bookings.currency }}"
+        ),
+        url="{{ unpaid_bookings.meeting.url }}",
+        actions=(("bookings.checkout", "Pay now", "{{ unpaid_bookings.pk }}"),),
+        layout=LIST,
+        max_lines=None,
+        empty_message="You have no unpaid bookings.",
+        filters=(
+            {
+                "type": "filter",
+                "value": {
+                    "key": "unpaid_bookings:currency",
+                    "label": "Currency",
+                    "collapsed": False,
+                    "container_design": {},
+                    "menu_item_design": {},
+                    "button_appearance": {},
+                    "input_design": {},
+                    "label_design": {},
+                },
+            },
+        ),
+    ),
+    FeedSpec(
         name="host-bookings",
         context_model="host_bookings",
         title="Host Bookings",
@@ -438,8 +470,13 @@ def account_feeds() -> tuple[AccountFeedSpec, ...]:
 
 ALL_FEEDS: tuple[FeedSpec | AccountFeedSpec, ...] = PAGE_FEEDS + EXTRA_ACCOUNT_FEEDS
 
+#: Feeds whose definition is owned by code. They are reconciled on every seed
+#: run, even without ``--force``, so a stale row cannot keep a retired context
+#: model or filter set.
+RECONCILED_FEED_NAMES: frozenset[str] = frozenset({"unpaid-bookings"})
+
 #: Feeds that must never be seeded. They are either retired or owned by another
-#: story (``unpaid-bookings`` belongs to CART-1, the support feed to SUP-2).
+#: story (the support feed is seeded by SUP-2).
 RETIRED_FEED_NAMES: frozenset[str] = frozenset(
     {
         "published-meetings",
@@ -464,14 +501,16 @@ def seed_page_feeds(*, force: bool = False) -> None:
             "order_by": "-created_at",
             "page_size": 6,
             "infinite": False,
-            "empty_message": "Nothing to show yet.",
+            "empty_message": spec.empty_message,
             "layout": spec.layout,
         }
         feed, created = Feed.objects.get_or_create(name=spec.name, defaults=values)
-        if created or force:
+        if created or force or spec.name in RECONCILED_FEED_NAMES:
             for field, value in values.items():
                 setattr(feed, field, value)
             feed.item = stream_data(spec.item_design())
+            if spec.filters or spec.name in RECONCILED_FEED_NAMES:
+                feed.filters = stream_data(list(spec.filters))
             feed.save()
 
 

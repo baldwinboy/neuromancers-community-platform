@@ -288,15 +288,31 @@ def user_bookings(request=None, page=None):
     )
 
 
-def unpaid_bookings(request=None, page=None):
-    """The signed-in member's unpaid bookings (the cart feed)."""
-    user = getattr(request, "user", None)
+def unpaid_booking_queryset(user):
+    """Return the pending bookings owned by *user*, or an empty queryset."""
     if user is None or not getattr(user, "is_authenticated", False):
         return Booking.objects.none()
     return Booking.objects.filter(
         support_seeker=user,
         status=BookingStatus.PENDING,
-    ).select_related("meeting")
+    ).select_related("meeting", "meeting__peer")
+
+
+def unpaid_bookings(request=None, page=None):
+    """The signed-in member's unpaid bookings (the cart feed)."""
+    return unpaid_booking_queryset(getattr(request, "user", None))
+
+
+def unpaid_booking_currency_choices(request=None, page=None):
+    """Return the currencies present in the member's unpaid bookings."""
+    user = getattr(request, "user", None)
+    currencies = (
+        unpaid_booking_queryset(user)
+        .values_list("meeting__currency", flat=True)
+        .distinct()
+        .order_by("meeting__currency")
+    )
+    return [(currency, currency) for currency in currencies if currency]
 
 
 def host_requests(request=None, page=None):

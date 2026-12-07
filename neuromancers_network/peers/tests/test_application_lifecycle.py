@@ -123,7 +123,9 @@ def test_approval_writes_an_audit_snapshot():
     assert audit.approved_at is not None
     assert audit.submitted_at is not None
     assert audit.submission[0]["kind"] == SubmissionKind.INITIAL.label
-    assert audit.submission[0]["rows"] == [{"label": "Reason", "value": "Because"}]
+    assert audit.submission[0]["rows"] == [
+        {"label": "Reason", "value": "Because", "links": []},
+    ]
 
 
 def test_audit_rows_are_append_only():
@@ -170,6 +172,7 @@ def test_unapproved_application_cannot_be_acknowledged():
 
 def test_audit_survives_application_deletion():
     application = _application()
+    _record(application)
     application.approve()
     audit = PeersPeerApplicationAudit.objects.get(application=application)
 
@@ -181,11 +184,12 @@ def test_audit_survives_application_deletion():
 
 
 def _approved_notification(application, *, recipient=None):
-    return Notification.objects.create(
+    notification, _created = Notification.objects.get_or_create(
         recipient=recipient or application.user,
         event_type=NotificationEventType.PEER_APPLICATION_APPROVED,
         event_ref=f"peerapplication.{application.pk}.approved",
     )
+    return notification
 
 
 def test_reading_the_approval_notification_acknowledges_the_application():
@@ -293,13 +297,19 @@ def test_admin_form_rejects_direct_peer_status_edits():
     from django.core.exceptions import ValidationError  # noqa: PLC0415
 
     from neuromancers_network.peers.forms import PeerProfileAdminForm  # noqa: PLC0415
+    from neuromancers_network.peers.models import PeerProfile  # noqa: PLC0415
     from neuromancers_network.peers.tests.factories import make_peer  # noqa: PLC0415
+
+    class ConcretePeerProfileAdminForm(PeerProfileAdminForm):
+        class Meta:
+            model = PeerProfile
+            fields = ["user", "is_approved"]
 
     profile = make_peer(is_approved=False, subscription_status=None).peer_profile
     profile.save()
 
     data = {"user": str(profile.user_id), "is_approved": "on"}
-    form = PeerProfileAdminForm(instance=profile, data=data)
+    form = ConcretePeerProfileAdminForm(instance=profile, data=data)
     with (
         mock.patch(
             "modelcluster.forms.ClusterForm.clean",

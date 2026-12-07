@@ -42,3 +42,21 @@ def test_care_providers_has_the_lowest_feed_pk():
     pks = dict(Feed.objects.values_list("name", "pk"))
 
     assert pks["care-providers"] == min(pks.values())
+
+
+def test_unpaid_bookings_feed_is_code_owned():
+    Feed.objects.create(
+        name="unpaid-bookings",
+        context_model="unpaid_booking",
+        title="Old unpaid bookings",
+    )
+
+    seed_page_feeds(force=False)
+
+    feed = Feed.objects.get(name="unpaid-bookings")
+    assert feed.context_model == "unpaid_bookings"
+    assert feed.title == "Unpaid Bookings"
+    assert feed.empty_message == "You have no unpaid bookings."
+    assert feed.filters
+    assert feed.filters[0].value["key"] == "unpaid_bookings:currency"
+    assert "bookings.checkout" in str(feed.item.raw_data)
