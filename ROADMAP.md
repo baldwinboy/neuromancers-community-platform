@@ -3636,10 +3636,10 @@ As an operator or maintainer, I want the reset, seeding and content standards do
 | ID | Story | Status | Blocked by |
 |---|---|---|---|
 | SUP-1 | Add the support ticket and message models | Done | — |
-| SUP-2 | Seed the support feed and help-menu entry | Blocked | SUP-1 |
+| SUP-2 | Seed the support feed and help-menu entry | Done | SUP-1 |
 | SUP-3 | Add member support ticket views | Done | SUP-1 |
 | SUP-4 | Manage support tickets in the Wagtail admin | Done | SUP-1 |
-| SUP-5 | Support flow verification and release gate | Blocked | SUP-1 to SUP-4 |
+| SUP-5 | Support flow verification and release gate | Done | SUP-1 to SUP-4 |
 
 ---
 
@@ -3663,7 +3663,7 @@ As a member, I want to raise a support ticket with a threaded conversation so th
 
 ## SUP-2 — Seed the support feed and help-menu entry
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** SUP-1
 **Blocks:** SUP-5
 
@@ -3673,10 +3673,10 @@ As a member, I want the support entry points discoverable so that I can reach th
 
 ### Acceptance criteria
 
-- [ ] The support ticket feed is defined once in `core/seeds/feeds.py` (SEED-2).
-- [ ] The help menu links to the member ticket list.
-- [ ] The seeded feed renders with member-scoped tickets only.
-- [ ] Tests assert the feed definition and the menu entry.
+- [x] The support ticket feed is defined once in `core/seeds/feeds.py` (SEED-2).
+- [x] The help menu links to the member ticket list.
+- [x] The seeded feed renders with member-scoped tickets only.
+- [x] Tests assert the feed definition and the menu entry.
 
 ---
 
@@ -3718,7 +3718,7 @@ As an administrator, I want to triage tickets and reply from the Wagtail admin.
 
 ## SUP-5 — Support flow verification and release gate
 
-**Status:** Blocked (not started)
+**Status:** Done
 **Blocked by:** SUP-1 to SUP-4
 **Blocks:** SEED-13
 
@@ -3728,11 +3728,11 @@ Verify the complete support flow: member raises a ticket, admin triages and repl
 
 ### Acceptance criteria
 
-- [ ] Focused support tests pass.
-- [ ] `makemigrations --check` reports no pending changes for `moderation`.
-- [ ] Manual smoke covers creation, reply, status change and a second member unable to read the first member's ticket.
-- [ ] Admin and member views show the same message order.
-- [ ] No message body appears in logs or notification emails.
+- [x] Focused support tests pass.
+- [x] `makemigrations --check` reports no pending changes for `moderation`.
+- [x] Manual smoke covers creation, reply, status change and a second member unable to read the first member's ticket.
+- [x] Admin and member views show the same message order.
+- [x] No message body appears in logs or notification emails.
 
 ---
 

@@ -261,7 +261,7 @@ def audit_submission_chain(application) -> list[dict[str, Any]]:
     chain = submission_chain(application)
     for entry in chain:
         submit_time = entry.get("submit_time")
-        if hasattr(submit_time, "isoformat"):
+        if submit_time is not None and hasattr(submit_time, "isoformat"):
             entry["submit_time"] = submit_time.isoformat()
     return chain
 

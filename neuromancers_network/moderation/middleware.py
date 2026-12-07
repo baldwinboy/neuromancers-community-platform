@@ -40,16 +40,17 @@ def _load_ip_enforcement_flag(request: HttpRequest | None) -> bool:
 
 def ip_enforcement_enabled(request: HttpRequest | None = None) -> bool:
     """Return the cached enforcement flag, falling back to the database."""
+    redis_errors: tuple[type[BaseException], ...] = (OSError,)
     try:
         import redis.exceptions  # noqa: PLC0415
-
-        redis_error = redis.exceptions.RedisError
     except ImportError:  # pragma: no cover
-        redis_error = OSError
+        pass
+    else:
+        redis_errors = (redis.exceptions.RedisError, OSError)
 
     try:
         cached = cache.get(BAN_ENFORCEMENT_CACHE_KEY, _MISSING)
-    except redis_error, OSError:
+    except redis_errors:
         logger.warning("Ban enforcement cache read failed", exc_info=True)
         cached = _MISSING
     if cached is not _MISSING:
@@ -58,7 +59,7 @@ def ip_enforcement_enabled(request: HttpRequest | None = None) -> bool:
     value = _load_ip_enforcement_flag(request)
     try:
         cache.set(BAN_ENFORCEMENT_CACHE_KEY, value, BAN_ENFORCEMENT_CACHE_TTL)
-    except redis_error, OSError:
+    except redis_errors:
         logger.warning("Ban enforcement cache write failed", exc_info=True)
     return value
 

@@ -29,7 +29,7 @@ def _page_peer_user(page):
 def published_meetings(request=None, page=None):
     """Published meetings from eligible peers, scoped to a peer detail page."""
     queryset = search_meetings().filter(eligible_peer_q(prefix="peer__"))
-    queryset = queryset.select_related("peer").prefetch_related(
+    queryset = queryset.select_related("peer").prefetch_related(  # type: ignore[misc]
         "languages",
         "countries",
         "tags",
@@ -62,7 +62,7 @@ def bookmarked_meetings(request=None, page=None):
     return (
         Meeting.objects.filter(bookmarks__user=user)
         .select_related("peer")
-        .prefetch_related("languages", "countries", "tags")
+        .prefetch_related("languages", "countries", "tags")  # type: ignore[misc]
         .distinct()
     )
 

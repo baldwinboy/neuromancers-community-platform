@@ -163,7 +163,7 @@ class SupportMessageViewSet(HiddenFromSnippetIndexMixin, SnippetViewSet):
     menu_label = _("Support messages")
     menu_name = "support_messages"
     list_display = ["ticket", "author", "is_staff", "created_at"]
-    search_fields = ["body", "ticket__pk"]
+    search_fields = ["ticket__pk", "author__username", "author__name"]
     panels = [
         FieldPanel("ticket"),
         FieldPanel("author"),
@@ -186,7 +186,12 @@ class SupportTicketViewSet(HiddenFromSnippetIndexMixin, SnippetViewSet):
     menu_name = "support_tickets"
     menu_order = 5
     list_display = ["kind", "reporter", "status", "assigned_to", "created_at"]
-    search_fields = ["message", "reporter__username", "reporter__name"]
+    search_fields = [
+        "subject",
+        "reporter__username",
+        "reporter__name",
+        "submitter_email",
+    ]
     filterset_class = SupportTicketFilterSet
     panels = [
         FieldPanel("kind"),

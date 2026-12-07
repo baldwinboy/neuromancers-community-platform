@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import django_filters
 from django import forms
 from django.contrib.auth import get_user_model
@@ -18,6 +22,9 @@ from neuromancers_network.peers.models import PeerApplicationStatus
 from neuromancers_network.peers.models import PeerProfile
 from neuromancers_network.peers.panels import PeerApplicationAnswersPanel
 from neuromancers_network.users.models import UserProfile
+
+if TYPE_CHECKING:
+    from django.http import HttpRequest
 
 
 def _visible_application_queryset(queryset, request):
@@ -205,6 +212,7 @@ class UserProfileViewSet(HiddenFromSnippetIndexMixin, SnippetViewSet):
 
 class PeerApplicationBulkActionMixin:
     models = [PeerApplication]
+    request: HttpRequest
 
     def get_all_objects_in_listing_query(self, parent_id):
         queryset = _visible_application_queryset(

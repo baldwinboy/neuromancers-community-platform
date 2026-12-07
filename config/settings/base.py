@@ -1048,6 +1048,12 @@ WAGTAIL_DAISIE_CONTEXT_MODELS = {
             },
         },
     },
+    "support_ticket": {
+        "label": _("Support ticket"),
+        "model": "moderation.SupportTicket",
+        "source": "request.user",
+        "queryset": "neuromancers_network.moderation.selectors.user_support_tickets",
+    },
     "tag": {
         "label": _("Tag"),
         "model": "taxonomy.AllowedTag",

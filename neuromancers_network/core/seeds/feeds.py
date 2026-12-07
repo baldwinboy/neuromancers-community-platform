@@ -440,6 +440,17 @@ PAGE_FEEDS: tuple[FeedSpec, ...] = (
         layout=LIST,
         max_lines=None,
     ),
+    FeedSpec(
+        name="support-tickets",
+        context_model="support_ticket",
+        title="Support Tickets",
+        header="{{ support_ticket.display_title }}",
+        text="{{ support_ticket.get_status_display }}",
+        url="{{ support_ticket.url }}",
+        layout=LIST,
+        max_lines=None,
+        empty_message="You have no support tickets yet.",
+    ),
 )
 
 #: Dashboard shortcut feeds that the page seeder already owns. Resolved from
@@ -473,10 +484,12 @@ ALL_FEEDS: tuple[FeedSpec | AccountFeedSpec, ...] = PAGE_FEEDS + EXTRA_ACCOUNT_F
 #: Feeds whose definition is owned by code. They are reconciled on every seed
 #: run, even without ``--force``, so a stale row cannot keep a retired context
 #: model or filter set.
-RECONCILED_FEED_NAMES: frozenset[str] = frozenset({"unpaid-bookings"})
+RECONCILED_FEED_NAMES: frozenset[str] = frozenset(
+    {"unpaid-bookings", "support-tickets"},
+)
 
 #: Feeds that must never be seeded. They are either retired or owned by another
-#: story (the support feed is seeded by SUP-2).
+#: story.
 RETIRED_FEED_NAMES: frozenset[str] = frozenset(
     {
         "published-meetings",

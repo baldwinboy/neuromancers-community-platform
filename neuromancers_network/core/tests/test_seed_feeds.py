@@ -60,3 +60,29 @@ def test_unpaid_bookings_feed_is_code_owned():
     assert feed.filters
     assert feed.filters[0].value["key"] == "unpaid_bookings:currency"
     assert "bookings.checkout" in str(feed.item.raw_data)
+
+
+def test_support_feed_spec_is_declared_once():
+    specs = [spec for spec in PAGE_FEEDS if spec.name == "support-tickets"]
+
+    assert len(specs) == 1
+    spec = specs[0]
+    assert spec.context_model == "support_ticket"
+    assert spec.title == "Support Tickets"
+    assert spec.layout == "list"
+    assert spec.empty_message == "You have no support tickets yet."
+
+
+def test_support_feed_is_code_owned():
+    Feed.objects.create(
+        name="support-tickets",
+        context_model="peer_profile",
+        title="Old support feed",
+    )
+
+    seed_page_feeds(force=False)
+
+    feed = Feed.objects.get(name="support-tickets")
+    assert feed.context_model == "support_ticket"
+    assert feed.title == "Support Tickets"
+    assert "support_ticket.display_title" in str(feed.item.raw_data)

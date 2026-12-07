@@ -15,7 +15,11 @@ def approved_peers(request=None, page=None):
     queryset = (
         search_peers().select_related("user").filter(eligible_peer_q(prefix="user__"))
     )
-    queryset = queryset.prefetch_related("languages", "countries", "tags")
+    queryset = queryset.prefetch_related(  # type: ignore[misc]
+        "languages",
+        "countries",
+        "tags",
+    )
     return exclude_hidden(queryset, getattr(request, "user", None), owner_field="user")
 
 
@@ -29,7 +33,7 @@ def bookmarked_peers(request=None, page=None):
     return (
         PeerProfile.objects.filter(bookmarks__user=user)
         .select_related("user")
-        .prefetch_related("languages", "countries", "tags")
+        .prefetch_related("languages", "countries", "tags")  # type: ignore[misc]
         .distinct()
     )
 

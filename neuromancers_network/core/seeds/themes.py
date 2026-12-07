@@ -61,7 +61,7 @@ NULLABLE = {"color", "image"}
 
 
 #: Models that own each single-row relation.
-def single_row_models() -> dict[str, type]:
+def single_row_models() -> dict[str, Any]:
     """Return ``{relation: model}`` for the single-row relations."""
     from wagtail_daisIE.models import box  # noqa: PLC0415
     from wagtail_daisIE.models import colors  # noqa: PLC0415

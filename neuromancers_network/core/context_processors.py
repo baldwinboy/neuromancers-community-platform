@@ -60,8 +60,8 @@ def site_scripts(request):
         logger.exception("Could not load script settings")
         return {"head_scripts": [], "body_scripts": []}
 
-    head_scripts = []
-    body_scripts = []
+    head_scripts: list[str] = []
+    body_scripts: list[str] = []
     for block in configured:
         value = block.value
         if not consent_allows(request, value["category"]):

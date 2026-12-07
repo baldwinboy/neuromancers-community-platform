@@ -9,6 +9,19 @@
 - All other secrets must be manually added to the Coolify application by a developer.
 - Application containers receive secrets from Coolify environment variables at startup.
 
+## Key rotation
+
+`DJANGO_SECRET_KEY` derives the Fernet key for encrypted integration secrets and
+for member-authored support content (`SupportTicket.message` and
+`SupportMessage.body`). Rotating it makes existing ciphertext unreadable.
+
+- Restore the previous key if encrypted content must remain readable.
+- Integration secrets can be re-entered in the Wagtail admin; support messages
+  cannot.
+- Do not rotate the key without a verified backup and a tested restore.
+- New support content is encrypted with the key that is active when it is saved.
+  Existing plaintext support messages are not backfilled by the field migration.
+
 ## Initial Coolify secret setup
 
 After Ansible creates the Coolify application for the first time, a developer must manually add secrets:

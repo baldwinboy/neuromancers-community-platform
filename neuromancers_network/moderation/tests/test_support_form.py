@@ -4,6 +4,7 @@ import pytest
 from wagtail.models import Page
 
 from neuromancers_network.core.models import HomePage
+from neuromancers_network.inbox.models import NotificationEventLog
 from neuromancers_network.moderation.models import SupportFormField
 from neuromancers_network.moderation.models import SupportFormPage
 from neuromancers_network.moderation.models import SupportKind
@@ -60,6 +61,9 @@ class TestSupportFormSubmission:
         assert ticket.message == "Spam"
         assert ticket.kind == SupportKind.REPORT_USER
         assert ticket.assigned_to is None
+
+        log = NotificationEventLog.objects.get(event_type="report_created")
+        assert "Spam" not in str(log.payload)
 
     def test_unknown_subject_is_ignored(self):
         page = _page()

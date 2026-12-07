@@ -694,11 +694,14 @@ def cleanup_demo_data(*, email_base: str, actor=None, dry_run: bool = False) -> 
             PeerSubscription.objects.filter(payment_profile__in=profiles),
         )
         subscription_ids = [item.subscription_id for item in subscriptions]
-        customer_ids = [item.stripe_customer_id_id for item in profiles]
-        account_ids = [
-            item.stripe_connect_account_id_id
+        customer_ids = [
+            item.stripe_customer_id_id  # type: ignore[attr-defined]
             for item in profiles
-            if item.stripe_connect_account_id_id
+        ]
+        account_ids = [
+            item.stripe_connect_account_id_id  # type: ignore[attr-defined]
+            for item in profiles
+            if item.stripe_connect_account_id_id  # type: ignore[attr-defined]
         ]
 
         RefundRequest.objects.filter(

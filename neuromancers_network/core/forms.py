@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import Any
 from typing import cast
 
 from django import forms
@@ -72,9 +73,11 @@ class SecretFieldsFormMixin:
     """Keep the stored value when a secret input is submitted blank."""
 
     secret_fields: tuple[str, ...] = ()
+    instance: Any
+    fields: dict[str, forms.Field]
 
-    def clean(self):
-        cleaned = super().clean()
+    def clean(self) -> dict[str, Any]:
+        cleaned: dict[str, Any] = super().clean()  # type: ignore[misc]
         if self.instance is None or self.instance.pk is None:
             return cleaned
         for name in self.secret_fields:

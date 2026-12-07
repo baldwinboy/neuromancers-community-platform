@@ -1,8 +1,9 @@
 from django.conf import settings
 from django.db import models
+from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
-from neuromancers_network.core.fields import EncryptedTextField
+from neuromancers_network.core.fields import EncryptedContentTextField
 from neuromancers_network.core.models.base import Timestamped
 
 
@@ -63,7 +64,7 @@ class SupportTicket(Timestamped):
         max_length=255,
         blank=True,
     )
-    message = models.TextField(_("Message"), blank=True)
+    message = EncryptedContentTextField(_("Message"), blank=True)
     submitter_name = models.CharField(_("Submitter name"), max_length=255, blank=True)
     submitter_email = models.EmailField(_("Submitter email"), blank=True)
     account_type = models.CharField(
@@ -96,6 +97,15 @@ class SupportTicket(Timestamped):
     def __str__(self):
         return f"{self.get_kind_display()} #{self.pk} ({self.status})"
 
+    @property
+    def display_title(self) -> str:
+        """Return a usable title even when the submitted subject is blank."""
+        subject = (self.subject or "").strip()
+        return subject or f"{self.get_kind_display()} #{self.pk}"
+
+    def get_absolute_url(self) -> str:
+        return reverse("support_ticket_detail", kwargs={"pk": self.pk})
+
 
 class SupportMessage(Timestamped):
     """A message in a support ticket thread (encrypted at rest)."""
@@ -112,7 +122,7 @@ class SupportMessage(Timestamped):
         blank=True,
         related_name="support_messages",
     )
-    body = EncryptedTextField(_("Body"))
+    body = EncryptedContentTextField(_("Body"))
     is_staff = models.BooleanField(_("Staff message"), default=False)
 
     class Meta:

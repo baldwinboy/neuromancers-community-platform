@@ -56,7 +56,7 @@ class Command(BaseCommand):
         self,
         phase: BootstrapPhase,
         failure_phase: BootstrapPhase,
-        action: Callable[[], None],
+        action: Callable[[], object],
     ) -> None:
         write_status(self.state_dir, self.revision, phase)
         self.stdout.write(f"Bootstrap phase: {phase.value}")

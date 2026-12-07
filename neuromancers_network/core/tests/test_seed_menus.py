@@ -108,6 +108,22 @@ def test_navigation_help_and_contact(seeded):
     assert _page_slug(links["Contact Us"]) == "contact"
 
 
+def test_navigation_help_links_to_support(seeded):
+    help_list = next(
+        item
+        for item in _link_list_blocks(_menu("Navigation"))
+        if item.value["heading"]["text"] == "Help"
+    )
+    support = next(
+        link for link in help_list.value["content"] if link["text"] == "Support"
+    )
+    destination = support["destination"][0]
+
+    assert destination.block_type == "link_url"
+    assert destination.value == "/support/"
+    assert support["audience"]["audience"] == ["authenticated"]
+
+
 def test_navigation_has_authenticated_basket_icon(seeded):
     cart = seeded.get_children().get(slug="cart")
     basket = next(

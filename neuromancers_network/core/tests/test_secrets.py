@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from django import forms
 from django.core.exceptions import ImproperlyConfigured
 from django.db import connection
 from django.forms.models import model_to_dict
@@ -10,6 +11,7 @@ from wagtail.contrib.settings.views import get_setting_edit_handler
 from neuromancers_network.core.checks import check_secret_decryption
 from neuromancers_network.core.crypto import encrypt
 from neuromancers_network.core.fields import EncryptedCharField
+from neuromancers_network.core.fields import EncryptedContentTextField
 from neuromancers_network.core.fields import EncryptedTextField
 from neuromancers_network.core.forms import StripeSettingsForm
 from neuromancers_network.core.models import EmailSettings
@@ -60,6 +62,43 @@ class TestEncryptedFields:
             pytest.raises(ImproperlyConfigured),
         ):
             encrypt("value")
+
+
+class TestEncryptedContentField:
+    def test_content_field_round_trip(self):
+        field = EncryptedContentTextField()
+
+        raw = field.get_prep_value("Café — 日本語")
+
+        assert raw.startswith("enc:v1:")
+        assert field.from_db_value(raw, None, None) == "Café — 日本語"
+
+    def test_content_field_encrypts_reserved_prefix_literals(self):
+        field = EncryptedContentTextField()
+
+        raw = field.get_prep_value("enc:v1:user text")
+
+        assert raw != "enc:v1:user text"
+        assert field.from_db_value(raw, None, None) == "enc:v1:user text"
+
+    def test_content_field_to_python_preserves_form_input(self):
+        field = EncryptedContentTextField()
+
+        assert field.to_python("enc:v1:user text") == "enc:v1:user text"
+
+    def test_content_field_uses_textarea(self):
+        field = EncryptedContentTextField()
+
+        assert isinstance(field.formfield().widget, forms.Textarea)
+
+    def test_content_field_missing_key_fails_fast(self):
+        field = EncryptedContentTextField()
+
+        with (
+            override_settings(SECRET_KEY=""),
+            pytest.raises(ImproperlyConfigured),
+        ):
+            field.get_prep_value("value")
 
 
 class TestSecretInput:

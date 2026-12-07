@@ -60,6 +60,11 @@ Secret fields are `EncryptedCharField`s (see [Configuration](configuration.md)).
   `DaisieBridgeSubscriber`.
 - `moderation.EmailBan`, `IPBan`, `UserBlock`, `SupportTicket`,
   `AccountDeletionRequest`, `DeletedIdentity`, `DataExportRequest`.
+- `SupportTicket.message` and `SupportMessage.body` use
+  `EncryptedContentTextField` (Fernet, derived from `DJANGO_SECRET_KEY`).
+  New and edited values are encrypted at rest. Existing plaintext ticket
+  messages are not backfilled; they remain readable until edited. Encrypted
+  fields are excluded from admin search.
 - `analytics.TransactionLedger`, `SubscriptionLedger`, `SessionLedger`,
   `ActivityLedger` (see [Analytics](analytics.md)).
 

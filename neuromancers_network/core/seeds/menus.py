@@ -102,6 +102,9 @@ def _navigation_items(pages: dict) -> list:
     help_items = [url_link("Help Centre", HELP_CENTRE_URL)]
     if pages.get("contact") is not None:
         help_items.append(page_link("Contact Us", pages["contact"]))
+    help_items.append(
+        url_link("Support", "/support/", audience_keys=["authenticated"]),
+    )
     items.append(link_list("Help", help_items))
     items.append(
         {

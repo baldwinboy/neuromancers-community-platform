@@ -417,7 +417,7 @@ def _compact(items: list[dict | None]) -> list[dict]:
 def _cart_body_blocks() -> list[dict]:
     """Return the code-owned cart body: feed, copy and currency-gated Pay All."""
     spec = load_cart_seed()
-    blocks = []
+    blocks: list[dict | None] = []
     for item in spec["blocks"]:
         if item["type"] == "header":
             blocks.append(_header_block(item["text"]))

@@ -113,7 +113,7 @@ class PaymentProfile(Timestamped):
 
         stripe.api_key = stripe_settings.secret_key
         session = stripe.billing_portal.Session.create(
-            customer=self.stripe_customer_id_id,
+            customer=self.stripe_customer_id_id,  # type: ignore[attr-defined]
             return_url=return_url,
         )
         return session.url

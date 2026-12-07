@@ -12,4 +12,4 @@ class AnonymousLoginOnAudienceDenialMixin:
             from django.contrib.auth.views import redirect_to_login  # noqa: PLC0415
 
             return redirect_to_login(request.get_full_path())
-        return super().audience_denied_response(request)
+        return super().audience_denied_response(request)  # type: ignore[misc]

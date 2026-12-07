@@ -9,9 +9,14 @@ renderer can resolve template expressions such as ``{{ meeting.url }}``.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from neuromancers_network.core.seeds.blocks import block
 from neuromancers_network.core.seeds.blocks import default_design
 from neuromancers_network.core.seeds.blocks import link_destination
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 AudienceKeys = list[str] | None
 
@@ -107,7 +112,7 @@ def tabs(items: list[dict]) -> dict:
 def tab(
     label: str,
     key: str,
-    content: list[dict],
+    content: Iterable[dict | None],
     *,
     audience_keys: AudienceKeys = None,
 ) -> dict:

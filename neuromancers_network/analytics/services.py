@@ -270,13 +270,16 @@ def sync_analytics_ledgers() -> dict[str, int]:
         price_paid__gt=0,
     ).select_related("meeting")
     for request_row in requests.iterator(chunk_size=500):
+        price_paid = request_row.price_paid
+        if price_paid is None:
+            continue
         session_id = (
             request_row.stripe_checkout_session_id or f"request-{request_row.pk}"
         )
         record_payment(
             session_id=session_id,
             ref=f"request:{request_row.pk}",
-            amount_minor=int(request_row.price_paid * 100),
+            amount_minor=int(price_paid * 100),
             currency=request_row.meeting.currency,
             occurred_at=request_row.updated_at,
             payer=request_row.support_seeker,
@@ -291,11 +294,14 @@ def sync_analytics_ledgers() -> dict[str, int]:
         sessions__isnull=True,
     ).select_related("meeting")
     for booking in sessionless.iterator(chunk_size=500):
+        total_amount = booking.total_amount
+        if total_amount is None:
+            continue
         session_id = booking.stripe_checkout_session_id or f"booking-{booking.pk}"
         record_payment(
             session_id=session_id,
             ref=f"booking:{booking.pk}",
-            amount_minor=int(booking.total_amount * 100),
+            amount_minor=int(total_amount * 100),
             currency=booking.currency,
             occurred_at=booking.updated_at,
             payer=booking.support_seeker,
