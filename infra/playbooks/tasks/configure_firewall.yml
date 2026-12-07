@@ -33,17 +33,44 @@
     src: 127.0.0.1
     dest: 127.0.0.1
 
-- name: Allow public application ports only
+- name: Allow SSH and CrowdSec publicly
   community.general.ufw:
     rule: allow
     port: "{{ item }}"
     proto: tcp
   loop:
     - "22" # SSH
+    - "{{ crowdsec_port }}"
+
+- name: Allow public web ports outside production
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+  loop:
     - "80" # HTTP
     - "8080" # HTTP
     - "443" # HTTPS
-    - "{{ crowdsec_port }}"
+  when: git_environment | default('staging') != 'production'
+  notify: reload ufw
+
+# Production is served through the Cloudflare Tunnel. Remove any legacy public
+# web allow rules so the origin accepts inbound traffic only on SSH, CrowdSec
+# and the tailnet. `ufw-docker` may still govern Docker-published ports; verify
+# the actual host state with an external scan.
+- name: Remove public web ports in production
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+    delete: true
+  loop:
+    - "80" # HTTP
+    - "8080" # HTTP
+    - "443" # HTTPS
+  when: git_environment | default('staging') == 'production'
+  failed_when: false
+  notify: reload ufw
 
 # The Coolify control plane (admin 8000, real-time 6001, terminal 6002) must
 # never be reachable from the public internet.  Delete any legacy public allow

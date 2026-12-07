@@ -298,7 +298,23 @@ jobs:
             "DJANGO_SECRET_KEY"
           )
 
+          if [[ "$DEPLOY_BRANCH" == "main" ]]; then
+            REQUIRED_SECRETS+=(
+              "CLOUDFLARE_TUNNEL_TOKEN"
+              "CLOUDFLARE_TUNNEL_ID"
+              "CANONICAL_DOMAIN"
+            )
+          fi
+
           secrets_json="$(bws secret list)"
+
+          if [[ "$DEPLOY_BRANCH" == "staging" ]]; then
+            if jq -e '.[] | select(.key == "CANONICAL_DOMAIN")' <<< "$secrets_json" >/dev/null; then
+              echo "::error::CANONICAL_DOMAIN must not exist in the staging Bitwarden project; staging derives it from Tailscale."
+              exit 1
+            fi
+          fi
+
           missing=()
 
           for key in "${REQUIRED_SECRETS[@]}"; do

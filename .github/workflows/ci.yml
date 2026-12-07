@@ -58,6 +58,7 @@ jobs:
               - '.dockerignore'
               - 'infra/**'
               - 'docker-compose.coolify.yml'
+              - 'docker-compose.coolify.production.yml'
 
   linter:
     runs-on: ubuntu-latest
@@ -74,6 +75,28 @@ jobs:
       # Consider using pre-commit.ci for open source project
       - name: Run pre-commit
         uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Guard Compose drift
+        shell: bash
+        env:
+          DOCKER_TAG: deadbeef
+          POSTGRES_TAG: postgres-deadbeef
+          CLOUDFLARE_TUNNEL_TOKEN: dummy
+        run: |
+          set -euo pipefail
+          docker compose -f docker-compose.coolify.yml config --format json \
+            | jq -S . > /tmp/base.json
+          docker compose -f docker-compose.coolify.production.yml config --format json \
+            | jq -S 'del(.services.cloudflared)' > /tmp/prod.json
+          diff -u /tmp/base.json /tmp/prod.json
 
   migrations:
     runs-on: ubuntu-latest

@@ -10,6 +10,12 @@ set -o nounset
 # _BWS_BOOTSTRAPPED prevents infinite re-exec after secrets are injected.
 if [ -n "${BWS_ACCESS_TOKEN:-}" ] && [ -z "${_BWS_BOOTSTRAPPED:-}" ]; then
   export _BWS_BOOTSTRAPPED=1
+  # Coolify owns the environment-specific canonical host (production domain
+  # or the staging Tailscale hostname). bws run overwrites inherited env vars
+  # with Bitwarden secrets, so preserve the Coolify value explicitly.
+  if [ -n "${CANONICAL_DOMAIN:-}" ]; then
+    exec bws run -- env CANONICAL_DOMAIN="${CANONICAL_DOMAIN}" /entrypoint "$@"
+  fi
   exec bws run -- /entrypoint "$@"
 fi
 

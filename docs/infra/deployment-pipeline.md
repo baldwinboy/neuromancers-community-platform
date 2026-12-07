@@ -244,14 +244,19 @@ The `deploy_application.yml` playbook:
 4. Creates the `neuromancers` project if missing.
 5. Creates or reuses the `neuromancers` environment.
 6. Creates or reuses the `neuromancers_network` application with
-   `build_pack: dockercompose` pointing at `docker-compose.coolify.yml`.
-7. PATCHes `git_branch` and `git_commit_sha`, and disables Coolify auto-deploy.
+   `build_pack: dockercompose` pointing at the environment Compose file:
+   `/docker-compose.coolify.production.yml` for production and
+   `/docker-compose.coolify.yml` for staging.
+7. PATCHes `git_branch`, `git_commit_sha`, `docker_compose_location`, and
+   disables Coolify auto-deploy.
 8. Pushes `BWS_ACCESS_TOKEN`, `DOCKER_TAG`, `POSTGRES_TAG`, `TS_APP_DOMAIN`,
-   `TS_PAAS_DOMAIN`, `TAILSCALE_TAG`, `TS_OAUTH_CLIENT_ID`, and
-   `TS_OAUTH_CLIENT_SECRET` as Coolify env vars.
+   `TS_PAAS_DOMAIN`, `TAILSCALE_TAG`, `TS_OAUTH_CLIENT_ID`,
+   `TS_OAUTH_CLIENT_SECRET` and `CANONICAL_DOMAIN` as Coolify env vars.
+   Production also receives `CLOUDFLARE_TUNNEL_TOKEN`.
 9. Triggers the deployment and asserts that Coolify returned a deployment UUID.
-10. Verifies the Coolify source SHA, running image tags, and `/api/health`
-    revision after deployment.
+10. Verifies the Coolify source SHA, Compose location, running image tags, and
+    `/api/health` revision after deployment. Production also asserts a running
+    `cloudflared` container, a registered tunnel connection, and public health.
 
 Coolify resolves the Compose file from `git_branch` (the branch head).
 `git_commit_sha` is the deployed source commit when set: Ansible converges the
@@ -266,7 +271,9 @@ control a deployment.
 
 Coolify runs on the Hetzner VPS behind Tailscale (not publicly
 accessible). It manages the Docker Compose stack defined in
-`docker-compose.coolify.yml`.
+`docker-compose.coolify.yml`. Production uses
+`docker-compose.coolify.production.yml`, which is a full copy plus the
+`cloudflared` service. CI fails if the files differ by anything else.
 
 ### Stack services
 
@@ -280,6 +287,7 @@ accessible). It manages the Docker Compose stack defined in
 | `celeryworker` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | Celery async task worker |
 | `celerybeat` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | Celery periodic task scheduler |
 | `gatus` | `ghcr.io/twin/gatus:stable` | Uptime monitoring, status page and alerts |
+| `cloudflared` | `cloudflare/cloudflared:2026.12.0` | Production-only Cloudflare Tunnel connector; no published ports |
 
 `django-init` is a one-time Compose service with `exclude_from_hc: true`. It
 starts alongside `django`, not before it. A slow or failed init does not block
@@ -293,11 +301,14 @@ ignored for Docker Compose applications.
 
 ### Runtime secret resolution
 
-Ansible pushes only `BWS_ACCESS_TOKEN`, `DOCKER_TAG`, `POSTGRES_TAG`,
+Ansible pushes `BWS_ACCESS_TOKEN`, `DOCKER_TAG`, `POSTGRES_TAG`,
 `TS_APP_DOMAIN`, `TS_PAAS_DOMAIN`, `TAILSCALE_TAG`, `TS_OAUTH_CLIENT_ID`,
-and `TS_OAUTH_CLIENT_SECRET` to Coolify.
+`TS_OAUTH_CLIENT_SECRET` and `CANONICAL_DOMAIN` to Coolify. Production also
+receives `CLOUDFLARE_TUNNEL_TOKEN`.
 All other runtime secrets must be **manually added** to the Coolify
-application by a developer after first creation.
+application by a developer after first creation. The entrypoint re-execs under
+`bws run`, so Bitwarden values override inherited values; `CANONICAL_DOMAIN` is
+preserved explicitly from Coolify so staging uses `tailscale_app_domain`.
 
 See [Operator Guide — First deployment](operator-guide.md#first-deployment)
 for the manual setup procedure.

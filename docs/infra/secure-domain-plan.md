@@ -4,6 +4,15 @@
 > does not apply them. The only files it edits are itself and
 > [`index.md`](index.md).
 
+## Decision record
+
+Design A is selected: the IONOS-hosted zone is delegated in full to Cloudflare,
+IONOS remains the registrar, and production ingress runs through a Cloudflare
+Tunnel with origin `http://django:5000`. The IONOS Domains API exposes only
+`GET` for nameservers, so the nameserver change is a manual IONOS control-panel
+step. The IONOS zone is retained for rollback. See
+[Cloudflare Tunnel](cloudflare-tunnel.md) for the operational runbook.
+
 This guide explains, in plain language and then in technical detail, the viable
 ways to put **NEUROMANCERS Network** behind one or more public domain names
 (for example `network.neuromancers.org.uk`), and gives a **diff-level plan** for

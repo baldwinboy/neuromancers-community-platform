@@ -24,13 +24,16 @@ SECRET_KEY = env("DJANGO_SECRET_KEY")
 BOOTSTRAP_GATE_ENABLED = True
 # https://docs.djangoproject.com/en/dev/ref/settings/#allowed-hosts
 SERVER_HOST = env("HETZNER_SSH_HOST", default=None)
-CUSTOM_DNS = env("CUSTOM_DNS", default="1.1.1.1")
+CANONICAL_DOMAIN = (
+    env("CANONICAL_DOMAIN", default="").strip().lower().rstrip(".") or None
+)
+CUSTOM_DNS = env("CUSTOM_DNS", default=None)
 TS_APP_DOMAIN = env("TS_APP_DOMAIN", default=None)
-DYNAMIC_ALLOWED_HOSTS = [SERVER_HOST, CUSTOM_DNS, TS_APP_DOMAIN]
+DYNAMIC_ALLOWED_HOSTS = [SERVER_HOST, CUSTOM_DNS, TS_APP_DOMAIN, CANONICAL_DOMAIN]
 DJANGO_ALLOWED_HOSTS = [
     *env.list(
         "DJANGO_ALLOWED_HOSTS",
-        default=["localhost", "django", "127.0.0.1", "neuromancers.org.uk"],
+        default=["localhost", "django", "127.0.0.1"],
     ),
 ]
 ALLOWED_HOSTS = [
@@ -44,6 +47,24 @@ ALLOWED_HOSTS = [
     # working even when DJANGO_ALLOWED_HOSTS is overridden at runtime.
     *[host for host in ("localhost", "127.0.0.1") if host not in DJANGO_ALLOWED_HOSTS],
 ]
+
+# https://docs.djangoproject.com/en/dev/ref/settings/#csrf-trusted-origins
+CSRF_TRUSTED_ORIGINS = [f"https://{CANONICAL_DOMAIN}"] if CANONICAL_DOMAIN else []
+# Derive the public admin URL from the canonical host. An explicit
+# WAGTAILADMIN_BASE_URL still wins when one is supplied.
+WAGTAILADMIN_BASE_URL = env(
+    "WAGTAILADMIN_BASE_URL",
+    default=f"https://{CANONICAL_DOMAIN}" if CANONICAL_DOMAIN else "",
+)
+
+# Optional override supplied through Bitwarden Secrets Manager. Leave
+# Wagtail's default in place when the secret is absent.
+_wagtail_notification_from_email = env(
+    "WAGTAILADMIN_NOTIFICATION_FROM_EMAIL",
+    default="",
+).strip()
+if _wagtail_notification_from_email:
+    WAGTAILADMIN_NOTIFICATION_FROM_EMAIL = _wagtail_notification_from_email
 
 # DATABASES
 # ------------------------------------------------------------------------------
@@ -288,6 +309,22 @@ RATELIMIT_REDIS = {
     "db": int(RATELIMIT_REDIS_URL.path.lstrip("/") or 0),
 }
 
+_PRIVATE_PROXY_RANGES = [
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "127.0.0.1/32",
+    "::1/128",
+    "fd00::/8",
+]
+# Trust forwarded headers only from the private Compose network. An empty
+# environment value falls back to the safe default rather than trusting
+# client-supplied headers.
+RATELIMIT_TRUSTED_PROXIES = (
+    env.list("RATELIMIT_TRUSTED_PROXIES", default=_PRIVATE_PROXY_RANGES)
+    or _PRIVATE_PROXY_RANGES
+)
+
 RATELIMIT_MIDDLEWARE = {
     "enabled": True,
     "excluded_paths": ["/health/"],
@@ -295,6 +332,9 @@ RATELIMIT_MIDDLEWARE = {
 
 # django-allauth
 # ------------------------------------------------------------------------------
+# allauth performs its own client-IP extraction for login/signup rate limits.
+# Cloudflare overwrites this header at the edge; cloudflared forwards it.
+ALLAUTH_TRUSTED_CLIENT_IP_HEADER = "CF-Connecting-IP"
 ACCOUNT_RATE_LIMITS = {
     "change_password": "1/m/user",
     "change_phone": "1/m/user",

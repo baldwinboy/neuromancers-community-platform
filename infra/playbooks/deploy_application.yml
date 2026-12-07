@@ -27,6 +27,46 @@
           git_commit_sha (40 lowercase hex), git_environment (production|staging),
           and postgres_tag (postgres-<40 lowercase hex>).
 
+    - name: Validate production ingress inputs
+      ansible.builtin.assert:
+        that:
+          - cloudflare_tunnel_token | length > 0
+          - cloudflare_tunnel_id is match('^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
+          - canonical_domain is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$')
+          - canonical_domain is search('[a-z]')
+        fail_msg: >-
+          Production ingress inputs are invalid. Set CLOUDFLARE_TUNNEL_TOKEN,
+          CLOUDFLARE_TUNNEL_ID and CANONICAL_DOMAIN in Bitwarden, then rerun.
+      when: git_environment == 'production'
+
+    - name: Look up authoritative nameservers through Cloudflare DoH
+      ansible.builtin.uri:
+        url: "https://cloudflare-dns.com/dns-query?name={{ canonical_domain }}&type=NS"
+        method: GET
+        headers:
+          Accept: application/dns-json
+        return_content: true
+        status_code: 200
+        timeout: 10
+      register: canonical_ns_response
+      when: git_environment == 'production'
+
+    - name: Parse the DoH response
+      ansible.builtin.set_fact:
+        canonical_ns_records: "{{ (canonical_ns_response.content | from_json).Answer | default([]) }}"
+      when: git_environment == 'production'
+
+    - name: Assert only Cloudflare is authoritative
+      ansible.builtin.assert:
+        that:
+          - (canonical_ns_records | selectattr('type', 'equalto', 2) | map(attribute='data') | select('search', '\\.ns\\.cloudflare\\.com\\.$') | list | length) >= 2
+          - (canonical_ns_records | selectattr('type', 'equalto', 2) | map(attribute='data') | reject('search', '\\.ns\\.cloudflare\\.com\\.$') | list | length) == 0
+        fail_msg: >-
+          CANONICAL_DOMAIN is not delegated exclusively to Cloudflare. Change
+          the nameservers in the IONOS control panel to the pair shown in the
+          Cloudflare zone overview, wait for propagation, then rerun the deploy.
+      when: git_environment == 'production'
+
     # Preflight check
     - name: Check if Coolify API is enabled
       ansible.builtin.uri:
@@ -59,6 +99,10 @@
     - name: Set Docker image tag
       ansible.builtin.set_fact:
         docker_tag: "{{ git_commit_sha }}"
+
+    - name: Select the Compose file for the target environment
+      ansible.builtin.set_fact:
+        compose_location: "{{ '/docker-compose.coolify.production.yml' if git_environment == 'production' else '/docker-compose.coolify.yml' }}"
 
     # Get the Coolify host server as JSON
     - name: List Coolify servers
@@ -192,7 +236,7 @@
           name: "neuromancers_network"
           description: "NEUROMANCERS Network"
           instant_deploy: false
-          docker_compose_location: "/docker-compose.coolify.yml"
+          docker_compose_location: "{{ compose_location }}"
           health_check_enabled: true
           health_check_path: "/api/health"
           health_check_port: "5000"
@@ -233,6 +277,7 @@
           git_branch: "{{ git_branch }}"
           git_commit_sha: "{{ git_commit_sha }}"
           is_auto_deploy_enabled: false
+          docker_compose_location: "{{ compose_location }}"
         status_code: 200
 
     # Get existing env vars
@@ -251,6 +296,49 @@
       ansible.builtin.set_fact:
         coolify_env_vars: "{{ coolify_application_envs.json | default([]) }}"
       when: coolify_application_envs is defined and coolify_application_envs.status == 200
+      no_log: true
+
+    - name: Set runtime ingress secrets
+      ansible.builtin.set_fact:
+        ingress_runtime_secrets:
+          - key: CANONICAL_DOMAIN
+            value: "{{ canonical_domain if git_environment == 'production' else tailscale_app_domain }}"
+            is_preview: false
+            is_literal: true
+      no_log: true
+
+    - name: Initialise production runtime secrets
+      ansible.builtin.set_fact:
+        production_runtime_secrets: []
+
+    - name: Set production runtime secrets
+      ansible.builtin.set_fact:
+        production_runtime_secrets:
+          - key: CLOUDFLARE_TUNNEL_TOKEN
+            value: "{{ cloudflare_tunnel_token }}"
+            is_preview: false
+            is_literal: true
+      when: git_environment == 'production'
+      no_log: true
+
+    - name: Create missing runtime envs
+      ansible.builtin.uri:
+        url: "{{ coolify_api_url }}/applications/{{ coolify_application_uuid }}/envs"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ coolify_api_token }}"
+        body_format: json
+        body:
+          key: "{{ item.key }}"
+          value: "{{ item.value }}"
+          is_preview: false
+          is_literal: true
+        status_code: 201
+      loop: >-
+        {{ (ingress_runtime_secrets + production_runtime_secrets)
+           | rejectattr('key', 'in', (coolify_env_vars | default([]) | map(attribute='key') | list))
+           | list }}
+      when: coolify_application_uuid | default('') != ''
       no_log: true
 
     - name: Set Github secrets for Coolify
@@ -306,18 +394,27 @@
       when: coolify_env_vars is defined
       no_log: true
 
-    # Refresh secrets: only update keys that already exist in Coolify.
-    # New secrets must be added manually by a developer via the Coolify UI.
-    # See docs/infra/operator-guide.md#first-deployment for the manual setup.
+    # Refresh secrets that already exist in Coolify. Ingress keys are pushed
+    # explicitly above so Ansible owns the staging/production split and the
+    # setup-only Cloudflare identifiers never reach the application.
     - name: Filter Bitwarden secrets for Coolify
       ansible.builtin.set_fact:
-        filtered_bws_secrets: "{{ bws_secrets | selectattr('key', 'in', coolify_env_vars | map(attribute='key')) | list }}"
+        filtered_bws_secrets: >-
+          {{ bws_secrets
+             | selectattr('key', 'in', coolify_env_vars | map(attribute='key') | list)
+             | rejectattr('key', 'in', [
+                 'CLOUDFLARE_TUNNEL_TOKEN',
+                 'CLOUDFLARE_TUNNEL_ID',
+                 'CANONICAL_DOMAIN',
+                 'IONOS_API_KEY'
+               ])
+             | list }}
       when: coolify_env_vars is defined and bws_secrets is defined
       no_log: true
 
     - name: Set list of env items
       ansible.builtin.set_fact:
-        env_items: "{{ filtered_bws_secrets + github_secrets }}"
+        env_items: "{{ filtered_bws_secrets + github_secrets + ingress_runtime_secrets + production_runtime_secrets }}"
       when: filtered_bws_secrets is defined and github_secrets is defined
       no_log: true
 
@@ -430,6 +527,20 @@
         - coolify_application_uuid | default('') != ''
         - verify_source_sha | default(true) | bool
 
+    - name: Assert Coolify selected the environment Compose file
+      ansible.builtin.assert:
+        that:
+          - >-
+            (coolify_application_after.json.docker_compose_location | default(''))
+            | regex_replace('^/', '') == (compose_location | regex_replace('^/', ''))
+        fail_msg: >-
+          Coolify reports docker_compose_location
+          {{ coolify_application_after.json.docker_compose_location | default('missing') }},
+          expected {{ compose_location }}. If the PATCH was ignored, set the
+          Docker Compose Location manually in the Coolify UI and record the
+          deviation.
+      when: coolify_application_uuid | default('') != ''
+
     - name: Assert running containers use the deployed image tags
       ansible.builtin.command:
         cmd: "docker ps --format '{% raw %}{{.Image}}{% endraw %}'"
@@ -471,3 +582,54 @@
       delay: 10
       until: health_revision.rc == 0
       when: require_health_revision | default(true) | bool
+
+    - name: Find running cloudflared container
+      ansible.builtin.command:
+        cmd: docker ps -q --filter "label=com.docker.compose.service=cloudflared"
+      register: cloudflared_container_id
+      changed_when: false
+      retries: 12
+      delay: 10
+      until: cloudflared_container_id.stdout_lines | length > 0
+      when: git_environment == 'production'
+
+    - name: Assert cloudflared registered a tunnel connection
+      ansible.builtin.shell:
+        cmd: docker logs --tail 200 {{ cloudflared_container_id.stdout_lines[0] }} 2>&1 | grep -q "Registered tunnel connection"
+      register: cloudflared_connection
+      changed_when: false
+      retries: 12
+      delay: 10
+      until: cloudflared_connection.rc == 0
+      when: git_environment == 'production'
+
+    - name: Check public health through Cloudflare
+      ansible.builtin.uri:
+        url: "https://{{ canonical_domain }}/api/health"
+        method: GET
+        status_code: 200
+        return_content: true
+        validate_certs: true
+      register: public_health
+      retries: 12
+      delay: 10
+      until: public_health.status | default(0) == 200
+      when: git_environment == 'production'
+
+    - name: Assert public health reports ok
+      ansible.builtin.assert:
+        that:
+          - (public_health.content | from_json).status == 'ok'
+        fail_msg: >-
+          https://{{ canonical_domain }}/api/health did not return
+          {"status": "ok"}. Check the Cloudflare tunnel route, Cloudflare Access
+          exclusions for /api/health, and the cloudflared logs.
+      when: git_environment == 'production'
+
+    - name: Assert staging does not run a tunnel
+      ansible.builtin.command:
+        cmd: docker ps -q --filter "label=com.docker.compose.service=cloudflared"
+      register: staging_cloudflared_container_id
+      changed_when: false
+      failed_when: staging_cloudflared_container_id.stdout | length > 0
+      when: git_environment != 'production'
