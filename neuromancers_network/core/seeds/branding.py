@@ -21,7 +21,7 @@ def seed_brand_identity(home) -> None:
     canonical_domain = getattr(settings, "CANONICAL_DOMAIN", None)
 
     django_updates = {"name": SITE_NAME}
-    wagtail_updates = {"site_name": SITE_NAME}
+    wagtail_updates: dict[str, str | int] = {"site_name": SITE_NAME}
     if canonical_domain:
         django_updates["domain"] = canonical_domain
         wagtail_updates["hostname"] = canonical_domain
