@@ -51,6 +51,10 @@ def test_every_non_shell_page_has_one_column(seeded):
             assert not _page(seeded, spec.slug).body, spec.slug
             continue
         body = _page(seeded, spec.slug).body
+        if spec.slug == "dashboard":
+            assert body[0].block_type == "column"
+            assert body[1].block_type == "tabs"
+            continue
         assert len(body) == 1, spec.slug
         assert body[0].block_type == "column", spec.slug
 

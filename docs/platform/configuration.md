@@ -69,6 +69,24 @@ revision-enabled).
 | `ScriptsSetting` | Admin-authored head/body scripts. |
 | `ConsentSettings` | Banner copy and policy version. |
 
+## Atomised profile action keys
+
+Profile settings use generated action keys:
+
+- `settings.user_profile.<field>` for member fields, including calendar
+  visibility (`show_calendar`, `show_peer_meeting_details`,
+  `show_group_meeting_details`).
+- `settings.peer_profile.<field>` for provider profile and review fields.
+- `settings.user_profile.profile_picture` for the avatar upload.
+
+`PROFILE_ACTION_CONFIG` in `users/profile_sections.py` is spread into
+`WAGTAIL_DAISIE_ACTIONS`, so the Wagtail admin action dropdown, form builder,
+Dashboard seeding and tests cannot drift apart. Do not hand-register these keys.
+
+The grouped `settings.profile` and `settings.privacy` actions and the legacy
+`profile.*` actions were removed. `profile.save_notification_preferences` is
+retired; notification opt-outs use `settings.notifications` only.
+
 ## Migrations and seed data
 
 Bootstrap is split by environment:
@@ -94,6 +112,12 @@ run the init synchronously once before the first deployment (see
 `seed_dashboard --force` refreshes the seeded Dashboard body and
 account feed definitions. `seed_pages` is non-force and only creates missing
 pages, menus, and feeds. Admin edits to overwritten content are lost on deploy.
+
+The atomised profile release adds one destructive migration
+(`users.0003_delete_profile_edit_form_page`). Take a database backup first.
+Apply `migrate`, then run `seed_dashboard --force`, then `fixtree`. The migration
+deletes `ProfileEditFormPage` page rows, revisions and form submissions
+irreversibly; a rollback recreates empty tables only.
 
 ## Feature flags and settings of note
 

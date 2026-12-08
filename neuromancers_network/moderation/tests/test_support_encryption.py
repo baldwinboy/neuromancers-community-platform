@@ -158,9 +158,10 @@ def test_rotating_secret_key_makes_existing_content_unreadable():
         subject="Mine",
         message="SECRET-MESSAGE",
     )
-    message = ticket.message
-
-    with override_settings(SECRET_KEY=ROTATED_KEY) and pytest.raises(
-        SecretDecryptionError,
+    with (
+        override_settings(SECRET_KEY=ROTATED_KEY),
+        pytest.raises(
+            SecretDecryptionError,
+        ),
     ):
-        assert message != SupportTicket.objects.get(pk=ticket.pk).message
+        assert SupportTicket.objects.get(pk=ticket.pk).message

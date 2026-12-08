@@ -333,7 +333,7 @@ def _seed_peer(  # noqa: PLR0913
     profile.languages.set([language])
     profile.countries.set([country])
     profile.tags.add(tag)
-    application, _created = PeerApplication.objects.update_or_create(
+    application, _created = PeerApplication.objects.get_or_create(
         user=user,
         defaults={
             "is_approved": True,
@@ -341,6 +341,11 @@ def _seed_peer(  # noqa: PLR0913
             "reviewed_at": now,
         },
     )
+    if not application.is_approved:
+        application.is_approved = True
+        application.status = PeerApplicationStatus.APPROVED
+        application.reviewed_at = now
+        application.save()
     PeerApplicationSubmission.objects.update_or_create(
         application=application,
         kind=SubmissionKind.INITIAL,

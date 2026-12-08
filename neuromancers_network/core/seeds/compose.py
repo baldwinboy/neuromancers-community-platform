@@ -69,16 +69,26 @@ def rich_text(html: str, *, audience_keys: AudienceKeys = None) -> dict:
     )
 
 
+def _stack_value(content: list[dict], audience_keys: AudienceKeys) -> dict:
+    return {
+        "content": content,
+        "design": default_design(),
+        "alignment": {},
+        "audience": _audience(audience_keys),
+    }
+
+
 def stack(content: list[dict], *, audience_keys: AudienceKeys = None) -> dict:
-    return block(
-        "stack",
-        {
-            "content": content,
-            "design": default_design(),
-            "alignment": {},
-            "audience": _audience(audience_keys),
-        },
-    )
+    return block("stack", _stack_value(content, audience_keys))
+
+
+def stack_inline(
+    content: list[dict],
+    *,
+    audience_keys: AudienceKeys = None,
+) -> dict:
+    """Return a stack allowed inside full tab content."""
+    return block("stack_inline", _stack_value(content, audience_keys))
 
 
 def centered_button(button_block: dict, *, audience_keys: AudienceKeys = None) -> dict:

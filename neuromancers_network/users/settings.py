@@ -16,18 +16,18 @@ from django.http import Http404
 from django.shortcuts import render
 from django.urls import path
 from django.utils.translation import gettext_lazy as _
-from wagtail_daisIE.widgets import DaisieAutocompleteSelectMultiple
 
 from neuromancers_network.core.actions import redirect_back
 from neuromancers_network.core.actions import require_authenticated
+from neuromancers_network.core.audience import has_peer_profile
 from neuromancers_network.inbox.forms import EventTypeMultipleChoiceField
 from neuromancers_network.inbox.models import NotificationPreference
 from neuromancers_network.inbox.services import member_optout_choices
-from neuromancers_network.taxonomy.models import AllowedTag
-from neuromancers_network.taxonomy.models import Country
-from neuromancers_network.taxonomy.models import Language
 from neuromancers_network.users.cooldown import ensure_username_change_allowed
 from neuromancers_network.users.models import UserProfile
+from neuromancers_network.users.profile_forms import build_profile_form
+from neuromancers_network.users.profile_sections import PROFILE_SECTIONS
+from neuromancers_network.users.profile_sections import PROFILE_SECTIONS_BY_KEY
 from neuromancers_network.users.services import record_username_change
 from neuromancers_network.users.utils import normalize_username
 from neuromancers_network.users.validators import validate_username_not_blocked
@@ -71,76 +71,6 @@ class AccountForm(forms.ModelForm):
         return user
 
 
-class ProfileForm(forms.ModelForm):
-    country = forms.ChoiceField(required=False, label=_("Country"))
-    languages = forms.ModelMultipleChoiceField(
-        queryset=Language.objects.none(),
-        required=False,
-        label=_("Languages"),
-        widget=DaisieAutocompleteSelectMultiple(placeholder=_("Languages")),
-    )
-    tags = forms.ModelMultipleChoiceField(
-        queryset=AllowedTag.objects.none(),
-        required=False,
-        label=_("Tags"),
-        widget=DaisieAutocompleteSelectMultiple(placeholder=_("Tags")),
-    )
-    default_terms = forms.CharField(
-        required=False,
-        label=_("Default terms & conditions"),
-        widget=forms.Textarea(attrs={"rows": 6}),
-    )
-
-    class Meta:
-        model = UserProfile
-        fields = ("bio", "access_needs", "country", "timezone", "languages")
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["country"].choices = [("", _("Not set"))] + [
-            (country.code, country.name) for country in Country.objects.all()
-        ]
-        self.fields["languages"].queryset = Language.objects.filter(is_active=True)
-
-        user = getattr(self.instance, "user", None)
-        peer_profile = getattr(user, "peer_profile", None)
-        self.is_provider = peer_profile is not None
-        if self.is_provider:
-            self.fields["tags"].queryset = AllowedTag.objects.filter(is_active=True)
-            self.fields["tags"].initial = list(
-                peer_profile.tags.values_list("pk", flat=True),
-            )
-            self.fields["default_terms"].initial = peer_profile.default_terms
-        else:
-            self.fields.pop("tags", None)
-            self.fields.pop("default_terms", None)
-
-    def clean_tags(self):
-        if not self.is_provider:
-            return AllowedTag.objects.none()
-        tags = self.cleaned_data.get("tags")
-        if tags is None:
-            return AllowedTag.objects.none()
-        if tags.filter(is_active=False).exists():
-            raise forms.ValidationError(_("One or more tags are not available."))
-        return tags
-
-    def save(self, commit=True):  # noqa: FBT002 - required ModelForm signature
-        profile = super().save(commit=commit)
-        if commit and self.is_provider:
-            peer_profile = profile.user.peer_profile
-            peer_profile.tags.set(self.cleaned_data.get("tags") or [])
-            peer_profile.default_terms = self.cleaned_data.get("default_terms", "")
-            peer_profile.save(update_fields=["default_terms", "updated_at"])
-        return profile
-
-
-class PrivacyForm(forms.ModelForm):
-    class Meta:
-        model = UserProfile
-        fields = ("visibility", "access_needs_visible_to_peer")
-
-
 class NotificationForm(forms.Form):
     disabled_event_types = EventTypeMultipleChoiceField(
         label=_("Email and inbox notifications to turn off"),
@@ -178,58 +108,88 @@ class NotificationForm(forms.Form):
         preference.save()
 
 
-def _account_form(user, data=None, files=None):
-    return AccountForm(data, files, instance=user)
+def _account_form(request, data=None, files=None):
+    return AccountForm(
+        data,
+        files,
+        instance=require_authenticated(request),
+    )
 
 
-def _profile_form(user, data=None, files=None):
-    return ProfileForm(data, files, instance=profile_for(user))
-
-
-def _privacy_form(user, data=None, files=None):
-    return PrivacyForm(data, files, instance=profile_for(user))
-
-
-def _notification_form(user, data=None, files=None):
+def _notification_form(request, data=None, files=None):
+    user = require_authenticated(request)
     return NotificationForm(data, files, profile=profile_for(user))
 
 
-#: action key -> form factory ``(user, data, files) -> Form``.
+def _profile_form_factory(section):
+    def factory(request, data=None, files=None):
+        return build_profile_form(section, request, data, files)
+
+    return factory
+
+
+#: Kinds whose forms are implemented in the atomised Profile tab.
+IMPLEMENTED_PROFILE_KINDS = frozenset({"field", "json", "image"})
+
+#: action key -> form factory ``(request, data, files) -> Form``.
 SECTIONS = {
+    **{
+        section.key: _profile_form_factory(section)
+        for section in PROFILE_SECTIONS
+        if section.kind in IMPLEMENTED_PROFILE_KINDS
+    },
     "settings.account": _account_form,
-    "settings.profile": _profile_form,
-    "settings.privacy": _privacy_form,
     "settings.notifications": _notification_form,
 }
 
 
+def _render_section(request, form, key, *, saved=False):
+    return render(
+        request,
+        "users/settings/_section.html",
+        {
+            "form": form,
+            "key": key,
+            "section_id": key.replace(".", "-"),
+            "avatar_url": getattr(form, "avatar_url", ""),
+            "saved": saved,
+        },
+    )
+
+
 def settings_section(request, key):
     """Render and save one settings section (htmx fragment or full page)."""
-    user = require_authenticated(request)
+    require_authenticated(request)
+
+    section = PROFILE_SECTIONS_BY_KEY.get(key)
+    if (
+        section is not None
+        and section.audience == "has_peer_profile"
+        and not has_peer_profile(request)
+    ):
+        raise Http404
+
     factory = SECTIONS.get(key)
     if factory is None:
         raise Http404
 
     if request.method == "POST":
-        form = factory(user, request.POST, request.FILES)
+        form = factory(request, request.POST, request.FILES)
         if form.is_valid():
             form.save()
             if getattr(request, "htmx", False):
-                return render(
+                return _render_section(
                     request,
-                    "users/settings/_section.html",
-                    {"form": factory(user), "key": key, "saved": True},
+                    factory(request),
+                    key,
+                    saved=True,
                 )
             messages.success(request, _("Your settings have been saved."))
             return redirect_back(request)
     else:
-        form = factory(user)
+        form = factory(request)
 
-    return render(
-        request,
-        "users/settings/_section.html",
-        {"form": form, "key": key},
-    )
+    return _render_section(request, form, key)
 
 
 def action_handler(request, data):

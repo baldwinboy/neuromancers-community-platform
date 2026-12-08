@@ -271,8 +271,20 @@ class ResolveSupportTicketsBulkAction(ConfirmBulkAction):
         return {"actor": self.request.user}
 
     @classmethod
-    def execute_action(cls, objects, *, actor=None, **kwargs):
-        return _resolve_tickets(objects, status=SupportStatus.RESOLVED, actor=actor)
+    def execute_action(
+        cls,
+        objects,
+        *,
+        actor=None,
+        response="",
+        **kwargs,
+    ):
+        return _resolve_tickets(
+            objects,
+            status=SupportStatus.RESOLVED,
+            actor=actor,
+            response=response,
+        )
 
 
 class RejectSupportTicketsBulkAction(ConfirmBulkAction):

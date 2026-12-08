@@ -7,11 +7,16 @@ from http import HTTPStatus
 
 import pytest
 from django.urls import reverse
+from wagtail.models import get_page_models
 from wagtail_daisIE.detail_pages.validation import validate_detail_pages
 from wagtail_daisIE.feeds.models import Feed
 from wagtail_daisIE.models import DaisyUITheme
 
 from neuromancers_network.core.detail_page_structure import ensure_detail_page_structure
+from neuromancers_network.core.management.commands.seed_dashboard import (
+    dashboard_page_body,
+)
+from neuromancers_network.core.management.commands.seed_dashboard import seed_dashboard
 from neuromancers_network.core.models import HomePage
 from neuromancers_network.core.models import StandardPage
 from neuromancers_network.core.models.pages import BookingGeneratedPagesIndexPage
@@ -37,6 +42,8 @@ from neuromancers_network.core.seeds.peer_application.loader import (
     load_peer_application_seed,
 )
 from neuromancers_network.core.seeds.themes import seed_themes
+from neuromancers_network.users.profile_sections import PROFILE_GROUPS
+from neuromancers_network.users.profile_sections import PROFILE_SECTIONS
 from neuromancers_network.users.tests.factories import PeerProfileFactory
 from neuromancers_network.users.tests.factories import UserFactory
 
@@ -82,6 +89,7 @@ RETAINED_SLUGS = frozenset(
 )
 
 EXPECTED_SLUGS = REQUIRED_SLUGS | RETAINED_SLUGS
+PROVIDER_STACK_COUNT = 3
 
 
 @pytest.fixture
@@ -291,3 +299,106 @@ def test_shell_slugs_are_not_written(home):
     for slug in SHELL_SLUGS:
         page = by_slug(home, slug)
         assert not page.body, slug
+
+
+@pytest.fixture
+def dashboard_seeded(seeded):
+    seed_dashboard(force=True)
+    return seeded
+
+
+def _profile_tab(body):
+    tabs_block = next(
+        node for node in _raw_walk(body) if node.get("type") in {"tabs", "tabs_inline"}
+    )
+    return next(tab for tab in tabs_block["value"]["tabs"] if tab["key"] == "profile")
+
+
+def _raw_walk(value):
+    if isinstance(value, dict):
+        yield value
+        for item in value.values():
+            yield from _raw_walk(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _raw_walk(item)
+
+
+def test_profile_tab_has_six_headers_in_order(dashboard_seeded):
+    tab = _profile_tab(dashboard_page_body(dashboard_seeded))
+    headers = [
+        node["value"]["text"]
+        for node in _raw_walk(tab["content"])
+        if node.get("type") == "header"
+    ]
+    assert headers == [group.label for group in PROFILE_GROUPS]
+
+
+def test_profile_tab_has_all_profile_action_keys(dashboard_seeded):
+    tab = _profile_tab(dashboard_page_body(dashboard_seeded))
+    actions = {
+        node["value"]["action"]
+        for node in _raw_walk(tab["content"])
+        if node.get("type") == "action_form"
+    }
+    assert actions == {section.key for section in PROFILE_SECTIONS}
+
+
+def test_provider_groups_are_stacks_with_provider_audience(dashboard_seeded):
+    tab = _profile_tab(dashboard_page_body(dashboard_seeded))
+    stacks = [
+        node for node in _raw_walk(tab["content"]) if node.get("type") == "stack_inline"
+    ]
+    assert len(stacks) == PROVIDER_STACK_COUNT
+    for stack in stacks:
+        assert stack["value"]["audience"] == {
+            "audience": ["has_peer_profile"],
+        }
+
+
+def test_profile_tab_has_no_legacy_profile_ui(dashboard_seeded):
+    tab = _profile_tab(dashboard_page_body(dashboard_seeded))
+    actions = {
+        node["value"]["action"]
+        for node in _raw_walk(tab["content"])
+        if node.get("type") == "action_form"
+    }
+    assert "settings.profile" not in actions
+    assert "settings.privacy" not in actions
+    assert "edit-profile" not in str(tab)
+
+
+def test_non_provider_render_hides_provider_and_calendar_forms(
+    dashboard_seeded,
+    client,
+):
+    user = UserFactory(accepted_tos=True)
+    client.force_login(user)
+    response = client.get("/dashboard/?tab=profile")
+    content = response.content.decode()
+    assert response.status_code == HTTPStatus.OK
+    assert "settings.user_profile.bio" in content
+    assert "settings.peer_profile.bio" not in content
+    assert "settings.user_profile.show_calendar" not in content
+    assert "Edit profile" not in content
+
+
+def test_provider_render_shows_all_six_groups(dashboard_seeded, client):
+    user = UserFactory(accepted_tos=True)
+    PeerProfileFactory(user=user)
+    client.force_login(user)
+    response = client.get("/dashboard/?tab=profile")
+    content = response.content.decode()
+    assert response.status_code == HTTPStatus.OK
+    for group in PROFILE_GROUPS:
+        assert group.label in content
+    assert "settings.peer_profile.bio" in content
+    assert "settings.user_profile.show_calendar" in content
+
+
+def test_profile_edit_form_page_is_not_registered():
+    labels = {
+        f"{model._meta.app_label}.{model.__name__}"  # noqa: SLF001
+        for model in get_page_models()
+    }
+    assert "users.ProfileEditFormPage" not in labels

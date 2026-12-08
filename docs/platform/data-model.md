@@ -5,7 +5,10 @@
 - `users.User` — custom user (Allauth), FSM-backed staff state, deactivation,
   username/email cooldowns.
 - `users.UserProfile` — member profile: bio, visibility, country/languages,
-  access needs, avatar URL.
+  access needs, avatar URL, calendar visibility.
+- `users.ProfileEditFormPage` and `users.ProfileEditFormField` were removed.
+  The migration deletes their page rows, revisions and form submissions; the
+  page content cannot be restored automatically.
 - `peers.PeerProfile` — provider profile: approval/verification, provider
   agreement, default terms, public-profile preferences
   (`show_review_rating`, `show_rating_count`, `show_sessions_count`,

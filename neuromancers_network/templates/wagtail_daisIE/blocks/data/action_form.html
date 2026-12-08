@@ -2,7 +2,7 @@
 
 {% if value.action|slice:":9" == "settings." %}
   <div hx-get="{% url 'settings:section' key=value.action %}"
-       hx-trigger="load"
+       hx-trigger="revealed once"
        hx-swap="innerHTML">
     <p class="opacity-70">{% trans "Loading settings…" %}</p>
     <noscript>

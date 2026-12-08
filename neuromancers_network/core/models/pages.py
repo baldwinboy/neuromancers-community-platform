@@ -141,7 +141,6 @@ class HomePage(ReservedSlugPage):
         "meetings.BookingFormPage",
         "meetings.RefundRequestFormPage",
         "meetings.ReviewFormPage",
-        "users.ProfileEditFormPage",
         "moderation.SupportFormPage",
         "core.MeetingDetailTemplate",
         "core.PeerDetailTemplate",

@@ -15,15 +15,34 @@ from neuromancers_network.core.seeds.compose import action_form as _action_form
 from neuromancers_network.core.seeds.compose import button as _url_button
 from neuromancers_network.core.seeds.compose import header as _header
 from neuromancers_network.core.seeds.compose import page_button as _page_button
+from neuromancers_network.core.seeds.compose import stack_inline as _stack_inline
 from neuromancers_network.core.seeds.compose import tab as _tab
+from neuromancers_network.core.seeds.compose import tabs as _tabs
 from neuromancers_network.core.seeds.compose import text as _text
 from neuromancers_network.core.seeds.feeds import LIST
 from neuromancers_network.core.seeds.feeds import AccountFeedSpec
 from neuromancers_network.core.seeds.feeds import account_feeds
+from neuromancers_network.users.profile_sections import PROFILE_GROUPS
 
 
 def _home_pages(home: HomePage) -> dict:
     return {page.slug: page.specific for page in home.get_children().specific()}
+
+
+def _profile_tab_blocks() -> list[dict]:
+    blocks = []
+    for group in PROFILE_GROUPS:
+        group_blocks = [
+            _header(group.label),
+            *[_action_form(section.key, "Save") for section in group.sections],
+        ]
+        if group.audience == "has_peer_profile":
+            blocks.append(
+                _stack_inline(group_blocks, audience_keys=["has_peer_profile"]),
+            )
+        else:
+            blocks.extend(group_blocks)
+    return blocks
 
 
 def dashboard_page_body(home: HomePage) -> list:
@@ -58,10 +77,7 @@ def dashboard_page_body(home: HomePage) -> list:
         _tab(
             "Profile",
             "profile",
-            [
-                _action_form("settings.profile", "Save profile"),
-                _page_button("Edit profile", pages.get("edit-profile")),
-            ],
+            _profile_tab_blocks(),
         ),
         _tab(
             "Notifications",
@@ -116,7 +132,6 @@ def dashboard_page_body(home: HomePage) -> list:
                     "Request a data export",
                     audience_keys=["can_request_data_export"],
                 ),
-                _action_form("settings.privacy", "Save privacy"),
             ],
         ),
         _tab(
@@ -169,18 +184,9 @@ def dashboard_page_body(home: HomePage) -> list:
             [
                 _header("Your Dashboard"),
                 *[item for item in shortcuts if item is not None],
-                {
-                    "type": "tabs_inline",
-                    "value": {
-                        "tabs": tabs,
-                        "style": "tabs-box",
-                        "size": "",
-                        "placement": "",
-                        "panel_design": {},
-                    },
-                },
             ],
         ),
+        _tabs(tabs),
     ]
 
 

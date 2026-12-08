@@ -8,6 +8,8 @@ import environ
 from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
 
+from neuromancers_network.users.profile_sections import PROFILE_ACTION_CONFIG
+
 BASE_DIR = Path(__file__).resolve(strict=True).parent.parent.parent
 # neuromancers_network/
 APPS_DIR = BASE_DIR / "neuromancers_network"
@@ -1625,22 +1627,6 @@ WAGTAIL_DAISIE_ACTIONS = {
         "label": _("Disconnect Stripe"),
         "handler": "neuromancers_network.peers.actions.peer_stripe_disconnect",
     },
-    "profile.edit": {
-        "label": _("Edit profile"),
-        "handler": "neuromancers_network.users.actions.profile_edit",
-    },
-    "profile.save_access_needs": {
-        "label": _("Save access needs"),
-        "handler": "neuromancers_network.users.actions.profile_save_access_needs",
-    },
-    "profile.save_visibility": {
-        "label": _("Save visibility"),
-        "handler": "neuromancers_network.users.actions.profile_save_visibility",
-    },
-    "profile.save_notification_preferences": {
-        "label": _("Save notification preferences"),
-        "handler": "neuromancers_network.users.actions.profile_save_notification_preferences",
-    },
     "accept_tos": {
         "label": _("Accept Terms and Conditions"),
         "handler": "neuromancers_network.users.actions.accept_tos",
@@ -1694,14 +1680,6 @@ WAGTAIL_DAISIE_ACTIONS = {
         "label": _("Account settings"),
         "handler": "neuromancers_network.users.settings.action_handler",
     },
-    "settings.profile": {
-        "label": _("Profile settings"),
-        "handler": "neuromancers_network.users.settings.action_handler",
-    },
-    "settings.privacy": {
-        "label": _("Privacy settings"),
-        "handler": "neuromancers_network.users.settings.action_handler",
-    },
     "settings.notifications": {
         "label": _("Notification settings"),
         "handler": "neuromancers_network.users.settings.action_handler",
@@ -1718,6 +1696,7 @@ WAGTAIL_DAISIE_ACTIONS = {
         "label": _("Delete notification"),
         "handler": "neuromancers_network.inbox.actions.notifications_delete",
     },
+    **PROFILE_ACTION_CONFIG,
 }
 WAGTAIL_DAISIE_DETAIL_PAGES = {
     "meeting": {

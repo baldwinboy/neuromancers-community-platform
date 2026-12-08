@@ -1,14 +1,20 @@
 {% load i18n allauth_ui %}
 
-<div id="settings-section-{{ key }}" class="space-y-4">
+<div id="settings-section-{{ section_id }}" class="space-y-4">
   {% if saved %}
     <div class="alert alert-success">{% trans "Your settings have been saved." %}</div>
+  {% endif %}
+  {% if avatar_url %}
+    <img src="{{ avatar_url }}"
+         alt="{% trans 'Current profile picture' %}"
+         class="h-20 w-20 rounded-full object-cover" />
   {% endif %}
   <form method="post"
         action="{{ request.path }}"
         enctype="multipart/form-data"
         hx-post="{{ request.path }}"
-        hx-target="#settings-section-{{ key }}"
+        hx-encoding="multipart/form-data"
+        hx-target="#settings-section-{{ section_id }}"
         hx-swap="outerHTML"
         class="space-y-4">
     {% csrf_token %}
