@@ -12,12 +12,9 @@
       <form method="get"
             class="mb-6 space-y-4"
             data-daisie-feed-form
-            {% if value.feed.name != "unpaid-bookings" %} hx-get="{{ feed_url }}" hx-target="#daisie-feed-body-{{ block.id }}" hx-swap="outerHTML" hx-trigger="change, input changed delay:400ms from:find input[type='search']" {% endif %}>
+            {% if value.feed.name != "unpaid-bookings" %} hx-get="{{ feed_url }}" hx-target="#daisie-feed-body-{{ block.id }}" hx-swap="outerHTML" hx-trigger="change, input changed delay:400ms from:find input[type='search']" {% endif %}
+            hx-vals='{"layout_token": "{{ layout_token|escapejs }}", "source_page": "{{ source_page_pk|escapejs }}"}'>
         <input type="hidden" name="block" value="{{ block.id }}" />
-        <input type="hidden" name="offset" value="0" />
-        {% if host_page %}
-          <input type="hidden" name="page" value="{{ host_page.pk }}" />
-        {% endif %}
         {% if page_feed and tag_options %}
           <fieldset class="fieldset">
             <legend class="fieldset-legend">{% trans "Categories" %}</legend>

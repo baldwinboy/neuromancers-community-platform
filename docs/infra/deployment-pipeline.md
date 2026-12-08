@@ -146,13 +146,26 @@ Pinned production base and sidecar images:
 | Python runtime | `python:3.14-slim-bookworm@sha256:3fe1a0b6c2d6b2ebb572906cdabeca75aeb558c0c17db5ffefbcf8094871c32b` |
 | uv | `ghcr.io/astral-sh/uv:python3.14-bookworm-slim@sha256:7cf77f594be8042dab6daa9fe326f90962252268b4f120a7f5dccce4d947e6c1` |
 | Bitwarden Secrets Manager | `ghcr.io/bitwarden/bws:2.1.0@sha256:3927158c53ac5a17d6cbe59fc3e1353e426f168bf246dbfe3668f6de5eaa107f` |
-| PostgreSQL | `docker.io/postgres:18@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a` |
-| Redis | `docker.io/redis:8.8@sha256:6e61ab45b3e867bacbef2fdd969ec74f4e0f8aaca8cc946cb8ac0c494035e7e7` |
+| PostgreSQL | `docker.io/postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e` |
+| Redis | `docker.io/redis:8.12@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96` |
 | tsdproxy | `almeidapaulopt/tsdproxy:3.0.0-beta.4@sha256:2fb5f71a6571395c7bc0ef2d0762d25624d77c3d03c6749aa3b6ee219350eb81` |
 | Gatus | `ghcr.io/twin/gatus:stable@sha256:085ed63da963728965d00a3c78aa6167e3bf135218485b893201758e079e8415` |
 | Red Hat curl | `registry.access.redhat.com/hi/curl:8.23.0@sha256:cc0ede0d605222e7086a8267759246b7c9bdfea0336ea777b7d7faeb43226e8b` |
 | Red Hat Go | `registry.access.redhat.com/hi/go:1.27.4@sha256:a815db8caa85a05693b10f6f0bb16883960fd516074f3c060dde5dde20c92db1` |
 | Red Hat runtime | `registry.access.redhat.com/hi/core-runtime:2.43@sha256:33539044661f70521596967ee6581b12cc49c30c9f93bf5c52b622d2e9aa8b01` |
+
+The Go sidecar downloads two binaries directly. These pins are maintained by
+`.github/workflows/update-pinned-artifacts.yml` and must match in the local and
+production Dockerfiles.
+
+<!-- pinned-artifacts:start -->
+| Component | Version | SHA-256 |
+|---|---|---|
+| Tailwind CLI (linux-x64) | 4.3.4 | `149a8ece5b855587a9c10de6da9dcbcfad0e47c4ed5dca219f721b3eae39d817` |
+| Tailwind CLI (linux-arm64) | 4.3.4 | `f6d7baae1d350ed3a2defe98d0b5cc58e37400c0173b2e38d42f690ccc4bbfe1` |
+| daisyUI plugin (`daisyui.mjs`) | 5.7.50 | `d69de07c7463bb1f41548e2688f88ee105cdadf9779fce5b3c47b3bfaa6be472` |
+| daisyUI theme plugin (`daisyui-theme.mjs`) | 5.7.50 | `e48a35d8326d650181ca600560e8520cf6b44cf9242bbd9d45825607e641f251` |
+<!-- pinned-artifacts:end -->
 
 Red Hat `hi/python` is Python 3.11 only, so the project stays on Debian slim
 pinned by digest; the reason is documented rather than switching runtimes.
@@ -282,8 +295,8 @@ accessible). It manages the Docker Compose stack defined in
 | `tsdproxy` | `almeidapaulopt/tsdproxy:dev` | Tailscale proxy/VIP services for the stack |
 | `django` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | Gunicorn WSGI server on port 5000 |
 | `django-init` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | One-shot async bootstrap: migrations, superuser, and seeds; excluded from Coolify health |
-| `postgres` | `ghcr.io/baldwinboy/neuromancers-network-postgres:${POSTGRES_TAG}` | PostgreSQL 18 |
-| `redis` | `docker.io/redis:8.8` | Message broker / cache |
+| `postgres` | `ghcr.io/baldwinboy/neuromancers-network-postgres:${POSTGRES_TAG}` | PostgreSQL 19 |
+| `redis` | `docker.io/redis:8.12` | Message broker / cache |
 | `celeryworker` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | Celery async task worker |
 | `celerybeat` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | Celery periodic task scheduler |
 | `gatus` | `ghcr.io/twin/gatus:stable` | Uptime monitoring, status page and alerts |

@@ -100,7 +100,7 @@ services:
   postgres:
     image: ghcr.io/baldwinboy/neuromancers-network-postgres:${POSTGRES_TAG:?POSTGRES_TAG must be set}
     volumes:
-      - postgres-data:/var/lib/postgresql/18/docker
+      - postgres-data:/var/lib/postgresql/19/docker
       - postgres-backups:/backups
     environment:
       - POSTGRES_DB=${POSTGRES_DB}
@@ -124,7 +124,7 @@ services:
   # Redis needs a writable root filesystem for its entrypoint/capabilities;
   # hardening exceptions are documented in docs/infra/deployment-pipeline.md.
   redis:
-    image: docker.io/redis:8.8@sha256:6e61ab45b3e867bacbef2fdd969ec74f4e0f8aaca8cc946cb8ac0c494035e7e7
+    image: docker.io/redis:8.12@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96
     volumes:
       - redis-data:/data
     healthcheck:
