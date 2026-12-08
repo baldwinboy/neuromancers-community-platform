@@ -56,16 +56,6 @@ class FeedSpec:
     empty_message: str = "Nothing to show yet."
     filters: tuple[dict, ...] = ()
 
-    def as_legacy_tuple(self) -> tuple[str, str, str, str, str]:
-        """Return the pre-spec ``(name, model, header, text, url)`` shape."""
-        return (
-            self.name,
-            self.context_model,
-            self.header,
-            self.text,
-            self.url,
-        )
-
     def item_design(self) -> list[dict]:
         """Return the ``Feed.item`` stream for this feed."""
         if self.preview is not None:

@@ -46,8 +46,8 @@ presentment**; currency conversion prefers the persisted checkout rate.
   status, and per-currency + converted totals.
 
 `convert_amount` (`core/currency.py`) accepts an explicit rate, then
-`"SOURCE:TARGET"` manual rates, then the legacy `{target: rate}` form; `stripe`
-amounts are already converted at checkout.
+`"SOURCE:TARGET"` manual rates; `stripe` amounts are already converted at
+checkout.
 
 ## Surfaces
 

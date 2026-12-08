@@ -1,8 +1,8 @@
 """Wipe and reseed all code-owned Wagtail/DaisIE content.
 
 This is destructive. It removes the page tree below the home page, every feed,
-menu, theme, help row, allauth page override, error page and reusable block, then
-reseeds in the documented order.
+menu, theme, help row, allauth page override, error page, cookie registry row and
+reusable block, then reseeds in the documented order.
 
 It never touches users, profiles, meetings, bookings, refunds, reviews, payments,
 notifications, calendar tokens, settings, media, peer applications or support

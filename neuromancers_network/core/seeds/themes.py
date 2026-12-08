@@ -8,9 +8,9 @@ Two shapes matter:
 
 - ``DaisyUITheme`` is keyed by ``name`` and has no integer id.
 - Every single-row relation (colours, radii, sizes, effects, background, fonts)
-  is capped at one row per theme by the admin (``max_num=1``). Migration
-  ``0003_seed_chrome`` already created one empty row for each, so the seeder
-  updates that row rather than adding a second one.
+  is capped at one row per theme by the admin (``max_num=1``). The theme seed
+  creates one empty row for each, so the seeder updates that row rather than
+  adding a second one.
 
 A ``null`` value means the snapshot predates that column; the model default is
 kept instead of writing ``None`` over it.
@@ -108,9 +108,9 @@ def _apply(row, values: dict[str, Any]) -> bool:
 def _single_row(theme, relation: str, values: dict[str, Any]) -> None:
     """Reconcile *relation* to exactly one row for *theme*.
 
-    The admin caps these relations at one row (``max_num=1``); migration
-    ``0003_seed_chrome`` created one per theme, and earlier seeding passes may
-    have left more, so surplus rows are removed rather than left orphaned.
+    The admin caps these relations at one row (``max_num=1``); the theme seed
+    created one per theme, and earlier seeding passes may have left more, so
+    surplus rows are removed rather than left orphaned.
     """
     model = single_row_models()[relation]
     row = model.objects.filter(theme=theme).order_by("sort_order", "pk").first()

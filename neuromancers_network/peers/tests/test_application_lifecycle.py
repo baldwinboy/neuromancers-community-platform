@@ -13,6 +13,7 @@ from neuromancers_network.peers.models import PeerApplicationStatus
 from neuromancers_network.peers.models import PeerApplicationSubmission
 from neuromancers_network.peers.models import PeersPeerApplicationAudit
 from neuromancers_network.peers.models import SubmissionKind
+from neuromancers_network.peers.submissions import answer_items
 from neuromancers_network.peers.submissions import build_schema
 from neuromancers_network.peers.submissions import record_submission
 from neuromancers_network.users.tests.factories import UserFactory
@@ -108,6 +109,10 @@ def test_build_schema_preserves_field_order_and_labels():
 
     assert [entry["name"] for entry in schema] == ["b", "a"]
     assert [entry["label"] for entry in schema] == ["Second", "First"]
+
+
+def test_answer_items_ignores_non_dict_answers():
+    assert answer_items([], "legacy") == []
 
 
 def test_approval_writes_an_audit_snapshot():

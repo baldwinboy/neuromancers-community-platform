@@ -64,7 +64,11 @@ def encrypt_content(value: str | None) -> str | None:
 
 
 def decrypt(value: str | None) -> str | None:
-    """Decrypt a prefixed value; legacy plaintext passes through."""
+    """Decrypt a prefixed value; plaintext passes through.
+
+    ``EncryptedTextField.to_python`` feeds raw form input through this method,
+    so a value that is not ciphertext must be returned unchanged.
+    """
     if not value or not is_encrypted(value):
         return value
     token = value[len(PREFIX) :]

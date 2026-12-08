@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from django.db import migrations
-
+#: (name, provider, purpose, duration, category) for every cookie the site sets.
 SEED_COOKIES = (
     (
         "django_language",
@@ -36,10 +35,12 @@ SEED_COOKIES = (
 )
 
 
-def seed_cookies(apps, schema_editor):
-    Cookie = apps.get_model("core", "Cookie")
+def seed_cookies(*, force: bool = False) -> None:
+    """Create the code-owned cookie rows, optionally overwriting existing ones."""
+    from neuromancers_network.core.models.cookies import Cookie  # noqa: PLC0415
+
     for name, provider, purpose, duration, category in SEED_COOKIES:
-        Cookie.objects.get_or_create(
+        cookie, created = Cookie.objects.get_or_create(
             name=name,
             defaults={
                 "provider": provider,
@@ -49,18 +50,14 @@ def seed_cookies(apps, schema_editor):
                 "is_active": True,
             },
         )
+        if created or not force:
+            continue
+        cookie.provider = provider
+        cookie.purpose = purpose
+        cookie.duration = duration
+        cookie.category = category
+        cookie.is_active = True
+        cookie.save()
 
 
-def unseed_cookies(apps, schema_editor):
-    Cookie = apps.get_model("core", "Cookie")
-    Cookie.objects.filter(name__in=[row[0] for row in SEED_COOKIES]).delete()
-
-
-class Migration(migrations.Migration):
-    dependencies = [
-        ("core", "0019_cookie"),
-    ]
-
-    operations = [
-        migrations.RunPython(seed_cookies, unseed_cookies),
-    ]
+__all__ = ["SEED_COOKIES", "seed_cookies"]

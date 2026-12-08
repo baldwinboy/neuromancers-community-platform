@@ -5,11 +5,10 @@ from __future__ import annotations
 from django.conf import settings
 
 SITE_NAME = "Our Care Network"
-LEGACY_SITE_NAME = "NEUROMANCERS Network"
 
 
 def seed_brand_identity(home) -> None:
-    """Reconcile the site records and the home page title.
+    """Reconcile the site records, the default site root and the home title.
 
     This seed owns the default Site identity so content migrations do not need
     to hardcode a domain. Wagtail derives ``Site.root_url`` from the hostname
@@ -21,7 +20,10 @@ def seed_brand_identity(home) -> None:
     canonical_domain = getattr(settings, "CANONICAL_DOMAIN", None)
 
     django_updates = {"name": SITE_NAME}
-    wagtail_updates: dict[str, str | int] = {"site_name": SITE_NAME}
+    wagtail_updates: dict[str, object] = {
+        "site_name": SITE_NAME,
+        "root_page": home,
+    }
     if canonical_domain:
         django_updates["domain"] = canonical_domain
         wagtail_updates["hostname"] = canonical_domain
@@ -30,10 +32,10 @@ def seed_brand_identity(home) -> None:
     DjangoSite.objects.filter(pk=settings.SITE_ID).update(**django_updates)
     WagtailSite.objects.filter(is_default_site=True).update(**wagtail_updates)
 
-    if home.title == LEGACY_SITE_NAME:
+    if home.title != SITE_NAME:
         home.title = SITE_NAME
-        home.save()
+        home.save(update_fields=["title"])
         home.save_revision().publish()
 
 
-__all__ = ["LEGACY_SITE_NAME", "SITE_NAME", "seed_brand_identity"]
+__all__ = ["SITE_NAME", "seed_brand_identity"]

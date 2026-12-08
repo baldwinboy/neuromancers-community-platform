@@ -81,14 +81,7 @@ def answer_items(
         schema = []
 
     if not isinstance(answers, dict):
-        return [
-            {
-                "name": "legacy",
-                "label": _("Legacy answer data"),
-                "value": display_value(answers),
-                "field_type": "",
-            },
-        ]
+        return []
 
     seen: set[str] = set()
     items: list[dict[str, Any]] = []

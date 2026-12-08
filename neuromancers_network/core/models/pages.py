@@ -232,14 +232,6 @@ class DashboardPage(SignedInPage):
         return context
 
 
-class SettingsPage(SignedInPage):
-    """Retired settings page retained for historical migrations."""
-
-    template = "core/settings_page.html"
-    subpage_types: list[str] = []
-    is_creatable = False
-
-
 class UserProfilePage(SourceBoundDetailPage):
     parent_page_types = ["core.ProfileGeneratedPagesIndexPage"]
     subpage_types: list[str] = []

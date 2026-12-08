@@ -34,8 +34,8 @@ category allowlist, version check, same-host return URL) and
 ## Cookie registry and policy page
 
 `core/models/cookies.py` defines `CookieCategory` and the admin-editable `Cookie`
-snippet (name, provider, purpose, duration, category, active). Migration
-`core/0020_seed_cookies.py` registers the cookies the site sets:
+snippet (name, provider, purpose, duration, category, active). Seed module
+`neuromancers_network/core/seeds/cookies.py` registers the cookies the site sets:
 `django_language`, `daisie_theme`, `sessionid`, `csrftoken` (all necessary).
 
 Admins author the policy page as a `StandardPage` and insert the

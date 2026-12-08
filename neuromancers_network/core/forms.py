@@ -122,7 +122,7 @@ class LocalizationSettingsForm(WagtailAdminModelForm):
     manual_exchange_rates = forms.JSONField(
         widget=KeyValueWidget(),
         required=False,
-        help_text=_("Map a currency code to its rate relative to the base currency."),
+        help_text=_('Map "SOURCE:TARGET" to the exchange rate.'),
     )
 
     class Meta:

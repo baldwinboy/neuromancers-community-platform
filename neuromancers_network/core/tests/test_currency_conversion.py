@@ -77,7 +77,7 @@ class TestBaseConversion:
 class TestKeyValueWidget:
     def test_parses_repeated_pairs(self):
         data = QueryDict(
-            "manual_exchange_rates_keys=EUR"
+            "manual_exchange_rates_keys=GBP:EUR"
             "&manual_exchange_rates_keys="
             "&manual_exchange_rates_values=1.2"
             "&manual_exchange_rates_values=",
@@ -89,15 +89,15 @@ class TestKeyValueWidget:
             "manual_exchange_rates",
         )
 
-        assert result == {"EUR": "1.2"}
+        assert result == {"GBP:EUR": "1.2"}
 
     def test_form_round_trip(self):
         config = LocalizationSettings.load()
         data = model_to_dict(config)
         data.pop("manual_exchange_rates", None)
-        data["manual_exchange_rates_keys"] = ["EUR"]
+        data["manual_exchange_rates_keys"] = ["GBP:EUR"]
         data["manual_exchange_rates_values"] = ["1.2"]
         form = LocalizationSettingsForm(data=data, instance=config)
 
         assert form.is_valid(), form.errors
-        assert form.cleaned_data["manual_exchange_rates"] == {"EUR": "1.2"}
+        assert form.cleaned_data["manual_exchange_rates"] == {"GBP:EUR": "1.2"}

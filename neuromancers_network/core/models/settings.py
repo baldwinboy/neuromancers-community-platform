@@ -367,7 +367,7 @@ class LocalizationSettings(BaseGenericSetting):
         _("Manual exchange rates"),
         default=dict,
         blank=True,
-        help_text=_("Fallback mapping of {currency_code: rate}."),
+        help_text=_('Mapping of "SOURCE:TARGET" to exchange rate.'),
     )
 
     panels = [

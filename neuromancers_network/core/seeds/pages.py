@@ -36,11 +36,11 @@ from neuromancers_network.core.models.pages import PeerIndexPage
 from neuromancers_network.core.models.pages import ProfileIndexPage
 from neuromancers_network.core.models.pages import ReviewIndexPage
 from neuromancers_network.core.models.pages import SearchPage
-from neuromancers_network.core.models.pages import SettingsPage
 from neuromancers_network.core.models.pages import TagIndexPage
 from neuromancers_network.core.seeds.blocks import audience as _audience
 from neuromancers_network.core.seeds.blocks import content_column
 from neuromancers_network.core.seeds.blocks import stream_data
+from neuromancers_network.core.seeds.branding import SITE_NAME
 from neuromancers_network.core.seeds.branding import seed_brand_identity
 from neuromancers_network.core.seeds.cart.loader import load_cart_seed
 from neuromancers_network.core.seeds.compose import action as _action_block
@@ -76,7 +76,7 @@ DEFAULT_THEME_NAME = "neuromancers"
 #: ``wagtail_urls`` in ``config/urls.py``, so a page with that slug is
 #: unreachable; the rest are retired UI.
 RETIRED_SLUGS: frozenset[str] = frozenset(
-    {"meetings", "diary", "explore", "edit-profile", "support"},
+    {"meetings", "diary", "explore", "edit-profile", "settings", "support"},
 )
 
 #: Pages whose content is owned by another story: the seeder creates the page
@@ -228,11 +228,35 @@ PAGE_SPECS: tuple[PageSpec, ...] = (
 )
 
 
-def _live_home() -> HomePage:
+def ensure_home_page() -> HomePage:
+    """Return the live home page, creating it under the Wagtail root if needed."""
+    from wagtail.models import Page  # noqa: PLC0415
+
     home = HomePage.objects.live().first()
-    if home is None:
-        message = "No live HomePage found. Run migrations first."
+    if home is not None:
+        return home
+
+    home = HomePage.objects.first()
+    if home is not None:
+        home.live = True
+        home.save(update_fields=["live"])
+        home.save_revision().publish()
+        return home
+
+    root = Page.objects.filter(depth=1).first()
+    if root is None:
+        message = "No Wagtail root page; run migrations first."
         raise SeedPageError(message)
+
+    welcome = Page.objects.filter(depth=2, slug="home").first()
+    if welcome is not None:
+        welcome.slug = "welcome-page"
+        welcome.live = False
+        welcome.save(update_fields=["slug", "live"])
+
+    home = HomePage(title=SITE_NAME, slug="home", live=True)
+    root.add_child(instance=home)
+    home.save_revision().publish()
     return home
 
 
@@ -308,7 +332,6 @@ def _retire(home: HomePage) -> None:
         if page is not None:
             logger.info("Deleting retired page %s", slug)
             page.delete()
-    SettingsPage.objects.all().delete()
 
 
 def _ensure_join_the_network_page(
@@ -541,7 +564,7 @@ def _ensure_page_body(home: HomePage, slug: str, *, force: bool) -> None:
 
 def seed_pages(*, force: bool = False) -> None:
     """Create or update the code-owned page tree, feeds and menus."""
-    home = _live_home()
+    home = ensure_home_page()
     seed_brand_identity(home)
     theme = _default_theme()
 

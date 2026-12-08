@@ -27,8 +27,12 @@ def seeded(home):
 @pytest.fixture
 def home():
     from neuromancers_network.core.models import HomePage  # noqa: PLC0415
+    from neuromancers_network.core.seeds.pages import ensure_home_page  # noqa: PLC0415
 
-    return HomePage.objects.live().first().specific
+    page = HomePage.objects.live().first()
+    if page is None:
+        page = ensure_home_page()
+    return page.specific
 
 
 @pytest.fixture

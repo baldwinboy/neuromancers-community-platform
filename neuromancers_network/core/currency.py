@@ -33,9 +33,8 @@ def convert_amount(
     rate persisted on an analytics row); it wins over the configured source.
     Otherwise ``stripe`` (adaptive pricing) is treated as already converted at
     checkout and returns the amount unchanged. ``manual``/``fixed`` sources use
-    ``manual_exchange_rates``, accepting an explicit ``"SOURCE:TARGET"`` key
-    first and the legacy ``{target: rate}`` key second. Invalid, non-positive
-    or missing rates leave the amount unchanged.
+    ``manual_exchange_rates``, accepting an explicit ``"SOURCE:TARGET"`` key.
+    Invalid, non-positive or missing rates leave the amount unchanged.
     """
     if amount in (None, ""):
         return _quantize(Decimal("0"))
@@ -55,8 +54,6 @@ def convert_amount(
 
     rates = data.get("manual_exchange_rates") or {}
     factor = _positive_rate(rates.get(f"{source}:{target}"))
-    if factor is None:
-        factor = _positive_rate(rates.get(target))
     if factor is None:
         return _quantize(value)
     return _quantize(value * factor)

@@ -3,8 +3,8 @@
 :func:`seed_content` runs the steps in the order the roadmap documents:
 
     themes → reusable blocks → pages/forms → menus → auth pages → help →
-    email → error pages, then reference/search index rebuilds and detail-page
-    validation.
+    email → error pages → cookies → periodic tasks, then reference/search index
+    rebuilds and detail-page validation.
 
 :func:`wipe_content` removes everything those steps own and nothing else. It is
 the inverse of :func:`seed_content` and is only called from
@@ -26,9 +26,11 @@ from django.db import connection
 from django.db import transaction
 
 from neuromancers_network.core.seeds.auth_pages import seed_auth_pages
+from neuromancers_network.core.seeds.cookies import seed_cookies
 from neuromancers_network.core.seeds.errors import seed_error_pages
 from neuromancers_network.core.seeds.pages import seed_dashboard
 from neuromancers_network.core.seeds.pages import seed_pages
+from neuromancers_network.core.seeds.periodic_tasks import seed_periodic_tasks
 from neuromancers_network.core.seeds.themes import seed_themes
 
 if TYPE_CHECKING:
@@ -93,6 +95,8 @@ SEED_PIPELINE: tuple[SeedStep, ...] = (
     SeedStep("help", _seed_help),
     SeedStep("email", _seed_email),
     SeedStep("errors", lambda: seed_error_pages(force=True)),
+    SeedStep("cookies", lambda: seed_cookies(force=True)),
+    SeedStep("periodic_tasks", seed_periodic_tasks),
     SeedStep("indexes", _rebuild_indexes),
     SeedStep("validation", _validate_pages),
 )
@@ -123,6 +127,7 @@ WIPE_TARGETS: tuple[tuple[str, str], ...] = (
     ("core.GlossaryTerm", "core.GlossaryTerm"),
     ("core.HelpArticle", "core.HelpArticle"),
     ("core.HelpCategory", "core.HelpCategory"),
+    ("core.Cookie", "core.Cookie"),
     ("wagtail_daisIE_errors.ErrorPage", "wagtail_daisIE_errors.ErrorPage"),
     ("wagtail_daisIE.ReusableBlock", "wagtail_daisIE.ReusableBlock"),
     (

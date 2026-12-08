@@ -101,15 +101,15 @@ rate-limit check instead.
 
 ## Canonical Site record
 
-`seed_brand_identity` owns the default Site identity:
+`seed_brand_identity` owns the default Site identity and root:
 
 - Django Site domain = `CANONICAL_DOMAIN`.
 - Wagtail Site hostname = `CANONICAL_DOMAIN`.
 - Wagtail Site port = `443` so `Site.root_url` is `https://...`.
+- Wagtail Site root = the live home page.
 
-Do not edit `neuromancers_network/contrib/sites/migrations/0003_set_site_domain_and_name.py`
-to change the domain. It is an applied data migration; the seed reconciles the
-record on every `seed_pages` run.
+There is no Site data migration. The seed reconciles the record on every
+`seed_pages` run.
 
 ## Closing public web ports
 

@@ -14,9 +14,19 @@ OK = 200
 SEEDED_NAMES = {"django_language", "daisie_theme", "sessionid", "csrftoken"}
 
 
+@pytest.fixture(autouse=True)
+def _seed_cookies(db):
+    from neuromancers_network.core.seeds.cookies import seed_cookies  # noqa: PLC0415
+
+    seed_cookies()
+
+
 def _home():
+    from neuromancers_network.core.seeds.pages import ensure_home_page  # noqa: PLC0415
+
     home = HomePage.objects.first()
-    assert home is not None
+    if home is None:
+        home = ensure_home_page()
     return home
 
 

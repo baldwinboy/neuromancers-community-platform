@@ -27,7 +27,7 @@ peer-applications
 | Analytics admin/API/chart | `analytics/views.py`, `analytics/panels.py`, `analytics/wagtail_hooks.py`, `analytics/api.py`, `analytics/blocks.py`; `config/api.py` |
 | Script injection | `core/models/settings.py::ScriptsSetting`; `core/context_processors.py::site_scripts`; `templates/base.html` blocks |
 | Consent banner and cookie | `core/consent.py`; `core/views/consent.py`; `core/context_processors.py::consent_banner`; `core/templates/core/includes/consent_banner.html`; `core/middleware.py::ConsentVaryMiddleware` |
-| Cookie registry and policy block | `core/models/cookies.py`; `core/page_blocks.py::CookieRegistryBlock`; `core/templates/core/blocks/cookie_registry.html`; seed migration `core/0020_seed_cookies.py` |
+| Cookie registry and policy block | `core/models/cookies.py`; `core/page_blocks.py::CookieRegistryBlock`; `core/templates/core/blocks/cookie_registry.html`; seed module `neuromancers_network/core/seeds/cookies.py` |
 | Notifications and email bridges | `inbox/events.py`, `inbox/signals.py`, `inbox/models/`, `inbox/payloads.py`; bridges in `config/settings/base.py` |
 | Moderation (bans, tickets, exports, deletion) | `moderation/` (`banning.py`, `services.py`, `export.py`, `wagtail_hooks.py`, `views.py`) |
 | Admin guide content and reader | `core/seeds/help/`, `core/views/help.py`, `core/templates/core/help_guide.html` |
