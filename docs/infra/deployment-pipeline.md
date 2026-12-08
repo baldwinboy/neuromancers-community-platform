@@ -161,10 +161,10 @@ production Dockerfiles.
 <!-- pinned-artifacts:start -->
 | Component | Version | SHA-256 |
 |---|---|---|
-| Tailwind CLI (linux-x64) | 4.3.4 | `149a8ece5b855587a9c10de6da9dcbcfad0e47c4ed5dca219f721b3eae39d817` |
-| Tailwind CLI (linux-arm64) | 4.3.4 | `f6d7baae1d350ed3a2defe98d0b5cc58e37400c0173b2e38d42f690ccc4bbfe1` |
-| daisyUI plugin (`daisyui.mjs`) | 5.7.50 | `d69de07c7463bb1f41548e2688f88ee105cdadf9779fce5b3c47b3bfaa6be472` |
-| daisyUI theme plugin (`daisyui-theme.mjs`) | 5.7.50 | `e48a35d8326d650181ca600560e8520cf6b44cf9242bbd9d45825607e641f251` |
+| Tailwind CLI (linux-x64) | 4.3.5 | `e47695cee3f0d90623a91f3939b08bdee610eb5ad99340adff9d4145b284d6cc` |
+| Tailwind CLI (linux-arm64) | 4.3.5 | `ffcd0d21dbd7c605dc12743ff0c0b47debc963c86b399674084c1c8f2c96ecad` |
+| daisyUI plugin (`daisyui.mjs`) | 5.8.3 | `b1e758e7a719ca213ec51b2ebcc58678dd5b79a845b2853cb8a7426b53680762` |
+| daisyUI theme plugin (`daisyui-theme.mjs`) | 5.8.3 | `e3dc6a029c5e98dadb1eb108aa7559dfc6dbe35b0334677093ce044f93e3197c` |
 <!-- pinned-artifacts:end -->
 
 Red Hat `hi/python` is Python 3.11 only, so the project stays on Debian slim
