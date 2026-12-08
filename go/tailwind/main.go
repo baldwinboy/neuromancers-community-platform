@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -49,13 +50,27 @@ const (
 	sessionKeyNonce     = "nonce"
 	sessionKeyConnID    = "connectionID"
 	defaultTailwindPath = "/usr/local/bin/tailwindcss"
+
+	// daisyUI plugin bundles, copied into each compile workspace so the input
+	// stylesheet can load them by a relative path.
+	defaultDaisyUIPluginDir = "/opt/daisyui"
+	daisyUIPluginFile       = "daisyui.mjs"
+	daisyUIThemePluginFile  = "daisyui-theme.mjs"
 )
 
 var (
-	noncePattern    = regexp.MustCompile(`^[A-Za-z0-9_-]{22,128}$`)
-	tailwindBinary  = defaultTailwindPath
-	errCompilerBusy = errors.New("compiler busy")
+	noncePattern     = regexp.MustCompile(`^[A-Za-z0-9_-]{22,128}$`)
+	tailwindBinary   = defaultTailwindPath
+	daisyUIPluginDir = envOr("DAISYUI_PLUGIN_DIR", defaultDaisyUIPluginDir)
+	errCompilerBusy  = errors.New("compiler busy")
 )
+
+func envOr(name, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(name)); value != "" {
+		return value
+	}
+	return fallback
+}
 
 type (
 	clientMessageType string
@@ -420,6 +435,10 @@ func (h *hub) handleHealthz(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "tailwind binary unavailable", http.StatusServiceUnavailable)
 		return
 	}
+	if _, err := os.Stat(filepath.Join(daisyUIPluginDir, daisyUIPluginFile)); err != nil {
+		http.Error(w, "daisyUI plugin unavailable", http.StatusServiceUnavailable)
+		return
+	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte("ok"))
 }
@@ -464,7 +483,7 @@ func (h *hub) handleCompile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer os.RemoveAll(dir)
 
-	inputPath, err := writeTempFile(dir, "input-*.css", request.Stylesheet)
+	inputPath, err := prepareCompileInput(dir, request.Stylesheet)
 	if err != nil {
 		log.Printf("write compile input: %v", err)
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "compilation failed"})
@@ -626,7 +645,7 @@ func (h *hub) compileRoom(ctx context.Context, room *room, stylesheet string) {
 	}
 	defer os.RemoveAll(dir)
 
-	inputPath, err := writeTempFile(dir, "input-*.css", stylesheet)
+	inputPath, err := prepareCompileInput(dir, stylesheet)
 	if err != nil {
 		log.Printf("write room input: %v", err)
 		room.broadcastMessage(serverResponse{Type: responseError, Message: "compilation failed"})
@@ -804,6 +823,65 @@ func chunkUTF8(data []byte, size int) [][]byte {
 		data = data[n:]
 	}
 	return chunks
+}
+
+func prepareCompileInput(dir, stylesheet string) (string, error) {
+	prepared, err := prepareStylesheet(dir, stylesheet)
+	if err != nil {
+		return "", err
+	}
+	return writeTempFile(dir, "input-*.css", prepared)
+}
+
+// prepareStylesheet points daisyUI at the bundled plugin files and copies those
+// files into the compile workspace so the input stylesheet can load them by a
+// path relative to the temporary file.
+func prepareStylesheet(dir, stylesheet string) (string, error) {
+	const (
+		pluginDirective = `@plugin "daisyui"`
+		themeDirective  = `@plugin "daisyui/theme"`
+		pluginPath      = `@plugin "./daisyui.mjs"`
+		themePath       = `@plugin "./daisyui-theme.mjs"`
+		sourceNot       = `@source not "./daisyui{,*}.mjs";`
+	)
+
+	if !strings.Contains(stylesheet, pluginDirective) &&
+		!strings.Contains(stylesheet, themeDirective) {
+		return stylesheet, nil
+	}
+
+	for _, name := range []string{daisyUIPluginFile, daisyUIThemePluginFile} {
+		src := filepath.Join(daisyUIPluginDir, name)
+		dst := filepath.Join(dir, name)
+		if err := copyFile(src, dst); err != nil {
+			return "", fmt.Errorf("copy daisyUI plugin %s: %w", name, err)
+		}
+	}
+
+	stylesheet = strings.ReplaceAll(stylesheet, themeDirective, themePath)
+	stylesheet = strings.ReplaceAll(stylesheet, pluginDirective, pluginPath)
+	if !strings.Contains(stylesheet, sourceNot) {
+		stylesheet = strings.Replace(stylesheet, pluginPath, sourceNot+"\n"+pluginPath, 1)
+	}
+	return stylesheet, nil
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
 }
 
 func writeTempFile(dir, pattern, data string) (string, error) {

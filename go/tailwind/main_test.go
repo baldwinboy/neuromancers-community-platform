@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -207,8 +209,18 @@ func TestCompileEndpointReturnsBoundedBusyError(t *testing.T) {
 }
 
 func TestHealthzReflectsBinaryAvailability(t *testing.T) {
-	original := tailwindBinary
-	t.Cleanup(func() { tailwindBinary = original })
+	originalBinary := tailwindBinary
+	originalPluginDir := daisyUIPluginDir
+	t.Cleanup(func() {
+		tailwindBinary = originalBinary
+		daisyUIPluginDir = originalPluginDir
+	})
+
+	daisyUIPluginDir = t.TempDir()
+	pluginPath := filepath.Join(daisyUIPluginDir, daisyUIPluginFile)
+	if err := os.WriteFile(pluginPath, []byte("plugin"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	tailwindBinary = "sh"
 	recorder := httptest.NewRecorder()
@@ -223,6 +235,116 @@ func TestHealthzReflectsBinaryAvailability(t *testing.T) {
 	if recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusServiceUnavailable)
 	}
+}
+
+func TestHealthzRequiresDaisyUIPlugin(t *testing.T) {
+	originalBinary := tailwindBinary
+	originalPluginDir := daisyUIPluginDir
+	t.Cleanup(func() {
+		tailwindBinary = originalBinary
+		daisyUIPluginDir = originalPluginDir
+	})
+
+	tailwindBinary = "sh"
+	daisyUIPluginDir = t.TempDir()
+
+	recorder := httptest.NewRecorder()
+	(&hub{}).handleHealthz(recorder, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusServiceUnavailable)
+	}
+
+	if err := os.WriteFile(filepath.Join(daisyUIPluginDir, daisyUIPluginFile), []byte("plugin"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	recorder = httptest.NewRecorder()
+	(&hub{}).handleHealthz(recorder, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
+	}
+}
+
+func TestPrepareStylesheetRewritesBarePlugin(t *testing.T) {
+	pluginDir := t.TempDir()
+	writePluginFiles(t, pluginDir)
+	withPluginDir(t, pluginDir)
+
+	dir := t.TempDir()
+	stylesheet := `@plugin "daisyui" { include: button; }`
+	got, err := prepareStylesheet(dir, stylesheet)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(got, `@plugin "./daisyui.mjs" { include: button; }`) {
+		t.Fatalf("stylesheet = %q", got)
+	}
+	if !strings.Contains(got, `@source not "./daisyui{,*}.mjs";`) {
+		t.Fatalf("stylesheet = %q", got)
+	}
+	for _, name := range []string{daisyUIPluginFile, daisyUIThemePluginFile} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Fatalf("plugin %s was not copied: %v", name, err)
+		}
+	}
+}
+
+func TestPrepareStylesheetRewritesThemePlugin(t *testing.T) {
+	pluginDir := t.TempDir()
+	writePluginFiles(t, pluginDir)
+	withPluginDir(t, pluginDir)
+
+	dir := t.TempDir()
+	stylesheet := `@plugin "daisyui" { include: button; }
+@plugin "daisyui/theme" { name: "brand"; }`
+	got, err := prepareStylesheet(dir, stylesheet)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(got, `@plugin "./daisyui-theme.mjs" {`) {
+		t.Fatalf("stylesheet = %q", got)
+	}
+	if strings.Contains(got, `@plugin "daisyui/theme"`) {
+		t.Fatalf("stylesheet = %q", got)
+	}
+}
+
+func TestPrepareStylesheetLeavesExplicitPath(t *testing.T) {
+	dir := t.TempDir()
+	stylesheet := `@plugin "./custom.mjs";`
+	got, err := prepareStylesheet(dir, stylesheet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != stylesheet {
+		t.Fatalf("stylesheet = %q", got)
+	}
+}
+
+func TestPrepareStylesheetRequiresPluginFiles(t *testing.T) {
+	withPluginDir(t, t.TempDir())
+
+	_, err := prepareStylesheet(t.TempDir(), `@plugin "daisyui";`)
+	if err == nil {
+		t.Fatal("expected an error for missing plugin files")
+	}
+}
+
+func writePluginFiles(t *testing.T, dir string) {
+	t.Helper()
+	for _, name := range []string{daisyUIPluginFile, daisyUIThemePluginFile} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func withPluginDir(t *testing.T, dir string) {
+	t.Helper()
+	original := daisyUIPluginDir
+	daisyUIPluginDir = dir
+	t.Cleanup(func() { daisyUIPluginDir = original })
 }
 
 func TestValidateStylesheetLimits(t *testing.T) {
