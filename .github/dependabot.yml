@@ -64,6 +64,17 @@ updates:
           - "minor"
           - "patch"
 
+  # Enable version updates for Go modules in the Tailwind sidecar
+  - package-ecosystem: "gomod"
+    directory: "/go/tailwind"
+    # Every weekday
+    schedule:
+      interval: "daily"
+    groups:
+      go:
+        patterns:
+          - "*"
+
   # Enable version updates for npm tooling
   - package-ecosystem: "npm"
     directory: "/"

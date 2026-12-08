@@ -1,0 +1,62 @@
+name: Update pinned artefacts
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: update-pinned-artifacts
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.repository == 'baldwinboy/neuromancers-community-platform'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+
+      - name: Update Tailwind and daisyUI pins
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/update_pinned_artifacts.py
+
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            echo "No pinned artefact updates."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="chore/update-pinned-artifacts"
+          git switch -c "$branch"
+          git add compose/local/go/Dockerfile compose/production/go/Dockerfile docs/infra/deployment-pipeline.md
+          git commit -m "chore(ci): update pinned Tailwind and daisyUI artefacts"
+          git push --force origin "$branch"
+          existing="$(gh pr list --head "$branch" --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            echo "Pull request #${existing} is already open."
+            exit 0
+          fi
+          gh pr create \
+            --base main \
+            --head "$branch" \
+            --title "chore(ci): update pinned Tailwind and daisyUI artefacts" \
+            --body "Automated update of the Tailwind CLI and daisyUI plugin pins. Re-run CI manually: pull requests opened with GITHUB_TOKEN do not trigger workflows."
