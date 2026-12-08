@@ -134,6 +134,12 @@ def test_seed_pages_is_idempotent(home):
     assert child_slugs(home) == before
 
 
+def test_ensure_home_page_is_idempotent(home):
+    from neuromancers_network.core.seeds.pages import ensure_home_page  # noqa: PLC0415
+
+    assert ensure_home_page().pk == home.pk
+
+
 def test_retired_slugs_are_never_seeded(seeded):
     slugs = child_slugs(seeded)
     assert not (RETIRED_SLUGS & slugs)
