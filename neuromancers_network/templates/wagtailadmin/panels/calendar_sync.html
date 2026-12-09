@@ -1,0 +1,18 @@
+{% load i18n %}
+
+<div class="w-panel">
+  <h2 class="w-panel__heading w-mb-4 w-ml-0">{% trans "OAuth redirect URIs" %}</h2>
+  <div class="w-panel__content">
+    <p>{% trans "Register these exact redirect URIs with each provider." %}</p>
+    <p>
+      <strong>{% trans "Google" %}</strong>
+      <br />
+      <code>{{ google_redirect_uri }}</code>
+    </p>
+    <p>
+      <strong>{% trans "Microsoft" %}</strong>
+      <br />
+      <code>{{ microsoft_redirect_uri }}</code>
+    </p>
+  </div>
+</div>

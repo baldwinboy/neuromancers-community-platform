@@ -13,6 +13,7 @@ from neuromancers_network.core.crypto import encrypt
 from neuromancers_network.core.fields import EncryptedCharField
 from neuromancers_network.core.fields import EncryptedContentTextField
 from neuromancers_network.core.fields import EncryptedTextField
+from neuromancers_network.core.forms import IntegrationSettingsForm
 from neuromancers_network.core.forms import StripeSettingsForm
 from neuromancers_network.core.models import EmailSettings
 from neuromancers_network.core.models import IntegrationSettings
@@ -138,6 +139,23 @@ class TestSecretSettingsForm:
         form.save()
         config.refresh_from_db()
         assert config.secret_key == SECRET
+
+    def test_calendar_secrets_blank_value_keeps_existing(self):
+        config = IntegrationSettings.load()
+        config.google_client_secret = SECRET
+        config.microsoft_client_secret = SECRET
+        config.save()
+        data = model_to_dict(config)
+        data["google_client_secret"] = ""
+        data["microsoft_client_secret"] = ""
+
+        form = IntegrationSettingsForm(data=data, instance=config)
+
+        assert form.is_valid(), form.errors
+        form.save()
+        config.refresh_from_db()
+        assert config.google_client_secret == SECRET
+        assert config.microsoft_client_secret == SECRET
 
     def test_settings_forms_do_not_render_stored_secrets(self):
         stripe = _configured()

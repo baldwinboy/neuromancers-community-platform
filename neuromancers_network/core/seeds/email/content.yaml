@@ -432,3 +432,10 @@ events:
     heading: "Session starting soon"
     text: "Your session {{ payload.meta.meeting_title }} starts in about an hour."
     button: "View booking"
+  calendar_conflict:
+    name: "Calendar conflict"
+    subject: "A session overlaps your calendar"
+    preheader: "Check your calendar before the session"
+    heading: "Your session overlaps another commitment"
+    text: "One of your upcoming sessions overlaps a busy period in a connected calendar. Open Manage calendar to review it."
+    button: "Manage calendar"

@@ -1184,6 +1184,7 @@ _NOTIFICATION_EVENT_KEYS = [
     "meetings_deleted",
     "session_reminder_1d",
     "session_reminder_1h",
+    "calendar_conflict",
 ]
 WAGTAIL_DAISIE_NOTIFICATION_BRIDGES = {
     key: {

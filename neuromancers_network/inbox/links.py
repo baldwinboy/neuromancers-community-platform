@@ -19,6 +19,7 @@ PROVIDER_BOOKINGS_PATH = "/provider-bookings/"
 MY_REVIEWS_PATH = "/my-reviews/"
 PROVIDER_REVIEWS_PATH = "/provider-reviews/"
 DASHBOARD_PATH = "/dashboard/"
+CALENDAR_PATH = "/dashboard/calendar/"
 
 #: Account, identity, moderation, data-export and report events.
 DASHBOARD_EVENT_TYPES = frozenset(
@@ -119,6 +120,9 @@ def notification_link(  # noqa: C901, PLR0911
         if event_type in DASHBOARD_EVENT_TYPES:
             return DASHBOARD_PATH
 
+        if event_type == "calendar_conflict":
+            return CALENDAR_PATH
+
         if object_type == "meeting":
             meeting_id = meta.get("meeting_id") or payload.get("object_id")
             if meeting_id:
@@ -153,6 +157,7 @@ def notification_link(  # noqa: C901, PLR0911
 
 
 __all__ = [
+    "CALENDAR_PATH",
     "DASHBOARD_EVENT_TYPES",
     "DASHBOARD_PATH",
     "MY_BOOKINGS_PATH",

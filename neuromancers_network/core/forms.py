@@ -111,6 +111,8 @@ class IntegrationSettingsForm(SecretFieldsFormMixin, WagtailAdminModelForm):
         "daily_api_key",
         "whereby_webhook_secret",
         "daily_webhook_secret",
+        "google_client_secret",
+        "microsoft_client_secret",
     )
 
     class Meta:

@@ -73,6 +73,23 @@ BOOKING_FIELDS = [
 ]
 REVIEW_FIELDS = ["id", "meeting_request_id", "rating", "comment", "created_at"]
 NOTIFICATION_FIELDS = ["id", "event_type", "title", "created_at"]
+CALENDAR_CONNECTION_FIELDS = [
+    "id",
+    "provider",
+    "status",
+    "last_synced_at",
+    "created_at",
+]
+CALENDAR_CONFLICT_FIELDS = [
+    "id",
+    "meeting_request_id",
+    "status",
+    "overlap_start",
+    "overlap_end",
+    "notified_at",
+    "resolved_at",
+    "created_at",
+]
 
 #: ``(filename, related manager, fields)`` for the multi-row CSV tables.
 RELATED_TABLES = [
@@ -81,6 +98,8 @@ RELATED_TABLES = [
     ("bookings.csv", "bookings", BOOKING_FIELDS),
     ("reviews.csv", "reviews_given", REVIEW_FIELDS),
     ("notifications.csv", "notifications", NOTIFICATION_FIELDS),
+    ("calendar_connections.csv", "calendar_connections", CALENDAR_CONNECTION_FIELDS),
+    ("calendar_conflicts.csv", "calendar_conflicts", CALENDAR_CONFLICT_FIELDS),
 ]
 
 _DOWNLOAD_NAMESPACE = "data-export"

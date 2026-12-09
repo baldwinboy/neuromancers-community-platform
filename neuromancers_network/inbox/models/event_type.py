@@ -114,6 +114,9 @@ class NotificationEventType(models.TextChoices):
     PAYMENT_SUCCEEDED = "payment_succeeded", _("Payment succeeded")
     PAYMENT_FAILED = "payment_failed", _("Payment failed")
 
+    # Calendar
+    CALENDAR_CONFLICT = "calendar_conflict", _("Calendar conflict")
+
 
 def notification_event_choices():
     """Lazy ``choices`` callable for :class:`NotificationEventType`.

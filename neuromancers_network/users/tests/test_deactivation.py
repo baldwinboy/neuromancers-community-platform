@@ -11,6 +11,7 @@ from django.utils import timezone
 from djstripe.enums import SubscriptionStatus
 
 from neuromancers_network.core.models import AccountAuditLog
+from neuromancers_network.core.models import CalendarConnection
 from neuromancers_network.core.models import CalendarFeedToken
 from neuromancers_network.inbox.models import NotificationEventLog
 from neuromancers_network.meetings.models import MeetingStatus
@@ -82,6 +83,14 @@ class TestDeactivateAccount:
         assert peer.deactivation_reason == "taking a break"
         assert meeting.status == MeetingStatus.DRAFT
         assert peer.calendar_feed_token.is_active is False
+
+    def test_deactivation_deletes_calendar_connections(self):
+        peer = make_eligible_peer()
+        CalendarConnection.objects.create(user=peer, provider="google")
+
+        deactivate_account(peer)
+
+        assert not CalendarConnection.objects.filter(user=peer).exists()
 
     def test_emits_event_and_audit(self):
         peer = make_eligible_peer()

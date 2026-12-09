@@ -17,7 +17,10 @@ SECRET_FIELDS = {
         "daily_api_key",
         "whereby_webhook_secret",
         "daily_webhook_secret",
+        "google_client_secret",
+        "microsoft_client_secret",
     ),
+    "CalendarConnection": ("access_token", "refresh_token", "public_feed_url"),
 }
 
 
@@ -25,11 +28,17 @@ SECRET_FIELDS = {
 def check_secret_decryption(app_configs, **kwargs):
     from neuromancers_network.core.crypto import SecretDecryptionError  # noqa: PLC0415
     from neuromancers_network.core.crypto import decrypt  # noqa: PLC0415
+    from neuromancers_network.core.models import CalendarConnection  # noqa: PLC0415
     from neuromancers_network.core.models import EmailSettings  # noqa: PLC0415
     from neuromancers_network.core.models import IntegrationSettings  # noqa: PLC0415
     from neuromancers_network.core.models import StripeSettings  # noqa: PLC0415
 
-    models = (StripeSettings, EmailSettings, IntegrationSettings)
+    models = (
+        StripeSettings,
+        EmailSettings,
+        IntegrationSettings,
+        CalendarConnection,
+    )
     errors = []
     for model in models:
         fields = SECRET_FIELDS[model.__name__]

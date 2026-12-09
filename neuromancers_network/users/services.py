@@ -109,6 +109,16 @@ def _set_calendar_token_active(user, *, active: bool) -> None:
         token.save(update_fields=["is_active", "updated_at"])
 
 
+def _delete_calendar_connections(user) -> None:
+    """Remove external calendar connections and their cached data."""
+    from neuromancers_network.core.models import CalendarConnection  # noqa: PLC0415
+
+    try:
+        CalendarConnection.objects.filter(user=user).delete()
+    except Exception:
+        logger.exception("Failed to delete calendar connections for user %s", user.pk)
+
+
 def deactivate_account(user, *, actor=None, request=None, reason: str = "") -> None:
     """Deactivate *user*: block sign-in, withdraw content, revoke feeds/sessions.
 
@@ -137,6 +147,7 @@ def deactivate_account(user, *, actor=None, request=None, reason: str = "") -> N
     _unpublish_meetings(user)
     _cancel_bookings_for_peer(user)
     _set_calendar_token_active(user, active=False)
+    _delete_calendar_connections(user)
 
     _announce(
         "account_deactivated",

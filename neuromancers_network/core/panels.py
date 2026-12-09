@@ -68,6 +68,31 @@ class SendTestEmailPanel(Panel):
         template_name = "wagtailadmin/panels/send_test_email.html"
 
 
+class CalendarSyncPanel(Panel):
+    """Read-only panel showing the exact OAuth redirect URIs."""
+
+    class BoundPanel(Panel.BoundPanel):
+        template_name = "wagtailadmin/panels/calendar_sync.html"
+
+        def get_context_data(self, parent_context=None):
+            context = super().get_context_data(parent_context)
+            request = getattr(self, "request", None)
+            base = (getattr(settings, "WAGTAILADMIN_BASE_URL", "") or "").rstrip("/")
+            google_path = reverse("calendar_connect_google_callback")
+            microsoft_path = reverse("calendar_connect_microsoft_callback")
+            if request is not None:
+                context["google_redirect_uri"] = request.build_absolute_uri(
+                    google_path,
+                )
+                context["microsoft_redirect_uri"] = request.build_absolute_uri(
+                    microsoft_path,
+                )
+            else:
+                context["google_redirect_uri"] = f"{base}{google_path}"
+                context["microsoft_redirect_uri"] = f"{base}{microsoft_path}"
+            return context
+
+
 class HelpGuidePanel(Component):
     """Dashboard panel linking to the staff-only admin help guide."""
 

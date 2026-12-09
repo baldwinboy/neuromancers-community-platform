@@ -515,3 +515,36 @@ def test_dashboard_has_no_notifications_tab(dashboard_seeded):
     assert "settings.notifications" not in actions
     assert "notifications" not in tab_keys
     assert "Save notifications" not in str(body)
+
+
+def test_calendar_tab_links_to_management(dashboard_seeded):
+    body = dashboard_page_body(dashboard_seeded)
+    calendar_tab = next(
+        tab
+        for node in _raw_walk(body)
+        if node.get("type") in {"tabs", "tabs_inline"}
+        for tab in node["value"]["tabs"]
+        if tab["key"] == "calendar"
+    )
+    text = str(calendar_tab)
+
+    assert "/dashboard/calendar/" in text
+    assert "Sync now" in text
+    assert "calendar_feed_url" not in text
+    assert "calendar.rotate_token" not in text
+    assert "calendar.revoke_token" not in text
+
+
+def test_calendar_help_article_covers_sync_and_privacy():
+    from neuromancers_network.core.management.commands.seed_help_guide import seed_help  # noqa: PLC0415
+    from neuromancers_network.core.models import HelpArticle  # noqa: PLC0415
+
+    seed_help(force=True)
+    article = HelpArticle.objects.get(slug="your-diary-and-calendar-feed")
+    text = str(article.body.raw_data)
+
+    assert "Sync now" in text
+    assert "Apple Calendar public link" in text
+    assert "Google Calendar" in text
+    assert "Microsoft 365" in text
+    assert "public" in text.lower()

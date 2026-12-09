@@ -288,6 +288,10 @@ def _anonymize(user) -> None:
 
     _scrub_payment_customer(user)
 
+    from neuromancers_network.core.models import CalendarConnection  # noqa: PLC0415
+
+    CalendarConnection.objects.filter(user=user).delete()
+
 
 def _scrub_payment_customer(user) -> None:
     """Clear PII held on the local dj-stripe customer and payment profile."""

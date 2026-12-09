@@ -69,6 +69,16 @@ TASKS: tuple[PeriodicTaskSpec, ...] = (
         1,
         "days",
     ),
+    PeriodicTaskSpec(
+        "neuromancers_network.core.tasks.sync_calendar_connections",
+        5,
+        "minutes",
+    ),
+    PeriodicTaskSpec(
+        "neuromancers_network.core.tasks.prune_calendar_data",
+        1,
+        "days",
+    ),
 )
 
 

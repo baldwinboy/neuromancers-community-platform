@@ -56,6 +56,26 @@ Registered Wagtail settings in `core/models/settings.py`:
 
 Secret fields are `EncryptedCharField`s (see [Configuration](configuration.md)).
 
+## Calendar sync
+
+- `core.CalendarConnection` — one external calendar per `(user, provider)`.
+  Providers: `google`, `microsoft`, `apple`. Stores encrypted OAuth tokens or
+  the encrypted public link, status (`active`/`needs_reauth`/`error`), account
+  email, last sync timestamps, a truncated safe error and a reserved
+  `sync_cursor`.
+- `core.CalendarBusyBlock` — one busy or tentative window. Stores only the
+  opaque provider event id, start/end, all-day flag and availability. Unique on
+  `(connection, provider_event_id, start, end)`.
+- `core.CalendarConflict` — an overlap between a `MeetingRequest` and a busy
+  block. Unique on `(meeting_request, busy_block)`; stores status
+  (`open`/`dismissed`/`resolved`), overlap window, `notified_at`, `resolved_at`
+  and a stable `event_ref`.
+
+Calendar data is member-specific. Deactivation deletes connections; purge
+deletes connections (cascading blocks and conflicts); exports include provider
+and conflict metadata but never tokens or public links. Busy blocks and resolved
+conflicts outside the 30-day retention window are pruned.
+
 ## Inbox, moderation and analytics
 
 - `inbox.NotificationEventLog` (durable event store), `Notification`

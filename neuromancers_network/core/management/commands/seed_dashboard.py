@@ -83,17 +83,16 @@ def dashboard_page_body(home: HomePage) -> list:
             "Calendar",
             "calendar",
             [
-                _text("{{ calendar_feed_url }}"),
-                _action(
-                    "calendar.rotate_token",
-                    "Rotate calendar feed",
-                    audience_keys=["can_rotate_calendar_feed"],
+                _text("Your calendar feed lives on one page."),
+                _text(
+                    "We can check Google Calendar and Microsoft 365 automatically "
+                    "when they are connected.",
                 ),
-                _action(
-                    "calendar.revoke_token",
-                    "Disconnect calendar feed",
-                    audience_keys=["can_revoke_calendar_feed"],
+                _text(
+                    "If your calendar is an Apple Calendar public link, open "
+                    "Manage calendar, paste the public link and press Sync now.",
                 ),
+                _url_button("Manage calendar", "/dashboard/calendar/"),
             ],
         ),
         _tab(

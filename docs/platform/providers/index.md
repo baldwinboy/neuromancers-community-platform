@@ -14,6 +14,25 @@ daily
 getpronto
 ```
 
+## Calendar sync
+
+Calendar conflict sync is configured in `IntegrationSettings` and is off by
+default. One connection per provider per member is supported:
+
+- **Google Calendar** — read-only OAuth using `calendar.events.readonly`.
+- **Microsoft 365 / Outlook** — read-only OAuth using `Calendars.Read`.
+- **Apple Calendar / public ICS** — a public `webcal://` or `https://` link,
+  validated against SSRF rules and parsed with `icalendar` + `python-dateutil`.
+
+The ICS feed in the member’s diary is a separate, **outbound** subscription
+path. Conflict sync is **inbound**: it reads busy/tentative windows and warns
+the member about overlaps. Neither path creates or edits external events.
+
+Only busy windows and opaque provider event ids are stored. Public calendar
+links and OAuth tokens are secrets: encrypted at rest, masked in the UI and
+never logged. See [Configuration](../configuration.md#calendar-sync) and the
+[data model](../data-model.md#calendar-sync).
+
 ## Meeting providers
 
 `IntegrationSettings.meeting_provider` selects `whereby` or `daily`;

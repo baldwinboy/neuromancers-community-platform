@@ -7,7 +7,16 @@ from wagtail import urls as wagtail_urls
 from wagtail.admin import urls as wagtailadmin_urls
 from wagtail.documents import urls as wagtaildocs_urls
 
+from neuromancers_network.core.views.calendar import AppleCalendarConnectView
+from neuromancers_network.core.views.calendar import BookingCalendarDownloadView
+from neuromancers_network.core.views.calendar import CalendarConflictDismissView
+from neuromancers_network.core.views.calendar import CalendarDisconnectView
 from neuromancers_network.core.views.calendar import CalendarFeedView
+from neuromancers_network.core.views.calendar import CalendarManagementView
+from neuromancers_network.core.views.calendar import CalendarSyncNowView
+from neuromancers_network.core.views.calendar import CalendarTokenActionView
+from neuromancers_network.core.views.calendar import OAuthCallbackView
+from neuromancers_network.core.views.calendar import OAuthConnectView
 from neuromancers_network.core.views.consent import accept_consent
 from neuromancers_network.core.views.consent import reset_consent
 from neuromancers_network.core.views.newsletter import unsubscribe
@@ -60,11 +69,77 @@ urlpatterns = [
     ),
     # DaisIE notifications (newsletter subscribe/unsubscribe)
     path("", include("wagtail_daisIE.notifications.urls")),
-    # Read-only ICS calendar feed
+    # Calendar feed, downloads and management.
+    path(
+        "calendar/bookings/<int:pk>.ics",
+        BookingCalendarDownloadView.as_view(),
+        name="calendar_booking_download",
+    ),
+    path(
+        "calendar/connect/google/",
+        OAuthConnectView.as_view(),
+        {"provider": "google"},
+        name="calendar_connect_google",
+    ),
+    path(
+        "calendar/connect/google/callback/",
+        OAuthCallbackView.as_view(),
+        {"provider": "google"},
+        name="calendar_connect_google_callback",
+    ),
+    path(
+        "calendar/connect/microsoft/",
+        OAuthConnectView.as_view(),
+        {"provider": "microsoft"},
+        name="calendar_connect_microsoft",
+    ),
+    path(
+        "calendar/connect/microsoft/callback/",
+        OAuthCallbackView.as_view(),
+        {"provider": "microsoft"},
+        name="calendar_connect_microsoft_callback",
+    ),
+    path(
+        "calendar/connect/apple/",
+        AppleCalendarConnectView.as_view(),
+        name="calendar_connect_apple",
+    ),
+    path(
+        "calendar/disconnect/<str:provider>/",
+        CalendarDisconnectView.as_view(),
+        name="calendar_disconnect",
+    ),
+    path(
+        "calendar/connections/<int:pk>/sync/",
+        CalendarSyncNowView.as_view(),
+        name="calendar_connection_sync",
+    ),
+    path(
+        "calendar/conflicts/<int:pk>/dismiss/",
+        CalendarConflictDismissView.as_view(),
+        name="calendar_conflict_dismiss",
+    ),
     path(
         "calendar/<uuid:token>.ics",
         CalendarFeedView.as_view(),
         name="calendar_feed",
+    ),
+    path(
+        "dashboard/calendar/",
+        CalendarManagementView.as_view(),
+        name="calendar_management",
+    ),
+    path(
+        "dashboard/calendar/rotate/",
+        CalendarTokenActionView.as_view(),
+        {"action": "rotate"},
+        name="calendar_token_rotate",
+    ),
+    path(
+        "dashboard/calendar/revoke/",
+        CalendarTokenActionView.as_view(),
+        {"action": "revoke"},
+        name="calendar_token_revoke",
     ),
     # Stripe Checkout return pages
     path(

@@ -36,7 +36,7 @@ The evidence for removals and retained packages:
 | `python-slugify` | No imports; the codebase uses Django’s `slugify` and Wagtail’s `cautious_slugify`. | Removed. |
 | `flower` | Only the local compose stack and local image use it. | Moved to the dev dependency group; production no longer ships it. |
 | `django-auditlog` | App is installed but no models are registered anywhere in repo history. | Retained to avoid orphaning audit tables/data; revisit with a data-retention decision. |
-| `django-smart-ratelimit` | `neuromancers_network.core.audit.client_ip` calls `get_client_ip`; the package middleware is not enabled. | Retained for client-IP extraction; dead `RATELIMIT_*` middleware configuration is documented for the NET-3 proxy-trust work. |
+| `django-smart-ratelimit` | Used for client-IP extraction and calendar OAuth/manual-sync endpoint throttling. | Retained. |
 | `faker` | `neuromancers_network.core.demo_data` imports it for demo data. | Retained. |
 
 ## Encrypted settings
@@ -46,7 +46,9 @@ The evidence for removals and retained packages:
 - `StripeSettings.secret_key`, `webhook_secret`, `client_id`
 - `EmailSettings.password`
 - `IntegrationSettings.getpronto_api_key`, `whereby_api_key`, `daily_api_key`,
-  `whereby_webhook_secret`, `daily_webhook_secret`
+  `whereby_webhook_secret`, `daily_webhook_secret`, `google_client_secret`,
+  `microsoft_client_secret`
+- `CalendarConnection.access_token`, `refresh_token`, `public_feed_url`
 
 Fernet keys are derived as `urlsafe_b64encode(sha256(DJANGO_SECRET_KEY))`
 (`core/crypto.py`). Empty `DJANGO_SECRET_KEY` fails fast. Secret inputs are
@@ -61,13 +63,36 @@ revision-enabled).
 | Model | Controls |
 |---|---|
 | `StripeSettings` | Keys, charge type, application fee, tax mode, Connect country/onboarding URLs, subscriptions toggle. |
-| `IntegrationSettings` | Meeting provider, room prefix, join-window lead, provider/webhook keys. |
+| `IntegrationSettings` | Meeting provider, room prefix, join-window lead, provider/webhook keys, calendar sync providers and bounds. |
 | `LocalizationSettings` | Offered languages, default language, display currency, exchange-rate source and manual rates. |
 | `AccountSettings` | Deletion grace and re-registration cooldown. |
 | `ModerationSettings` | Blocked username defaults. |
 | `NotificationSettings` | Default opt-outs and transactional events. |
 | `ScriptsSetting` | Admin-authored head/body scripts. |
 | `ConsentSettings` | Banner copy and policy version. |
+
+## Calendar sync
+
+Calendar conflict sync is off by default (`IntegrationSettings.calendar_sync_enabled`).
+When enabled, members may connect one calendar per provider:
+
+- **Google Calendar** — OAuth client with redirect URI
+  `https://<canonical-domain>/calendar/connect/google/callback/`. Request
+  `openid email` and `calendar.events.readonly`; use `access_type=offline` and
+  `prompt=consent` so refresh tokens are issued.
+- **Microsoft 365 / Outlook** — Entra app registration with redirect URI
+  `https://<canonical-domain>/calendar/connect/microsoft/callback/`. Request
+  `openid profile email offline_access` and `Calendars.Read`. The configured
+  tenant (`common` by default) may require an administrator to grant consent.
+- **Apple Calendar / public ICS** — no OAuth. Members paste a public
+  `webcal://` or `https://` link. The link is validated against SSRF rules,
+  fetched with a 10-second timeout and 5 MB cap, and stored encrypted.
+
+`calendar_sync_interval_minutes` (5–1440, default 60) controls automatic sync.
+`calendar_conflict_horizon_days` (1–90, default 30) bounds how far ahead busy
+windows are fetched. The manual “Sync now” action is throttled per connection.
+Only busy/tentative windows and opaque provider event ids are stored; titles,
+descriptions, attendees and locations are never persisted.
 
 ## Atomised profile action keys
 

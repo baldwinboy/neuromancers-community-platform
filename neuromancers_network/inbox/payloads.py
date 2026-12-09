@@ -6,6 +6,8 @@ sites can build the same stable payload shape without importing receiver code.
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 
 def user_id(user) -> int | None:
     return user.pk if user is not None else None
@@ -156,6 +158,42 @@ def calendar_ics_url(user) -> str:
     if token is None or not token.is_active:
         return ""
     return f"/calendar/{token.token}.ics"
+
+
+def calendar_conflict_payload(
+    *,
+    user,
+    session,
+    connection,
+    conflicts,
+    dashboard_url: str,
+):
+    """Payload for one calendar-conflict notification episode."""
+    meeting = session.meeting
+    if meeting.meeting_type == "group":
+        start = meeting.scheduled_at
+        duration = meeting.duration_minutes
+    else:
+        start = session.requested_start_time or meeting.scheduled_at
+        duration = session.requested_duration_minutes or meeting.duration_minutes
+    end = start + timedelta(minutes=duration) if start and duration else None
+    return {
+        "actor_user_id": user_id(user),
+        "recipient_user_ids": [user_id(user)],
+        "object_type": "meetingrequest",
+        "object_id": session.pk,
+        "dashboard_url": dashboard_url,
+        "meta": {
+            "meeting_id": meeting.pk,
+            "meeting_request_id": session.pk,
+            "meeting_title": meeting.title,
+            "session_start": start.isoformat() if start else None,
+            "session_end": end.isoformat() if end else None,
+            "provider": connection.provider,
+            "conflict_count": len(conflicts),
+            "calendar_url": dashboard_url,
+        },
+    }
 
 
 def session_payload(booking, *, actor=None, recipients=()):

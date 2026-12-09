@@ -7,7 +7,9 @@ import pytest
 from django.utils import timezone
 from djstripe.enums import SubscriptionStatus
 
+from neuromancers_network.core.models import CalendarConnection
 from neuromancers_network.core.models import StripeSettings
+from neuromancers_network.core.tests.calendar_factories import make_connection
 from neuromancers_network.moderation.identity import is_identity_blocked
 from neuromancers_network.moderation.identity import sweep_deleted_identities
 from neuromancers_network.moderation.models import AccountDeletionRequest
@@ -181,6 +183,15 @@ class TestPurge:
         purge_account(user)
 
         assert DeletedIdentity.objects.count() == 1
+
+    def test_purge_deletes_calendar_connections(self):
+        user = UserFactory()
+        make_connection(user, provider="google")
+        request_account_deletion(user)
+
+        purge_account(user)
+
+        assert not CalendarConnection.objects.filter(user=user).exists()
 
     def test_purge_due_accounts_only_purges_due(self):
         due_user = UserFactory()

@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+
+{% load i18n static %}
+
+{% block title %}
+  {% trans "Manage calendar" %}
+{% endblock title %}
+{% block content %}
+  <section class="mx-auto w-full max-w-4xl px-4 py-10">
+    <h1 class="text-3xl font-bold">{% trans "Manage calendar" %}</h1>
+    <p class="mt-4 text-base-content/80">
+      {% trans "Copy, download or subscribe to your read-only calendar feed. The feed link is a secret: anyone with it can read your sessions." %}
+    </p>
+    <p class="mt-2 text-base-content/80">
+      {% trans "If your calendar is an Apple Calendar public link, paste the public link below and press Sync now." %}
+    </p>
+    {% if confirm_action %}
+      <div class="alert alert-warning mt-6"
+           role="alertdialog"
+           aria-labelledby="confirm-title">
+        <div>
+          <h2 id="confirm-title" class="font-bold">{{ confirm_action.title }}</h2>
+          <p class="text-sm">{{ confirm_action.body }}</p>
+          <form method="post"
+                action="{{ confirm_action.url }}"
+                class="mt-4 flex gap-2">
+            {% csrf_token %}
+            <input type="hidden" name="confirm" value="1" />
+            <button type="submit" class="btn btn-error">{% trans "Confirm" %}</button>
+            <a class="btn btn-ghost" href="{% url 'calendar_management' %}">{% trans "Cancel" %}</a>
+          </form>
+        </div>
+      </div>
+    {% endif %}
+    <div class="card bg-base-100 shadow mt-8">
+      <div class="card-body">
+        <h2 class="card-title">{% trans "Your calendar feed" %}</h2>
+        {% if feed_active %}
+          <p class="text-sm text-success">{% trans "Your feed is active." %}</p>
+          <label class="label" for="calendar-feed-url">
+            <span class="label-text">{% trans "Feed URL" %}</span>
+          </label>
+          <div class="flex flex-col gap-2 sm:flex-row">
+            <input id="calendar-feed-url"
+                   class="input input-bordered w-full"
+                   readonly
+                   value="{{ feed_url }}" />
+            <button type="button"
+                    class="btn btn-secondary"
+                    data-copy-target="#calendar-feed-url">{% trans "Copy" %}</button>
+          </div>
+          <div class="mt-4 flex flex-wrap gap-2">
+            <a class="btn btn-primary" href="{{ download_url }}">{% trans "Download .ics" %}</a>
+            <a class="btn btn-outline"
+               href="{{ google_url }}"
+               rel="noopener"
+               target="_blank">{% trans "Google Calendar" %}</a>
+            <a class="btn btn-outline"
+               href="{{ outlook_url }}"
+               rel="noopener"
+               target="_blank">{% trans "Outlook" %}</a>
+            <a class="btn btn-outline" href="{{ apple_url }}">{% trans "Apple Calendar" %}</a>
+          </div>
+          <div class="mt-6 flex flex-wrap gap-3">
+            <form method="post" action="{% url 'calendar_token_rotate' %}">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-warning">{% trans "Rotate feed link" %}</button>
+            </form>
+            <form method="post" action="{% url 'calendar_token_revoke' %}">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-error">{% trans "Disconnect feed" %}</button>
+            </form>
+          </div>
+        {% else %}
+          <p class="text-sm text-base-content/70">{% trans "Your feed is off. Turn it on to copy, download or subscribe." %}</p>
+          <form method="post" action="{% url 'calendar_token_rotate' %}" class="mt-4">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-primary">{% trans "Turn on calendar feed" %}</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+    <div class="card bg-base-100 shadow mt-8">
+      <div class="card-body">
+        <h2 class="card-title">{% trans "Connected calendars" %}</h2>
+        {% if not integration.calendar_sync_enabled %}
+          <div class="alert alert-info">{% trans "Calendar conflict sync is turned off by an administrator." %}</div>
+        {% endif %}
+        <div class="grid gap-4 md:grid-cols-2">
+          {% for card in provider_cards %}
+            <div class="card border border-base-300">
+              <div class="card-body">
+                <h3 class="card-title">{{ card.label }}</h3>
+                {% if not card.configured %}
+                  <p class="text-sm text-base-content/60">{% trans "Not configured by an administrator." %}</p>
+                {% elif card.connection %}
+                  <p class="text-sm">{% trans "Status:" %} {{ card.connection.get_status_display }}</p>
+                  {% if card.connection.account_email %}
+                    <p class="text-sm">{% trans "Account:" %} {{ card.connection.account_email }}</p>
+                  {% endif %}
+                  {% if card.connection.masked_public_url %}
+                    <p class="text-sm">{% trans "Link:" %} {{ card.connection.masked_public_url }}</p>
+                  {% endif %}
+                  <p class="text-sm">
+                    {% trans "Last sync:" %}
+                    {% if card.connection.last_synced_at %}
+                      {{ card.connection.last_synced_at }}
+                    {% else %}
+                      {% trans "Never" %}
+                    {% endif %}
+                  </p>
+                  {% if card.connection.status == "needs_reauth" %}
+                    <p class="text-sm text-warning">{% trans "Reconnect this calendar to continue syncing." %}</p>
+                  {% endif %}
+                  <div class="mt-3 flex flex-wrap gap-2">
+                    {% if card.key != "apple" %}
+                      <a class="btn btn-sm btn-outline" href="{{ card.connect_url }}">{% trans "Reconnect" %}</a>
+                    {% endif %}
+                    <form method="post" action="{{ card.sync_url }}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-sm btn-primary">{% trans "Sync now" %}</button>
+                    </form>
+                    <form method="post" action="{{ card.disconnect_url }}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-sm btn-error">{% trans "Disconnect" %}</button>
+                    </form>
+                  </div>
+                  {% if card.key == "microsoft" %}
+                    <p class="mt-3 text-xs text-base-content/60">
+                      {% trans "Microsoft has no standard token-revoke endpoint. You can also remove consent in your Microsoft account." %}
+                    </p>
+                  {% endif %}
+                {% elif card.key == "apple" %}
+                  <p class="text-sm text-base-content/60">
+                    {% trans "Paste a public Apple Calendar link to check it for conflicts." %}
+                  </p>
+                {% else %}
+                  <a class="btn btn-sm btn-primary" href="{{ card.connect_url }}">{% trans "Connect" %}</a>
+                {% endif %}
+                {% if card.key == "apple" %}
+                  {% if integration.calendar_sync_enabled %}
+                    <form method="post"
+                          action="{% url 'calendar_connect_apple' %}"
+                          class="mt-3 space-y-2">
+                      {% csrf_token %}
+                      <label class="label" for="public-feed-url-{{ card.key }}">
+                        <span class="label-text">{% trans "Public calendar link" %}</span>
+                      </label>
+                      <input id="public-feed-url-{{ card.key }}"
+                             class="input input-bordered w-full"
+                             name="public_feed_url"
+                             type="text"
+                             autocomplete="off"
+                             placeholder="webcal://…" />
+                      <p class="text-xs text-base-content/60">
+                        {% trans "Public links are secrets. We store the link encrypted and only show its host after saving." %}
+                      </p>
+                      <button type="submit" class="btn btn-sm btn-primary">{% trans "Save public link" %}</button>
+                    </form>
+                    <p class="mt-2 text-xs text-base-content/60">
+                      {% trans "To stop sharing, turn off public sharing in Apple Calendar as well." %}
+                    </p>
+                  {% endif %}
+                {% endif %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    <div class="card bg-base-100 shadow mt-8">
+      <div class="card-body">
+        <h2 class="card-title">{% trans "Open conflicts" %}</h2>
+        {% if open_conflicts %}
+          <div class="overflow-x-auto">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th scope="col">{% trans "Session" %}</th>
+                  <th scope="col">{% trans "Calendar" %}</th>
+                  <th scope="col">{% trans "Overlap" %}</th>
+                  <th scope="col">{% trans "Action" %}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for conflict in open_conflicts %}
+                  <tr>
+                    <td>{{ conflict.meeting_request.meeting.title }}</td>
+                    <td>{{ conflict.connection.get_provider_display }}</td>
+                    <td>{{ conflict.overlap_start }} – {{ conflict.overlap_end }}</td>
+                    <td>
+                      <form method="post"
+                            action="{% url 'calendar_conflict_dismiss' conflict.pk %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-xs btn-outline">{% trans "Dismiss" %}</button>
+                      </form>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="text-sm text-base-content/60">{% trans "No open conflicts." %}</p>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+{% endblock content %}
+{% block extra_body %}
+  <script src="{% static 'js/calendar.js' %}" defer></script>
+{% endblock extra_body %}

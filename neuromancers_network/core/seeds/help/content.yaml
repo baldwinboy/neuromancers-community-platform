@@ -1121,16 +1121,37 @@ articles:
     category: care-seekers
     kind: howto
     audience: seeker
-    summary: The diary page and the read-only ICS feed, including token rotation.
+    summary: The diary page, read-only ICS feed, calendar connections and conflict sync.
     body:
       - type: rich_text
         text: |-
-          <p>Your <strong>diary</strong> shows your sessions and availability. It also offers a read-only <strong>ICS</strong> feed you can add to your own calendar. The feed uses a private <strong>calendar token</strong> in its link; you can <strong>rotate</strong> the token to get a new link or <strong>revoke</strong> it to switch the feed off. Treat the link as a secret, since anyone with it can read your feed.</p>
+          <p>Your <strong>diary</strong> shows your sessions and availability. It also offers a read-only <strong>ICS</strong> feed you can copy, download or subscribe to from Google, Outlook or Apple Calendar. The feed uses a private <strong>calendar token</strong> in its link; you can <strong>rotate</strong> the token to get a new link or <strong>disconnect</strong> it to switch the feed off. Treat the link as a secret, since anyone with it can read your feed.</p>
+      - type: header
+        text: Google Calendar and Microsoft 365
+      - type: rich_text
+        text: |-
+          <p>When an administrator has configured calendar sync, you can connect Google Calendar or Microsoft 365 from <strong>Manage calendar</strong>. Once connected, the platform fetches your busy and tentative periods and checks them against your booked sessions. We store only busy windows and opaque provider event ids — never event titles, descriptions, attendees or locations.</p>
+      - type: header
+        text: Apple Calendar public links
+      - type: rich_text
+        text: |-
+          <p>If your calendar is an Apple Calendar public link, open <strong>Manage calendar</strong>, paste the public link and press <strong>Sync now</strong>. Apple does not provide OAuth for this workflow, so conflict detection is limited to what the public calendar exposes. The public link is a credential: we store it encrypted and only show its host after saving. To stop sharing, turn off public sharing in Apple Calendar as well.</p>
+      - type: header
+        text: When to press Sync now
+      - type: rich_text
+        text: |-
+          <p>Press <strong>Sync now</strong> after you add, move or cancel a commitment in your external calendar and you want the conflict list refreshed immediately. Automatic sync also runs periodically. Open conflicts appear on <strong>Manage calendar</strong>; dismiss one when you have handled it, or resolve it by moving the session or the external event.</p>
+      - type: header
+        text: Subscription vs conflict sync
+      - type: rich_text
+        text: |-
+          <p>The ICS feed is <strong>one-way</strong>: it publishes your sessions so your calendar app can subscribe. Conflict sync is the opposite direction: it reads busy periods from an external calendar so we can warn you about overlaps. Neither workflow creates or edits events in your external calendar.</p>
     steps:
-      - text: Open your diary.
-      - text: Copy the calendar feed link.
-      - text: Add it to your calendar.
-      - text: Rotate or revoke the token if needed.
+      - text: Open Manage calendar.
+      - text: Copy, download or subscribe to your ICS feed.
+      - text: Connect Google or Microsoft, or paste an Apple public link.
+      - text: Press Sync now after changing your external calendar.
+      - text: Rotate or disconnect the feed link if it is shared by mistake.
     sort_order: 9
     is_published: true
 

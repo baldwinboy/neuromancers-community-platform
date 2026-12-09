@@ -12,6 +12,10 @@ from django.core.files.storage import FileSystemStorage
 from django.urls import reverse
 from django.utils import timezone
 
+from neuromancers_network.core.models import CalendarConflict
+from neuromancers_network.core.tests.calendar_factories import make_block
+from neuromancers_network.core.tests.calendar_factories import make_connection
+from neuromancers_network.core.tests.calendar_factories import make_session_for
 from neuromancers_network.inbox.models import NotificationEventLog
 from neuromancers_network.moderation.export import MAX_EXPORT_ATTEMPTS
 from neuromancers_network.moderation.export import build_export_file
@@ -23,6 +27,8 @@ from neuromancers_network.moderation.models import ExportStatus
 from neuromancers_network.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
+
+CALENDAR_SECRET = "calendar-secret-token"  # noqa: S105
 
 
 @pytest.fixture
@@ -61,6 +67,51 @@ class TestBuildExport:
         with zipfile.ZipFile(io.BytesIO(export.file.read())) as archive:
             names = set(archive.namelist())
         assert {"account.csv", "meetings.csv", "notifications.csv"} <= names
+
+    def test_export_includes_calendar_metadata_and_redacts_secrets(
+        self,
+        export_storage,
+    ):
+        user = UserFactory()
+        secret = CALENDAR_SECRET
+        connection = make_connection(
+            user,
+            provider="google",
+            access_token=secret,
+            refresh_token=secret,
+        )
+        session = make_session_for(user)
+        start = session.requested_start_time
+        block = make_block(
+            connection,
+            start=start,
+            end=start + timedelta(hours=1),
+        )
+        CalendarConflict.objects.create(
+            user=user,
+            meeting_request=session,
+            connection=connection,
+            busy_block=block,
+            overlap_start=block.start,
+            overlap_end=block.end,
+        )
+        export = DataExportRequest.objects.create(user=user)
+
+        build_export_file(export)
+
+        export.refresh_from_db()
+        with zipfile.ZipFile(io.BytesIO(export.file.read())) as archive:
+            names = set(archive.namelist())
+            contents = {
+                name: archive.read(name).decode("utf-8")
+                for name in names
+                if name.endswith(".csv")
+            }
+        assert {"calendar_connections.csv", "calendar_conflicts.csv"} <= names
+        assert "google" in contents["calendar_connections.csv"]
+        assert "open" in contents["calendar_conflicts.csv"]
+        combined = " ".join(contents.values())
+        assert secret not in combined
 
     def test_ready_payload_has_absolute_download_url(self, export_storage):
         user = UserFactory()
