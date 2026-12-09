@@ -136,6 +136,7 @@ jobs:
     if: needs.gate.outputs.build_and_deploy == 'true'
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       packages: read
     environment: ${{ needs.gate.outputs.environment }}
@@ -208,9 +209,9 @@ jobs:
           path: /tmp/image-digests
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-        continue-on-error: true
 
       - name: Verify image digests
+        if: github.event_name == 'workflow_run'
         env:
           TARGET_SHA: ${{ needs.gate.outputs.sha }}
           POSTGRES_TAG: ${{ steps.image-meta.outputs.postgres_tag }}
@@ -220,8 +221,8 @@ jobs:
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           artifact="/tmp/image-digests/image-digests.json"
           if [[ ! -f "$artifact" ]]; then
-            echo "::notice::No digest artifact available; checking manifests only"
-            exit 0
+            echo "::error::Missing digest artifact for ${TARGET_SHA}"
+            exit 1
           fi
 
           declare -A expected

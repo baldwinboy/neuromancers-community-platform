@@ -32,8 +32,9 @@ compatible with the previous release.
    - the matching environment
    - `require_health_revision=false` only if the target predates the
      `/api/health` revision field
-4. The workflow verifies the image manifests, updates `DOCKER_TAG` to the
-   previous SHA, and deploys.
+4. The workflow verifies the image manifests and, for a `workflow_run`
+   deploy, the image digests; it updates `DOCKER_TAG` to the previous SHA and
+   deploys.
 5. Confirm the Ansible assertions: running app containers use `:{sha}` and
    `/api/health.revision` matches.
 
@@ -180,7 +181,7 @@ incident (security breach, data leak, total outage).
   bws run -- ansible-playbook infra/playbooks/site.yml \
     --inventory infra/inventory/hosts.yml \
     --private-key infra/inventory/ssh_key \
-    --extra-vars "git_branch=staging git_commit_sha=<40-char-sha> git_environment=staging postgres_tag=postgres-<tree-sha> require_health_revision=true verify_source_sha=false"
+    --extra-vars "git_branch=staging git_commit_sha=<40-char-sha> git_environment=staging git_repository=https://github.com/baldwinboy/neuromancers-community-platform postgres_tag=postgres-<tree-sha> require_health_revision=true verify_source_sha=false"
   ```
   Use the same extra-vars as the CI deploy. There is no `setup_coolify`
   tag — `--tags setup_coolify` would silently run nothing.
@@ -211,7 +212,8 @@ Is the app completely down?
 
 ## Preventing rollbacks
 
-- Run full CI pipeline (lint + test + migration check) before merging.
+- Run CI (lint, migration check, and the targeted bootstrap/status tests) before
+  merging.
 - Use the staging environment to validate changes before production.
 - Ensure `manage.py migrate` runs in the dedicated production bootstrap
   (`django-init` / `manage.py bootstrap`) before traffic is enabled, so schema

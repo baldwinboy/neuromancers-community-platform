@@ -120,7 +120,7 @@ Bootstrap is split by environment:
 |---------|-------------|-----------|
 | Local development | `compose/local/django/start` | `migrate`, `ensure_superuser`, seeds, then `runserver_plus`. |
 | Production web | `compose/production/django/start` | Gunicorn; static assets were collected at image build. |
-| Production init | `compose/production/django/start-init` → `manage.py bootstrap` | `migrate --noinput`, `ensure_superuser`, `seed_help_guide --force`, `seed_pages`, `seed_dashboard --force`, `seed_email_templates --force`. |
+| Production init | `compose/production/django/start-init` → `manage.py bootstrap` | `migrate`, `seed_themes`, `seed_pages`, `seed_error_pages`, `seed_cookies`, `seed_periodic_tasks`, `ensure_superuser`, `seed_help_guide --force`, `seed_dashboard --force`, `seed_email_templates --force`, `validate_detail_pages`. |
 
 The production image runs `collectstatic` and `compilemessages` in the build
 stage with `config.settings.build`, which needs no runtime secrets. The web
@@ -138,6 +138,9 @@ run the init synchronously once before the first deployment (see
 account feed definitions. `seed_email_templates --force` refreshes the
 code-owned email header/footer snippets and every seeded template.
 `seed_pages` is non-force and only creates missing pages, menus, and feeds.
+`seed_themes`, `seed_error_pages`, `seed_cookies` and `seed_periodic_tasks`
+reconcile the remaining code-owned content, and `validate_detail_pages`
+checks the detail-page structure after seeding.
 Admin edits to overwritten content are lost on deploy.
 
 ## Email address validation

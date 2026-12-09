@@ -204,11 +204,10 @@ Seeding and migration notes
 * The notifications page body is written only when empty, so later editor
   changes are retained unless ``seed_pages --force`` is used.
 * The main menu is code-owned and rebuilt on every ``seed_pages`` run.
-* Deployment runs ``migrate``, ``seed_pages``, ``seed_dashboard --force`` and
-  ``seed_email_templates --force``. The latter refreshes the reusable email
+* Deployment runs ``manage.py bootstrap``, which applies migrations and runs
+  ``seed_pages``, ``seed_dashboard --force``, ``seed_email_templates --force``
+  and the other code-owned seeds. The email seed refreshes the reusable email
   header/footer snippets and every seeded template.
-* The Dashboard **Notifications** tab was removed; members use
-  ``/notifications/`` and its inline settings.
 * The preference migration copies legacy opt-outs to both channels off.
   Rollback can only rebuild entries where both channels are false; website-only
   and email-only choices are lost.
