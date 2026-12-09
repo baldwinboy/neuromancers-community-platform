@@ -40,9 +40,9 @@ After Ansible creates the Coolify application for the first time, a developer mu
    - **Is Literal**: true (values are not template variables)
 5. Save the changes. Coolify will restart the affected containers.
 
-The Ansible playbook refreshes only Bitwarden secrets whose keys already exist in Coolify. The seven keys listed above are always pushed; any other new key must be added in Coolify first.
+The Ansible playbook refreshes only Bitwarden secrets whose keys already exist in Coolify. The keys listed above are always pushed; any other new key must be added in Coolify first.
 
-When member data exports are enabled, the root `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET_NAME`, `AWS_REGION` and `AWS_ENDPOINT_URL_S3` keys must be added here too (in addition to the `DJANGO_AWS_*` media keys), because the container reads them for the private `exports` storage alias. `RETENTION_DAYS` and `AWS_ENDPOINT_URL_IAM` are server-only and do not belong in the Coolify application environment.
+When member data exports are enabled, the root `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET_NAME`, `AWS_REGION` and `AWS_ENDPOINT_URL_S3` keys must be added here too (in addition to the `DJANGO_AWS_*` media keys), because the container reads them for the private `exports` storage alias. `RETENTION_DAYS` is server-only and does not belong in the Coolify application environment.
 
 ## Bitwarden CLI constraints
 
@@ -117,7 +117,6 @@ bws run -- 'ansible-playbook infra/playbooks/site.yml --inventory infra/inventor
 - `AWS_S3_BUCKET_NAME`
 - `AWS_REGION`
 - `AWS_ENDPOINT_URL_S3`
-- `AWS_ENDPOINT_URL_IAM`
 - `RETENTION_DAYS`
 - `TAILSCALE_TAG`
 - `TS_OAUTH_CLIENT_ID`
@@ -125,7 +124,7 @@ bws run -- 'ansible-playbook infra/playbooks/site.yml --inventory infra/inventor
 - `WEB_CONCURRENCY`
 - `HETZNER_SSH_PUBLIC_KEY`
 
-The root `AWS_*` keys back the private `exports` storage alias for member data exports, distinct from the `DJANGO_AWS_*` public-media credentials. The application container needs `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET_NAME`, `AWS_REGION` and `AWS_ENDPOINT_URL_S3`. `RETENTION_DAYS` and `AWS_ENDPOINT_URL_IAM` are used only by the server-side backup cron (`infra/scripts/backup.sh`), not the container. See [Storage architecture](storage.md).
+The root `AWS_*` keys back the private `exports` storage alias for member data exports, distinct from the `DJANGO_AWS_*` public-media credentials. The application container needs `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET_NAME`, `AWS_REGION` and `AWS_ENDPOINT_URL_S3`. `RETENTION_DAYS` is used only by the server-side backup cron (`infra/scripts/backup.sh`), not the container. See [Storage architecture](storage.md).
 
 `DJANGO_AWS_S3_ENDPOINT_URL` is the S3 API host (for Tigris, `t3.storage.dev`). `DJANGO_AWS_S3_CUSTOM_DOMAIN` is the bucket's public hostname (for example `neuromancers-network-staging.t3.tigrisfiles.io`). It must be a bare hostname, not the endpoint and not a URL.
 

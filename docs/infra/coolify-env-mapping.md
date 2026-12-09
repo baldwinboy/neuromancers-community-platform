@@ -78,7 +78,6 @@ the application container, so they do **not** need to be in the Coolify
 application environment:
 
 - `RETENTION_DAYS`
-- `AWS_ENDPOINT_URL_IAM`
 
 ## Notes
 

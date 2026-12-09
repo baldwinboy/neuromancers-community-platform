@@ -96,6 +96,10 @@ Bitwarden must include at least:
 - `CLOUDFLARE_TUNNEL_ID` (production setup/verification)
 - The runtime application keys listed in [Coolify Env Mapping](../infra/coolify-env-mapping.md)
 
+`HETZNER_SSH_PUBLIC_KEY` is used during first-time host setup and when Coolify's
+host server is unreachable; it is not part of the deploy preflight key list in
+`deploy.yml`.
+
 Coolify must receive:
 
 - `BWS_ACCESS_TOKEN`
@@ -333,20 +337,23 @@ Task file `configure_coolify_api.yml` (imported by `setup_coolify.yml`):
  ↓
 [Manual] → configure Traefik access logs for CrowdSec
  ↓
-[Manual] → generate deploy-only API token for GitHub Actions
- ↓
 [Ansible] → deploy_application.yml: project / env / app creation
+
 ## Help content on deploy
 
 Production seeds run in the `django-init` service via `manage.py bootstrap`,
 not in the production web `/start`. Local development seeds remain in
 `compose/local/django/start`.
 
-Every production deploy runs `seed_help_guide --force`, which overwrites the
-seeded Admin Guide rows from `core/seeds/help/content.yaml`, and
-`seed_dashboard --force`, which overwrites the seeded Dashboard
-body and account feed definitions. `seed_pages` is non-force and only creates
-missing pages, menus, and feeds. Admin edits to overwritten content are lost on
-deploy; author lasting changes in the YAML/code and merge via the normal review
-process. A failed init does not fail the deployment; confirm the init logs and
-readiness before assuming content was refreshed.
+Every production deploy runs `manage.py bootstrap`, which applies migrations
+and runs `seed_themes`, `seed_pages`, `seed_error_pages`, `seed_cookies`,
+`seed_periodic_tasks`, `seed_help_guide --force`, `seed_dashboard --force`,
+`seed_email_templates --force` and `validate_detail_pages`. `seed_help_guide`
+overwrites the seeded Admin Guide rows from `core/seeds/help/content.yaml`;
+`seed_dashboard` overwrites the seeded Dashboard body and account feed
+definitions; `seed_email_templates` overwrites the code-owned email snippets and
+templates. `seed_pages` is non-force and only creates missing pages, menus, and
+feeds. Admin edits to overwritten content are lost on deploy; author lasting
+changes in the YAML/code and merge via the normal review process. A failed init
+does not fail the deployment; confirm the init logs and readiness before
+assuming content was refreshed.

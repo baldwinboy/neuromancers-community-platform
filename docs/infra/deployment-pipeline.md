@@ -74,23 +74,25 @@ Push to main/staging
 **Trigger:** Push or PR to `main`/`staging` (excluding `docs/` paths). The
 `docker` job runs only on push events and only when the `changes` filter
 reports `build_and_deploy` (application or deployment inputs). Docs-only
-pushes do not start CI at all; README/test-only pushes run CI but cannot
-reach the Docker or deploy jobs.
+pushes do not start CI at all; README/test-only or lint-only tooling changes run
+CI but cannot reach the Docker or deploy jobs.
 
 ### Jobs
 
 | Job | Purpose |
 |-----|---------|
 | `changes` | Detects whether application or deployment files changed (`dorny/paths-filter`) |
-| `linter` | Runs pre-commit hooks (ruff, djlint, mypy, etc.) |
-| `migrations` | Checks for missing migrations, runs `migrate`, and runs the bootstrap and health endpoint tests |
-| `docker` | Builds and pushes immutable images from `docker-bake.hcl` to GitHub Container Registry on push when `build_and_deploy` is true |
+| `linter` | Runs pre-commit hooks (ruff, djlint, pyproject-fmt, django-upgrade, and file-integrity hooks) |
+| `compose` | Guards against drift between the staging and production Compose files |
+| `migrations` | Checks for missing migrations, runs `migrate`, and runs the bootstrap, status, and health tests |
+| `docker` | Builds and pushes immutable images from `docker-bake.hcl` to GitHub Container Registry on push when `build_and_deploy` is true; depends on `linter`, `compose`, and `migrations` |
 
 The bake file defines only the deployed targets: `django`, `postgres` and `go`.
 The legacy `docker-compose.production.yml` ingress stack has been retired.
 
-The full `pytest` suite is not run by CI yet; the health, readiness, and
-bootstrap contracts are covered by targeted tests in the `migrations` job.
+The full `pytest` suite is not run by CI yet; the health, readiness, bootstrap,
+and status-snapshot contracts are covered by targeted tests in the `migrations`
+job.
 
 ### Image tagging
 
@@ -101,6 +103,7 @@ All images are pushed to a single repository per component under
 |-------|------|
 | `neuromancers-network` | `{sha}`, plus `latest`/`staging` for compatibility |
 | `neuromancers-network-postgres` | `postgres-{tree-sha}`, `{sha}`, plus `latest`/`staging` for compatibility |
+| `neuromancers-network-go` | `{sha}`, plus `latest`/`staging` for compatibility |
 
 Deployments use **immutable tags**, not branch tags:
 
@@ -154,9 +157,9 @@ Pinned production base and sidecar images:
 | Red Hat Go | `registry.access.redhat.com/hi/go:1.27.4@sha256:a815db8caa85a05693b10f6f0bb16883960fd516074f3c060dde5dde20c92db1` |
 | Red Hat runtime | `registry.access.redhat.com/hi/core-runtime:2.43@sha256:33539044661f70521596967ee6581b12cc49c30c9f93bf5c52b622d2e9aa8b01` |
 
-The Go sidecar downloads two binaries directly. These pins are maintained by
-`.github/workflows/update-pinned-artifacts.yml` and must match in the local and
-production Dockerfiles.
+The Go sidecar downloads the Tailwind CLI binaries and daisyUI plugin bundles
+directly. These pins are maintained by `.github/workflows/update-pinned-artifacts.yml`
+and must match in the local and production Dockerfiles.
 
 <!-- pinned-artifacts:start -->
 | Component | Version | SHA-256 |
@@ -177,8 +180,8 @@ writable where their entrypoints require it.
 
 Supply-chain gate (BLD-7): bake publishes provenance and SBOM attestations;
 CI records build time, image size and layer count; Trivy scans django/postgres/go;
-and deploy verifies registry manifest digests against `image-digests.json` before
-Ansible.
+and `workflow_run` deploys verify registry manifest digests against
+`image-digests.json` before Ansible.
 
 ## Stage 2 — Continuous Deployment (CD)
 
@@ -196,23 +199,27 @@ on staging after they reach `main`.
    job is skipped. This prevents a deploy without a new image.
 2. **Checkout** — Checks out the exact commit SHA from CI.
 3. **Postgres tag** — Computes `POSTGRES_TAG` from the target commit.
-4. **Manifest gate** — Confirms the app `{sha}` image and postgres
-   `postgres-{tree-sha}` image exist in GHCR. Fails before Ansible if
-   either is missing.
-5. **Ansible install** — Installs Ansible.
-6. **BWS CLI install** — Downloads the latest Bitwarden Secrets Manager
+4. **Manifest gate** — Confirms the app `{sha}` image, postgres
+   `postgres-{tree-sha}` image, and Go `{sha}` image exist in GHCR. Fails
+   before Ansible if any is missing.
+5. **Digest verification** — Downloads `image-digests.json` from the
+   triggering CI run and verifies the registry digests for all three images.
+   To keep rollback working, `workflow_dispatch` skips this step and relies
+   on the manifest gate instead.
+6. **Ansible install** — Installs Ansible.
+7. **BWS CLI install** — Downloads the latest Bitwarden Secrets Manager
    CLI binary from GitHub releases.
-7. **BWS validation** — Confirms `BWS_ACCESS_TOKEN` is set in GitHub
+8. **BWS validation** — Confirms `BWS_ACCESS_TOKEN` is set in GitHub
    environment secrets.
-8. **Secret injection** — Uses `bws secret list` + `jq` to extract
+9. **Secret injection** — Uses `bws secret list` + `jq` to extract
    required secrets from Bitwarden. Masks and exports them as step
    outputs.
-9. **Tailscale connect** — Joins the GitHub runner to the tailnet using
-   OAuth credentials from Bitwarden.
-10. **SSH key setup** — Writes the Hetzner SSH private key for Ansible
+10. **Tailscale connect** — Joins the GitHub runner to the tailnet using
+    OAuth credentials from Bitwarden.
+11. **SSH key setup** — Writes the Hetzner SSH private key for Ansible
     connectivity.
-11. **Ansible Galaxy install** — Installs required collections.
-12. **Ansible playbook run** — Executes `infra/playbooks/site.yml` under
+12. **Ansible Galaxy install** — Installs required collections.
+13. **Ansible playbook run** — Executes `infra/playbooks/site.yml` under
     `bws run` with `git_branch`, `git_commit_sha`, `git_repository`,
     `git_environment`, `postgres_tag`, `require_health_revision`, and
     `verify_source_sha`.
@@ -292,7 +299,7 @@ accessible). It manages the Docker Compose stack defined in
 
 | Service | Image | Function |
 |---------|-------|----------|
-| `tsdproxy` | `almeidapaulopt/tsdproxy:dev` | Tailscale proxy/VIP services for the stack |
+| `tsdproxy` | `almeidapaulopt/tsdproxy:3.0.0-beta.4@sha256:2fb5f71a6571395c7bc0ef2d0762d25624d77c3d03c6749aa3b6ee219350eb81` | Tailscale proxy/VIP services for the stack |
 | `go` | `ghcr.io/baldwinboy/neuromancers-network-go:${DOCKER_TAG}` | Internal Tailwind CSS compiler; `/healthz` and container healthcheck |
 | `django` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | Gunicorn WSGI server on port 5000 |
 | `django-init` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | One-shot async bootstrap: migrations, superuser, and seeds; excluded from Coolify health |
@@ -350,11 +357,17 @@ Web — `django`, command `/start`:
 Init — `django-init`, command `/start-init`, one-shot:
 
 1. `manage.py bootstrap`, which runs:
-   - `migrate --noinput`
+   - `migrate` (non-interactive)
+   - `seed_themes`
+   - `seed_pages`
+   - `seed_error_pages`
+   - `seed_cookies`
+   - `seed_periodic_tasks`
    - `ensure_superuser`
    - `seed_help_guide --force`
-   - `seed_pages`
    - `seed_dashboard --force`
+   - `seed_email_templates --force`
+   - `validate_detail_pages(records=True)`
 2. Writes bootstrap state and exits.
 
 `django-init` is excluded from Coolify health. The web container becomes
