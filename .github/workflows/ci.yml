@@ -46,13 +46,10 @@ jobs:
               - 'getpronto/**'
               - 'whereby/**'
               - 'daily/**'
+              - 'scripts/**'
               - 'manage.py'
-              - 'merge_production_dotenvs_in_dotenv.py'
               - 'pyproject.toml'
               - 'uv.lock'
-              - '.python-version'
-              - 'package.json'
-              - 'package-lock.json'
               - 'compose/production/**'
               - 'docker-bake.hcl'
               - '.dockerignore'
@@ -90,6 +87,7 @@ jobs:
           DOCKER_TAG: deadbeef
           POSTGRES_TAG: postgres-deadbeef
           CLOUDFLARE_TUNNEL_TOKEN: dummy
+          SERVICE_HEX_64_TAILWINDJIT: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         run: |
           set -euo pipefail
           docker compose -f docker-compose.coolify.yml config --format json \
@@ -135,18 +133,22 @@ jobs:
       - name: Run DB Migrations
         run: uv run python manage.py migrate
 
-      - name: Run bootstrap and health tests
+      - name: Run bootstrap, status, and health tests
         run: >-
           uv run pytest
           tests/test_health.py
           tests/test_ready.py
           neuromancers_network/core/tests/test_bootstrap_state.py
-          neuromancers_network/core/tests/test_bootstrap_commands.py
+          neuromancers_network/core/tests/test_bootstrap_page.py
+          neuromancers_network/core/tests/test_bootstrap_storage.py
+          neuromancers_network/core/tests/test_bootstrap_tasks.py
           neuromancers_network/core/tests/test_bootstrap_gate.py
+          neuromancers_network/core/tests/test_freeze_command.py
+          neuromancers_network/core/tests/test_service_status_page.py
           -q
 
   docker:
-    needs: [changes, linter, migrations]
+    needs: [changes, linter, compose, migrations]
     if: ${{ github.event_name == 'push' && needs.changes.outputs.build_and_deploy == 'true' }}
     runs-on: ubuntu-latest
     permissions:
