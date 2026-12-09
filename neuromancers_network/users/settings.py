@@ -21,8 +21,11 @@ from neuromancers_network.core.actions import redirect_back
 from neuromancers_network.core.actions import require_authenticated
 from neuromancers_network.core.audience import has_peer_profile
 from neuromancers_network.inbox.forms import EventTypeMultipleChoiceField
+from neuromancers_network.inbox.forms import channel_lists
+from neuromancers_network.inbox.forms import merge_channel_preferences
 from neuromancers_network.inbox.models import NotificationPreference
 from neuromancers_network.inbox.services import member_optout_choices
+from neuromancers_network.inbox.services import notification_policy
 from neuromancers_network.users.cooldown import ensure_username_change_allowed
 from neuromancers_network.users.models import UserProfile
 from neuromancers_network.users.profile_forms import build_profile_form
@@ -72,40 +75,52 @@ class AccountForm(forms.ModelForm):
 
 
 class NotificationForm(forms.Form):
-    disabled_event_types = EventTypeMultipleChoiceField(
-        label=_("Email and inbox notifications to turn off"),
+    website_event_types = EventTypeMultipleChoiceField(
+        label=_("Website notifications"),
         help_text=_(
-            "Applies to both email and in-app notifications. "
+            "Both unchecked turns the event off. Website only shows it in your "
+            "feed. Email only sends it by email. Both checked does both. "
+            "Account, payment and security messages are always sent.",
+        ),
+    )
+    email_event_types = EventTypeMultipleChoiceField(
+        label=_("Email notifications"),
+        help_text=_(
+            "Both unchecked turns the event off. Website only shows it in your "
+            "feed. Email only sends it by email. Both checked does both. "
             "Account, payment and security messages are always sent.",
         ),
     )
 
     def __init__(self, *args, profile=None, **kwargs):
         self.profile = profile
-        initial = kwargs.setdefault("initial", {})
-        choices = member_optout_choices()
-        selectable = {value for value, _label in choices}
-        if profile is not None:
-            preference = getattr(profile.user, "notification_preference", None)
-            initial.setdefault(
-                "disabled_event_types",
-                [
-                    value
-                    for value in (preference.disabled_event_types if preference else [])
-                    if value in selectable
-                ],
-            )
+        policy = notification_policy()
+        choices = member_optout_choices(policy=policy)
         super().__init__(*args, **kwargs)
-        self.fields["disabled_event_types"].choices = choices
+        website_field = self.fields["website_event_types"]
+        email_field = self.fields["email_event_types"]
+        website_field.choices = choices
+        email_field.choices = choices
+        if not self.is_bound:
+            user = profile.user if profile is not None else None
+            website, email = channel_lists(user, choices, policy)
+            website_field.initial = website
+            email_field.initial = email
 
     def save(self):
         preference, _created = NotificationPreference.objects.get_or_create(
             user=self.profile.user,
         )
-        preference.disabled_event_types = list(
-            self.cleaned_data["disabled_event_types"],
+        offered = [
+            value for value, _label in self.fields["website_event_types"].choices
+        ]
+        preference.channel_preferences = merge_channel_preferences(
+            preference.channel_preferences,
+            offered,
+            self.cleaned_data.get("website_event_types", []),
+            self.cleaned_data.get("email_event_types", []),
         )
-        preference.save()
+        preference.save(update_fields=["channel_preferences", "updated_at"])
 
 
 def _account_form(request, data=None, files=None):

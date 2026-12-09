@@ -90,28 +90,66 @@ subclass is ``DaisieBridgeSubscriber`` (``inbox/models/daisie_bridge.py``),
 registered as a snippet: create one per ``event_type``, tick ``is_active``, and
 each matching event is forwarded to the daisIE bridge system.
 
-Per-member opt-out
+Per-member channel preferences
 ---------------------------------------------------------------------
 
-* ``NotificationPreference`` stores a member's ``disabled_event_types``.
-* ``NotificationSettings`` holds admin-level ``default_disabled_event_types``
-  and ``transactional_events``.
-* ``inbox.services.should_notify(user, event_type)`` decides delivery.
-  Transactional events (``account_*``, ``booking_paid``, refunds, payments,
-  subscriptions) are always delivered.
+``NotificationPreference.channel_preferences`` stores a per-event map::
 
-The shared bridge builders in ``inbox/bridges.py``
-(``context_from_payload`` / ``recipients_from_payload``) expose the payload to
-the template and resolve only the opted-in recipients.
+    {"event_type": {"website": bool, "email": bool}}
+
+* **Website** is the in-app notifications feed.
+* **Email** is the daisIE ``EmailTemplate`` bridge.
+
+``inbox.services.channels_for(user, event_type, policy=None)`` returns the
+enabled ``NotificationChannel`` values. ``should_notify(user, event_type,
+channel)`` is the boolean wrapper.
+
+Policy order:
+
+1. unauthenticated users receive nothing;
+2. transactional events always deliver on both channels;
+3. an explicit member entry wins, including opting back in over an admin default;
+4. otherwise ``NotificationSettings.default_disabled_event_types`` applies to
+   both channels.
+
+Admin-added ``NotificationSettings.transactional_events`` are always delivered
+and are excluded from the member form. Malformed entries and unknown event keys
+fall back to the admin default policy; they never silently opt a member out.
+
+``NotificationSettings`` holds admin-level ``default_disabled_event_types`` and
+``transactional_events``. The shared bridge builders in ``inbox/bridges.py``
+expose the payload to the template and resolve only recipients with the email
+channel enabled.
+
+The notifications page
+---------------------------------------------------------------------
+
+``/notifications/`` is a seeded ``StandardPage`` with audience
+``authenticated``. It lists the member's non-deleted notifications, newest
+first, ten per page. It provides:
+
+* an **Unread only** boolean filter;
+* a **View** button using ``Notification.url``;
+* **Mark as read** and **Delete** item actions;
+* **Mark all as read**;
+* inline notification settings using the ``settings.notifications`` section.
+
+Notification actions are scoped to ``recipient=request.user``. Deleting is a
+soft delete (``deleted_at``), so audit history is retained.
+
+Anonymous visitors are redirected to the login page by the project's
+``AnonymousLoginOnAudienceDenialMixin``; the seeded page also stores the
+``403`` denial policy for signed-in non-members. The main-menu
+**Notifications** link is rendered only for authenticated members.
 
 Configuring email content
 ---------------------------------------------------------------------
 
 Map each event key to an ``EmailTemplate`` in ``WAGTAIL_DAISIE_NOTIFICATION_BRIDGES``
 (``config/settings/base.py``). ``template`` matches an ``EmailTemplate`` by name
-or ``template_key``; templates and bridge snippets are created in the Wagtail
-admin (no seed data). ``WAGTAIL_DAISIE_NOTIFICATION_FROM_EMAIL`` sets the
-envelope sender.
+or ``template_key``. ``seed_email_templates`` seeds a template and an active
+``DaisieBridgeSubscriber`` for every configured event key; bootstrap runs it.
+``WAGTAIL_DAISIE_NOTIFICATION_FROM_EMAIL`` sets the envelope sender.
 
 Session emails include booking, session, access-needs, terms and meeting-link
 values via ``inbox.payloads.session_payload`` (including an ``ics_url`` for the
@@ -131,15 +169,36 @@ events and are idempotent:
 Administration
 ---------------------------------------------------------------------
 
-* Operations → **Notification preferences** manages per-member opt-outs
-  with a flat checkbox list of event types (no raw JSON).
+* Operations → **Notification preferences** manages each member's website and
+  email lists with checkboxes (no raw JSON) and shows a channel summary.
 * Settings → **Notification Settings** and Settings → **Email Settings** use
-  the same checkbox lists for the admin-level defaults and the test-email
-  panel (``/cms/email/test/``).
+  the flat checkbox lists for admin-level defaults and the test-email panel
+  (``/cms/email/test/``).
+* The Dashboard **Notifications** tab was removed; members use
+  ``/notifications/`` and its inline settings.
+
+Seeding and migration notes
+---------------------------------------------------------------------
+
+* The ``notifications`` Feed is code-owned. ``seed_pages`` reconciles its
+  context model, item design, page size, ordering and filters on every run;
+  admin edits to that Feed are overwritten.
+* The notifications page body is written only when empty, so later editor
+  changes are retained unless ``seed_pages --force`` is used.
+* The main menu is code-owned and rebuilt on every ``seed_pages`` run.
+* Deployment runs ``migrate``, ``seed_pages`` and
+  ``seed_dashboard --force``. The latter removes the old Dashboard tab from
+  stored content.
+* The preference migration copies legacy opt-outs to both channels off.
+  Rollback can only rebuild entries where both channels are false; website-only
+  and email-only choices are lost.
+* Historical ``Notification.link_url`` values are not backfilled by this work.
+  ``Notification.url`` falls back to ``/notifications/``; a real backfill is a
+  separate follow-up.
 
 Where the tests cover this
 ---------------------------------------------------------------------
 
-See ``neuromancers_network/inbox/tests/``: ``test_event_store.py``,
-``test_bus_dispatch.py``, ``test_signals.py``, ``test_tasks.py`` and
-``test_session_reminders.py``.
+See ``neuromancers_network/inbox/tests/``: ``test_bus.py``,
+``test_preferences.py``, ``test_channels.py``, ``test_links.py``,
+``test_actions.py``, ``test_signals.py`` and ``test_tasks.py``.

@@ -11,6 +11,8 @@ from neuromancers_network.core.seeds.feeds import seed_page_feeds
 
 pytestmark = pytest.mark.django_db
 
+NOTIFICATIONS_PAGE_SIZE = 10
+
 
 def _walk(value):
     if isinstance(value, (list, tuple)):
@@ -86,3 +88,29 @@ def test_support_feed_is_code_owned():
     assert feed.context_model == "support_ticket"
     assert feed.title == "Support Tickets"
     assert "support_ticket.display_title" in str(feed.item.raw_data)
+
+
+def test_notifications_feed_is_code_owned():
+    Feed.objects.create(
+        name="notifications",
+        context_model="peer_profile",
+        title="Old notifications",
+    )
+
+    seed_page_feeds(force=False)
+
+    feed = Feed.objects.get(name="notifications")
+    assert feed.context_model == "notification"
+    assert feed.title == "Notifications"
+    assert feed.layout == "list"
+    assert feed.page_size == NOTIFICATIONS_PAGE_SIZE
+    assert feed.order_by == "-created_at"
+    assert feed.empty_message == "You have no notifications yet."
+    assert feed.filters
+    assert feed.filters[0].value["key"] == "notification:unread"
+    assert feed.filters[0].value["label"] == "Unread only"
+    item = str(feed.item.raw_data)
+    assert "{{ notification.url }}" in item
+    assert "notifications.mark_read" in item
+    assert "notifications.delete" in item
+    assert "{{ notification.pk }}" in item

@@ -7,6 +7,7 @@ from http import HTTPStatus
 
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 from wagtail.models import get_page_models
 from wagtail_daisIE.detail_pages.validation import validate_detail_pages
 from wagtail_daisIE.feeds.models import Feed
@@ -42,6 +43,7 @@ from neuromancers_network.core.seeds.peer_application.loader import (
     load_peer_application_seed,
 )
 from neuromancers_network.core.seeds.themes import seed_themes
+from neuromancers_network.inbox.models import Notification
 from neuromancers_network.users.profile_sections import PROFILE_GROUPS
 from neuromancers_network.users.profile_sections import PROFILE_SECTIONS
 from neuromancers_network.users.tests.factories import PeerProfileFactory
@@ -63,6 +65,7 @@ REQUIRED_SLUGS = frozenset(
         "care-provider-application",
         "care-provider-application-received",
         "cart",
+        "notifications",
         "privacy-policy",
         "safeguarding",
         "terms",
@@ -402,3 +405,113 @@ def test_profile_edit_form_page_is_not_registered():
         for model in get_page_models()
     }
     assert "users.ProfileEditFormPage" not in labels
+
+
+def test_notifications_page_is_authenticated(seeded, client):
+    page = by_slug(seeded, "notifications")
+    assert isinstance(page, StandardPage)
+    assert page.get_audience_keys() == ["authenticated"]
+    assert page.audience_denied == "403"
+
+    response = client.get("/notifications/")
+    assert response.status_code == HTTPStatus.FOUND
+    assert "/login" in response["Location"] or "/accounts/login" in response["Location"]
+
+    client.force_login(UserFactory())
+    assert client.get("/notifications/").status_code == HTTPStatus.OK
+
+
+def test_notifications_page_body(seeded):
+    page = by_slug(seeded, "notifications")
+    actions = [
+        node.value["action"] for node in _walk(page.body) if node.block_type == "action"
+    ]
+    forms = [
+        node.value["action"]
+        for node in _walk(page.body)
+        if node.block_type == "action_form"
+    ]
+    feeds = [
+        node.value["feed"].name
+        for node in _walk(page.body)
+        if node.block_type == "feed"
+    ]
+    headers = [
+        node.value["text"] for node in _walk(page.body) if node.block_type == "header"
+    ]
+
+    assert "notifications.mark_all_read" in actions
+    assert "settings.notifications" in forms
+    assert "notifications" in feeds
+    assert "Notifications" in headers
+    assert "Notification settings" in headers
+
+
+def test_notifications_page_renders_feed(seeded, client):
+    user = UserFactory()
+    Notification.objects.filter(recipient=user).delete()
+    Notification.objects.create(
+        recipient=user,
+        event_type="review_created",
+        title="Test notification",
+        body="Test body",
+        link_url="/my-bookings/",
+        event_ref="test:1",
+    )
+    client.force_login(user)
+
+    response = client.get("/notifications/")
+    content = response.content.decode()
+
+    assert response.status_code == HTTPStatus.OK
+    assert "Test notification" in content
+    assert "Test body" in content
+    assert "/my-bookings/" in content
+    assert "Mark as read" in content
+    assert "Delete" in content
+    assert "filter_unread" in content
+    assert "/dashboard/forms/settings.notifications/" in content
+
+
+def test_notifications_unread_filter(seeded, client):
+    user = UserFactory()
+    Notification.objects.filter(recipient=user).delete()
+    Notification.objects.create(
+        recipient=user,
+        event_type="review_created",
+        title="Unread notification",
+        event_ref="test:unread",
+    )
+    Notification.objects.create(
+        recipient=user,
+        event_type="review_created",
+        title="Read notification",
+        read_at=timezone.now(),
+        event_ref="test:read",
+    )
+    client.force_login(user)
+
+    response = client.get("/notifications/?filter_unread=1")
+    content = response.content.decode()
+
+    assert "Unread notification" in content
+    assert "Read notification" not in content
+
+
+def test_dashboard_has_no_notifications_tab(dashboard_seeded):
+    body = dashboard_page_body(dashboard_seeded)
+    actions = {
+        node["value"]["action"]
+        for node in _raw_walk(body)
+        if node.get("type") == "action_form"
+    }
+    tab_keys = [
+        tab["key"]
+        for node in _raw_walk(body)
+        if node.get("type") in {"tabs", "tabs_inline"}
+        for tab in node["value"]["tabs"]
+    ]
+
+    assert "settings.notifications" not in actions
+    assert "notifications" not in tab_keys
+    assert "Save notifications" not in str(body)

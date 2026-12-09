@@ -54,6 +54,8 @@ class FeedSpec:
     max_lines: int | None = 3
     preview: Callable[[], list[dict]] | None = field(default=None, repr=False)
     empty_message: str = "Nothing to show yet."
+    page_size: int = 6
+    order_by: str = "-created_at"
     filters: tuple[dict, ...] = ()
 
     def item_design(self) -> list[dict]:
@@ -376,9 +378,30 @@ PAGE_FEEDS: tuple[FeedSpec, ...] = (
         title="Notifications",
         header="{{ notification.title }}",
         text="{{ notification.body }}",
-        url="",
+        url="{{ notification.url }}",
+        actions=(
+            ("notifications.mark_read", "Mark as read", "{{ notification.pk }}"),
+            ("notifications.delete", "Delete", "{{ notification.pk }}"),
+        ),
         layout=LIST,
         max_lines=None,
+        page_size=10,
+        empty_message="You have no notifications yet.",
+        filters=(
+            {
+                "type": "filter",
+                "value": {
+                    "key": "notification:unread",
+                    "label": "Unread only",
+                    "collapsed": False,
+                    "container_design": {},
+                    "menu_item_design": {},
+                    "button_appearance": {},
+                    "input_design": {},
+                    "label_design": {},
+                },
+            },
+        ),
     ),
     FeedSpec(
         name="host-meetings",
@@ -475,7 +498,7 @@ ALL_FEEDS: tuple[FeedSpec | AccountFeedSpec, ...] = PAGE_FEEDS + EXTRA_ACCOUNT_F
 #: run, even without ``--force``, so a stale row cannot keep a retired context
 #: model or filter set.
 RECONCILED_FEED_NAMES: frozenset[str] = frozenset(
-    {"unpaid-bookings", "support-tickets"},
+    {"unpaid-bookings", "support-tickets", "notifications"},
 )
 
 #: Feeds that must never be seeded. They are either retired or owned by another
@@ -501,8 +524,8 @@ def seed_page_feeds(*, force: bool = False) -> None:
         values = {
             "title": spec.title,
             "context_model": spec.context_model,
-            "order_by": "-created_at",
-            "page_size": 6,
+            "order_by": spec.order_by,
+            "page_size": spec.page_size,
             "infinite": False,
             "empty_message": spec.empty_message,
             "layout": spec.layout,

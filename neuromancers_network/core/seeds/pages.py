@@ -44,6 +44,7 @@ from neuromancers_network.core.seeds.branding import SITE_NAME
 from neuromancers_network.core.seeds.branding import seed_brand_identity
 from neuromancers_network.core.seeds.cart.loader import load_cart_seed
 from neuromancers_network.core.seeds.compose import action as _action_block
+from neuromancers_network.core.seeds.compose import action_form as _action_form
 from neuromancers_network.core.seeds.compose import header as _header_block
 from neuromancers_network.core.seeds.compose import layout_item as _layout_item
 from neuromancers_network.core.seeds.compose import page_button as _page_button
@@ -172,6 +173,12 @@ PAGE_SPECS: tuple[PageSpec, ...] = (
         StandardPage,
         "cart",
         "Cart",
+        audience=("authenticated",),
+    ),
+    PageSpec(
+        StandardPage,
+        "notifications",
+        "Notifications",
         audience=("authenticated",),
     ),
     # Legal shells (BRAND-4 owns their copy).
@@ -456,7 +463,7 @@ def _cart_body_blocks() -> list[dict]:
     return _compact(blocks)
 
 
-def _page_body_blocks(slug: str) -> list[dict]:  # noqa: PLR0911
+def _page_body_blocks(slug: str) -> list[dict]:  # noqa: C901, PLR0911
     if slug in {"u", "care-providers", "reviews", "tags"}:
         titles = {
             "u": "Members",
@@ -467,6 +474,19 @@ def _page_body_blocks(slug: str) -> list[dict]:  # noqa: PLR0911
         return [_header_block(titles[slug])]
     if slug == "cart":
         return _cart_body_blocks()
+    if slug == "notifications":
+        return _compact(
+            [
+                _header_block("Notifications"),
+                _action_block(
+                    "notifications.mark_all_read",
+                    "Mark all as read",
+                ),
+                _feed_block("notifications"),
+                _header_block("Notification settings"),
+                _action_form("settings.notifications", "Save notifications"),
+            ],
+        )
     if slug == "sessions":
         return _compact(
             [

@@ -13,8 +13,12 @@ from __future__ import annotations
 
 import logging
 
+from .links import notification_link
 from .models.event_type import NotificationEventType
 from .registry import get_subscriber_models
+from .services import NotificationChannel
+from .services import channels_for
+from .services import notification_policy
 
 logger = logging.getLogger(__name__)
 
@@ -63,23 +67,11 @@ def emit(event_type, *, payload=None, event_ref=""):
     return log_entry
 
 
-def _notification_link(payload) -> str:
-    meta = (payload or {}).get("meta") or {}
-    meeting_id = meta.get("meeting_id")
-    if not meeting_id:
-        return ""
-    from neuromancers_network.meetings.models import Meeting  # noqa: PLC0415
-
-    meeting = Meeting.objects.filter(pk=meeting_id).first()
-    return meeting.get_absolute_url() if meeting is not None else ""
-
-
 def persist_notifications(log_entry) -> None:
     """Materialise one in-app ``Notification`` per opted-in recipient."""
     from django.contrib.auth import get_user_model  # noqa: PLC0415
 
     from .models.notification import Notification  # noqa: PLC0415
-    from .services import should_notify  # noqa: PLC0415
 
     payload = log_entry.payload or {}
     if payload.get("skip_in_app"):
@@ -90,9 +82,12 @@ def persist_notifications(log_entry) -> None:
 
     event_type = log_entry.event_type
     title = str(NotificationEventType(event_type).label)
-    link_url = _notification_link(payload)
     event_ref = log_entry.event_ref or f"nel:{log_entry.pk}"
+    meta = payload.get("meta")
+    meta = meta if isinstance(meta, dict) else {}
+    body = str(meta.get("meeting_title") or meta.get("reason") or "")
 
+    policy = notification_policy()
     users = (
         get_user_model()
         .objects.filter(pk__in=ids)
@@ -100,7 +95,11 @@ def persist_notifications(log_entry) -> None:
             "notification_preference",
         )
     )
-    recipients = [user for user in users if should_notify(user, event_type)]
+    recipients = [
+        user
+        for user in users
+        if NotificationChannel.WEBSITE in channels_for(user, event_type, policy=policy)
+    ]
     if not recipients:
         return
 
@@ -110,12 +109,19 @@ def persist_notifications(log_entry) -> None:
             event_ref=event_ref,
         ).values_list("recipient_id", flat=True),
     )
+    link_cache: dict = {}
     to_create = [
         Notification(
             recipient=user,
             event_type=event_type,
             title=title,
-            link_url=link_url,
+            body=body,
+            link_url=notification_link(
+                user,
+                event_type,
+                payload,
+                _cache=link_cache,
+            ),
             event_ref=event_ref,
         )
         for user in recipients

@@ -5,6 +5,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from neuromancers_network.core.models.base import Timestamped
+from neuromancers_network.inbox.links import NOTIFICATIONS_PAGE_PATH
 
 from .event_type import notification_event_choices
 
@@ -73,6 +74,11 @@ class Notification(Timestamped):
     @property
     def is_read(self) -> bool:
         return self.read_at is not None
+
+    @property
+    def url(self) -> str:
+        """Return the stored link, or the notifications page fallback."""
+        return self.link_url or NOTIFICATIONS_PAGE_PATH
 
     def mark_read(self) -> None:
         if self.read_at is None:

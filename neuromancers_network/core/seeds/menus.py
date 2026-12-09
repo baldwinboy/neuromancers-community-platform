@@ -84,6 +84,17 @@ def _navigation_items(pages: dict) -> list:
                 ),
             },
         )
+    if pages.get("notifications") is not None:
+        items.append(
+            {
+                "type": "link",
+                "value": page_link(
+                    "Notifications",
+                    pages["notifications"],
+                    audience_keys=["authenticated"],
+                ),
+            },
+        )
     if pages.get("cart") is not None:
         items.append(
             {
@@ -198,6 +209,7 @@ def seed_menus(home, *, force: bool = False) -> None:
             "join-the-network",
             "my-bookings",
             "dashboard",
+            "notifications",
             "contact",
             "care-providers",
             "cart",

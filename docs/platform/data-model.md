@@ -59,7 +59,9 @@ Secret fields are `EncryptedCharField`s (see [Configuration](configuration.md)).
 ## Inbox, moderation and analytics
 
 - `inbox.NotificationEventLog` (durable event store), `Notification`
-  (per-recipient, unique on recipient + event ref), `NotificationPreference`,
+  (per-recipient, unique on recipient + event ref),
+  `NotificationPreference.channel_preferences`
+  (`{event_type: {"website": bool, "email": bool}}`),
   `DaisieBridgeSubscriber`.
 - `moderation.EmailBan`, `IPBan`, `UserBlock`, `SupportTicket`,
   `AccountDeletionRequest`, `DeletedIdentity`, `DataExportRequest`.

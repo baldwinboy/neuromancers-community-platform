@@ -80,11 +80,6 @@ def dashboard_page_body(home: HomePage) -> list:
             _profile_tab_blocks(),
         ),
         _tab(
-            "Notifications",
-            "notifications",
-            [_action_form("settings.notifications", "Save notifications")],
-        ),
-        _tab(
             "Calendar",
             "calendar",
             [

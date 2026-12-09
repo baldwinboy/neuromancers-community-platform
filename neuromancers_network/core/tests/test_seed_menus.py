@@ -100,6 +100,13 @@ def test_navigation_labels_and_destinations(seeded):
     assert "Explore the Network" not in links
 
 
+def test_navigation_has_authenticated_notifications_link(seeded):
+    links = _links_by_text(_menu("Navigation"))
+
+    assert _page_slug(links["Notifications"]) == "notifications"
+    assert links["Notifications"]["audience"]["audience"] == ["authenticated"]
+
+
 def test_navigation_help_and_contact(seeded):
     links = _links_by_text(_menu("Navigation"))
     help_destination = links["Help Centre"]["destination"][0]
