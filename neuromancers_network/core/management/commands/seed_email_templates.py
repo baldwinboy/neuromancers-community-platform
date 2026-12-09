@@ -22,6 +22,6 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.SUCCESS(
                 f"Email templates seeded: {result['allauth']} allauth, "
-                f"{result['events']} events.",
+                f"{result['events']} events, {result['reusables']} reusable blocks.",
             ),
         )

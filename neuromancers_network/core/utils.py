@@ -7,6 +7,19 @@ from django.utils.translation import gettext_lazy as _
 from wagtail.coreutils import cautious_slugify
 
 
+def absolute_url(path: str) -> str:
+    """Return an absolute URL using the default Wagtail site or admin base."""
+    from wagtail.models import Site  # noqa: PLC0415
+
+    site = Site.objects.filter(is_default_site=True).first() or Site.objects.first()
+    root = getattr(site, "root_url", "") if site is not None else ""
+    if not root:
+        root = getattr(settings, "WAGTAILADMIN_BASE_URL", "") or ""
+    if not root:
+        return path
+    return f"{root.rstrip('/')}/{str(path).lstrip('/')}"
+
+
 def get_reserved_routes():
     reserved_routes = getattr(settings, "WAGTAIL_RESERVED_ROUTES", [])
     if not isinstance(reserved_routes, list):

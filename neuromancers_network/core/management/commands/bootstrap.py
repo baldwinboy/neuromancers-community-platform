@@ -58,7 +58,7 @@ class Command(BaseCommand):
         call_command("ensure_superuser")
         call_command("seed_help_guide", force=True)
         call_command("seed_dashboard", force=True)
-        call_command("seed_email_templates")
+        call_command("seed_email_templates", force=True)
         validate_detail_pages(records=True)
 
     def _run_phase(

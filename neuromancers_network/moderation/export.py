@@ -18,6 +18,7 @@ from django.core.files.base import ContentFile
 from django.urls import reverse
 from django.utils import timezone
 
+from neuromancers_network.core.utils import absolute_url
 from neuromancers_network.inbox.events import emit
 
 from .models import DataExportRequest
@@ -223,7 +224,10 @@ def build_export_file(export_request: DataExportRequest) -> DataExportRequest:
                 "recipient_user_ids": [user.pk],
                 "object_type": "dataexport",
                 "object_id": export_request.pk,
-                "meta": {"export_id": export_request.pk, "download_url": download_url},
+                "meta": {
+                    "export_id": export_request.pk,
+                    "download_url": absolute_url(download_url),
+                },
             },
             event_ref=f"dataexport.{export_request.pk}.ready",
         )

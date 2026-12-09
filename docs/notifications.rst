@@ -147,8 +147,26 @@ Configuring email content
 
 Map each event key to an ``EmailTemplate`` in ``WAGTAIL_DAISIE_NOTIFICATION_BRIDGES``
 (``config/settings/base.py``). ``template`` matches an ``EmailTemplate`` by name
-or ``template_key``. ``seed_email_templates`` seeds a template and an active
-``DaisieBridgeSubscriber`` for every configured event key; bootstrap runs it.
+or ``template_key``. ``seed_email_templates --force`` seeds a template and an
+active ``DaisieBridgeSubscriber`` for every configured event key, plus every
+discovered allauth email prefix.
+
+Templates share three code-owned ``EmailReusableBlock`` snippets: the header,
+the notification footer and the transactional footer. The notification footer
+includes a per-recipient unsubscribe link; the transactional footer does not.
+Template bodies are a ``section`` between the reusable header and footer, so
+they render in the CMS preview and in real sends.
+
+Copy lives in ``core/seeds/email/content.yaml``. Seeding fails with
+``ImproperlyConfigured`` when an allauth prefix or event key has no curated
+entry; there is no generic fallback. Bootstrap runs
+``seed_email_templates --force``, so admin edits to these code-owned snippets
+and templates are overwritten on deployment.
+
+Static links use the default Wagtail site root. Per-recipient links
+(``unsubscribe_url``, the account-deletion cancel URL and the data-export
+download URL) remain template expressions and are empty in the CMS preview.
+
 ``WAGTAIL_DAISIE_NOTIFICATION_FROM_EMAIL`` sets the envelope sender.
 
 Session emails include booking, session, access-needs, terms and meeting-link
@@ -186,9 +204,11 @@ Seeding and migration notes
 * The notifications page body is written only when empty, so later editor
   changes are retained unless ``seed_pages --force`` is used.
 * The main menu is code-owned and rebuilt on every ``seed_pages`` run.
-* Deployment runs ``migrate``, ``seed_pages`` and
-  ``seed_dashboard --force``. The latter removes the old Dashboard tab from
-  stored content.
+* Deployment runs ``migrate``, ``seed_pages``, ``seed_dashboard --force`` and
+  ``seed_email_templates --force``. The latter refreshes the reusable email
+  header/footer snippets and every seeded template.
+* The Dashboard **Notifications** tab was removed; members use
+  ``/notifications/`` and its inline settings.
 * The preference migration copies legacy opt-outs to both channels off.
   Rollback can only rebuild entries where both channels are false; website-only
   and email-only choices are lost.

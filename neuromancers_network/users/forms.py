@@ -1,10 +1,10 @@
 import logging
+from typing import Any
 
+from allauth.account import app_settings as account_app_settings
 from allauth.account.forms import AddEmailForm as BaseAddEmailForm
 from allauth.account.forms import SignupForm
-from allauth.account.models import EmailAddress
 from django import forms
-from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 from wagtail.users.forms import UserCreationForm as WagtailUserCreationForm
@@ -12,14 +12,13 @@ from wagtail.users.forms import UserEditForm as WagtailUserEditForm
 
 from neuromancers_network.moderation.identity import is_identity_blocked
 from neuromancers_network.users.cooldown import ensure_email_change_allowed
+from neuromancers_network.users.email_validators import email_conflict_exists
+from neuromancers_network.users.email_validators import validate_user_email
 from neuromancers_network.users.utils import normalize_email
 from neuromancers_network.users.utils import normalize_username
 from neuromancers_network.users.validators import validate_username_not_blocked
 
 logger = logging.getLogger(__name__)
-
-
-User = get_user_model()
 
 
 class UserSignupForm(SignupForm):
@@ -30,6 +29,8 @@ class UserSignupForm(SignupForm):
     ``ACCOUNT_SIGNUP_FIELDS``; the project fields below are declared here and
     persisted onto the user in :meth:`save`.
     """
+
+    account_already_exists: bool
 
     name = forms.CharField(label=_("Full name"), max_length=255)
     date_of_birth = forms.DateField(
@@ -53,12 +54,31 @@ class UserSignupForm(SignupForm):
 
     def clean_email(self) -> str:
         self.cleaned_data["email"] = normalize_email(self.cleaned_data["email"])
+        validate_user_email(self.cleaned_data["email"])
         email = super().clean_email()
         if is_identity_blocked(email=email):
             raise forms.ValidationError(
                 _("This email address cannot be used to sign up."),
             )
         return email
+
+    def validate_unique_email(self, value: str) -> str:
+        value = super().validate_unique_email(value)
+        if (
+            self.account_already_exists
+            or account_app_settings.PREVENT_ENUMERATION == "strict"
+        ):
+            return value
+        if email_conflict_exists(value):
+            if account_app_settings.PREVENT_ENUMERATION:
+                # Match allauth's enumeration-safe signup path: the form stays
+                # valid, and try_save() sends the account-exists email instead.
+                self.account_already_exists = True
+            else:
+                raise forms.ValidationError(
+                    _("A user with this email address already exists."),
+                )
+        return value
 
     def save(self, request):
         from neuromancers_network.core.audit import record_audit  # noqa: PLC0415
@@ -93,9 +113,15 @@ class AddEmailForm(BaseAddEmailForm):
     """allauth add-email form with an admin-configurable change cooldown."""
 
     def clean_email(self) -> str:
-        value = super().clean_email()
-        value = normalize_email(value)
+        self.cleaned_data["email"] = normalize_email(self.cleaned_data["email"])
+        validate_user_email(self.cleaned_data["email"])
+        value = normalize_email(super().clean_email())
         ensure_email_change_allowed(getattr(self, "user", None))
+        if email_conflict_exists(
+            value,
+            exclude_user_pk=getattr(self.user, "pk", None),
+        ):
+            raise forms.ValidationError(_("This email address cannot be used."))
         return value
 
 
@@ -107,6 +133,8 @@ class _DropFullNameFieldsMixin:
     a single ``name`` field instead.
     """
 
+    fields: Any
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields.pop("first_name", None)
@@ -116,36 +144,30 @@ class _DropFullNameFieldsMixin:
 class _NormalizeIdentityMixin:
     """Normalise identity fields and sync allauth after admin saves."""
 
+    cleaned_data: Any
+    instance: Any
+
     def _clean_username(self):
         if "username" in self.cleaned_data:
             self.cleaned_data["username"] = normalize_username(
                 self.cleaned_data["username"],
             )
-        return super()._clean_username()
+        return super()._clean_username()  # type: ignore[misc]
 
     def clean_email(self) -> str:
         value = normalize_email(self.cleaned_data["email"])
-
-        users = User._default_manager.filter(email__iexact=value)  # noqa: SLF001
-        addresses = EmailAddress.objects.filter(email__iexact=value)
-        if self.instance.pk is not None:
-            users = users.exclude(pk=self.instance.pk)
-            addresses = addresses.exclude(user_id=self.instance.pk)
-
-        if value and users.exists():
-            raise forms.ValidationError(
-                _("A user with that email address already exists."),
-            )
-        if value and addresses.exists():
-            raise forms.ValidationError(
-                _("This email address is already in use."),
-            )
+        if value:
+            validate_user_email(value)
+            if email_conflict_exists(value, exclude_user_pk=self.instance.pk):
+                raise forms.ValidationError(
+                    _("A user with that email address already exists."),
+                )
         return value
 
     def save(self, commit=True):  # noqa: FBT002 - matches Wagtail's signature
         with transaction.atomic():
             is_new = self.instance.pk is None
-            user = super().save(commit=commit)
+            user = super().save(commit=commit)  # type: ignore[misc]
             if commit and is_new:
                 from neuromancers_network.users.services import sync_email_address  # noqa: PLC0415
 

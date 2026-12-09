@@ -27,6 +27,7 @@ dependencies = [
   "django-celery-beat==2.9.0",
   "django-colorfield>=0.14.0,<0.15",
   "django-crispy-forms==2.7",
+  "django-email-validators==0.8.0",
   "django-environ==0.14.0",
   "django-fsm-2>=4.2.4",
   "django-htmx>=1.29.0",

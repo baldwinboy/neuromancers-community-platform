@@ -1,4 +1,5 @@
 from django.contrib.auth.models import AbstractUser
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
 from django.utils.translation import gettext_lazy as _
@@ -7,6 +8,8 @@ from django_fsm import FSMModelMixin
 from django_fsm import transition
 from wagtail.search import index
 
+from neuromancers_network.users.email_validators import user_email_conflict_exists
+from neuromancers_network.users.email_validators import validate_user_email
 from neuromancers_network.users.utils import normalize_email
 from neuromancers_network.users.utils import normalize_username
 
@@ -49,6 +52,12 @@ class User(FSMModelMixin, index.Indexed, AbstractUser):
         _("Deactivation reason"),
         blank=True,
         help_text=_("Optional reason recorded when the account was deactivated."),
+    )
+    email = models.EmailField(
+        _("email address"),
+        blank=True,
+        max_length=254,
+        validators=[validate_user_email],
     )
     first_name = None  # type: ignore[assignment]
     last_name = None  # type: ignore[assignment]
@@ -154,6 +163,15 @@ class User(FSMModelMixin, index.Indexed, AbstractUser):
         super().clean()
         self.username = normalize_username(self.username)
         self.email = normalize_email(self.email)
+
+    def validate_unique(self, exclude=None):
+        super().validate_unique(exclude=exclude)
+        if exclude and "email" in exclude:
+            return
+        if self.email and user_email_conflict_exists(self.email, exclude_pk=self.pk):
+            raise ValidationError(
+                {"email": [_("A user with this email address already exists.")]},
+            )
 
     def save(self, *args, **kwargs):
         update_fields = kwargs.get("update_fields")

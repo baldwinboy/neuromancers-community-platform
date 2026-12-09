@@ -97,6 +97,7 @@ THIRD_PARTY_APPS = [
     "crispy_bootstrap5",
     "colorfield",
     "django_celery_beat",
+    "django_email_validators",
     "auditlog",
     "django_fsm",
     "djstripe",
@@ -481,6 +482,12 @@ ACCOUNT_FORMS = {
     "signup": "neuromancers_network.users.forms.UserSignupForm",
     "add_email": "neuromancers_network.users.forms.AddEmailForm",
 }
+
+# Project policy for django-email-validators. MX checks perform DNS lookups and
+# are opt-in so signup/admin saves stay fast and test data remains usable.
+EMAIL_VALIDATION_CHECK_MX = False
+EMAIL_VALIDATION_DOT_INSENSITIVE = True
+EMAIL_VALIDATION_SUBADDRESS_INSENSITIVE = True
 
 USERSESSIONS_TRACK_ACTIVITY = True
 

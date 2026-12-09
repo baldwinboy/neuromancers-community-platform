@@ -95,7 +95,7 @@ Bootstrap is split by environment:
 |---------|-------------|-----------|
 | Local development | `compose/local/django/start` | `migrate`, `ensure_superuser`, seeds, then `runserver_plus`. |
 | Production web | `compose/production/django/start` | Gunicorn; static assets were collected at image build. |
-| Production init | `compose/production/django/start-init` → `manage.py bootstrap` | `migrate --noinput`, `ensure_superuser`, `seed_help_guide --force`, `seed_pages`, `seed_dashboard --force`. |
+| Production init | `compose/production/django/start-init` → `manage.py bootstrap` | `migrate --noinput`, `ensure_superuser`, `seed_help_guide --force`, `seed_pages`, `seed_dashboard --force`, `seed_email_templates --force`. |
 
 The production image runs `collectstatic` and `compilemessages` in the build
 stage with `config.settings.build`, which needs no runtime secrets. The web
@@ -110,8 +110,35 @@ run the init synchronously once before the first deployment (see
 
 `seed_help_guide --force` refreshes code-owned Admin Guide rows.
 `seed_dashboard --force` refreshes the seeded Dashboard body and
-account feed definitions. `seed_pages` is non-force and only creates missing
-pages, menus, and feeds. Admin edits to overwritten content are lost on deploy.
+account feed definitions. `seed_email_templates --force` refreshes the
+code-owned email header/footer snippets and every seeded template.
+`seed_pages` is non-force and only creates missing pages, menus, and feeds.
+Admin edits to overwritten content are lost on deploy.
+
+## Email address validation
+
+`django-email-validators==0.8.0` is applied through
+`neuromancers_network/users/email_validators.py`. The policy is:
+
+- reject disposable domains on signup, add-email and admin create/edit;
+- reject likely provider typos (for example `gmai.com`);
+- enforce case-insensitive uniqueness, Gmail dot-insensitivity and
+  `+tag` subaddress-insensitivity against both `User` and allauth
+  `EmailAddress`;
+- keep MX deliverability checks off by default.
+
+Settings:
+
+- `EMAIL_VALIDATION_CHECK_MX` — default `False`. When enabled, validation
+  performs a DNS MX lookup and can add latency; failures fail open.
+- `EMAIL_VALIDATION_DOT_INSENSITIVE` — default `True`.
+- `EMAIL_VALIDATION_SUBADDRESS_INSENSITIVE` — default `True`.
+
+Existing users are not revalidated. Raw ORM writes and management commands
+(`objects.create()`, `save()`, seeds and purge tombstones) bypass model
+validators; forms and `full_clean()` paths enforce them. Signup duplicate
+variants use allauth's enumeration-safe flow rather than showing an
+“already exists” error.
 
 The atomised profile release adds one destructive migration
 (`users.0003_delete_profile_edit_form_page`). Take a database backup first.

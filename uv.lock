@@ -660,6 +660,15 @@ wheels = [
 ]
 
 [[package]]
+name = "disposable-email-domains"
+version = "0.0.301"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/66/d2/eebe9392ef51479576f26d32870623c4e1c937ffe7ebf9e2f564d712d649/disposable_email_domains-0.0.301.tar.gz", hash = "sha256:088769afdbfc64c51ea9c9553b7f792ed59290b95435c734cc110bf0dcd74ac2", size = 132520, upload-time = "2026-12-08T13:08:21.892Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9a/7c/18040663cf1e3407f7784d27f4799842743efa7bf509b9509bc972243702/disposable_email_domains-0.0.301-py3-none-any.whl", hash = "sha256:327c435ed2b7d88badaf894ca2fcb63210b247da54f12498b1a36a190c92d66f", size = 67923, upload-time = "2026-12-08T13:08:20.489Z" },
+]
+
+[[package]]
 name = "distlib"
 version = "0.4.3"
 source = { registry = "https://pypi.org/simple" }
@@ -813,6 +822,21 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/4f/3d/aa093a841f32837311538e7952f5548b1a9c605a5aba5395163fbc54ac59/django_debug_toolbar-8.0.0.tar.gz", hash = "sha256:cae32d3e441e608f39f3f1ca6b3f028c38d5d04d74c98d8ab96d46022dee3163", size = 1239141, upload-time = "2026-09-01T18:27:56.934Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/22/bd/ffd3f171940c58cca7971d1e5b81d6ab67b85a9569fe9d9fe13f7fbd1c99/django_debug_toolbar-8.0.0-py3-none-any.whl", hash = "sha256:329dfd6e1c26d9b4501a5cc69294c8bb734206ccb1bd36e96afc4d14128b630a", size = 437877, upload-time = "2026-09-01T18:27:55.018Z" },
+]
+
+[[package]]
+name = "django-email-validators"
+version = "0.8.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "disposable-email-domains" },
+    { name = "dnspython" },
+    { name = "mailchecker" },
+    { name = "pyisemail" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/cd/49/a42eb0e9a0be13ddc73617d5a43fdc859787eb767134ea60d850908ef3bb/django_email_validators-0.8.0.tar.gz", hash = "sha256:ad118e9c4f113f72c318151d3a6217f89cdd25ee3b1fcd51d120691d06246b9f", size = 28046, upload-time = "2026-10-15T15:03:54.478Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e6/7d/3355dc67a5b387bd24b9ea4cfd8a3af536cfb718eeffbf1299adee262ab5/django_email_validators-0.8.0-py3-none-any.whl", hash = "sha256:b5ab84ab65df49d373e7997504280fe78f54a846356fcf832cfb65eab12fa89f", size = 21177, upload-time = "2026-10-15T15:03:53.104Z" },
 ]
 
 [[package]]
@@ -1112,6 +1136,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/c1/7c/079a6954cf24c9bb0064798f8f249d46e00d5d4e2df85e54cd0ceaf61778/djlint-1.54.2-cp314-cp314t-win_amd64.whl", hash = "sha256:cf9994fb23bad8853c485e69b253f062a624560e5872c71181e835b2a44dc5a4", size = 1627189, upload-time = "2026-11-26T19:20:01.132Z" },
     { url = "https://files.pythonhosted.org/packages/1f/de/7f3303bbffbdff4f6a9200dd61b0078f393fb25527b7c996c20c01d427c0/djlint-1.54.2-cp314-cp314t-win_arm64.whl", hash = "sha256:3550e0db835c825cdcb10567d98f249ca66db44c192f00feb7d75d2d48f71398", size = 1552451, upload-time = "2026-11-26T19:20:03.081Z" },
     { url = "https://files.pythonhosted.org/packages/e3/75/af49c934a39b49b8f3eb80de6e8e6b1c4c4cc988829be44b11e60e661eb2/djlint-1.54.2-py3-none-any.whl", hash = "sha256:28120a3fa9858a718e9ed261850bffebd051a0269874a3646ebb6c488b87541f", size = 221109, upload-time = "2026-11-26T19:20:46.867Z" },
+]
+
+[[package]]
+name = "dnspython"
+version = "2.9.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/76/49/900383b471c645a3c397f47b3211d1fcecb3a540c98f683494cdf86b33de/dnspython-2.9.2.tar.gz", hash = "sha256:8d4d39a513e649d634004ce4d39ade2352efcea472a0247535a5c2d18a9d7ba9", size = 455484, upload-time = "2026-11-03T23:56:53.601Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1e/0c/5346358b3a20275d256978c35203ddc2c8617f78c1b23795b79ba22ced6d/dnspython-2.9.2-py3-none-any.whl", hash = "sha256:af15f7d385a6ae2fb35a796fde2138004c8c42c7389090e2addc83e3b3340fd8", size = 360455, upload-time = "2026-11-03T23:56:52.088Z" },
 ]
 
 [[package]]
@@ -1604,6 +1637,15 @@ wheels = [
 ]
 
 [[package]]
+name = "mailchecker"
+version = "6.0.21"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/6e/6c/642e8b782811095c0aa33894c47353aa521a6960f959ff5ed388822df631/mailchecker-6.0.21.tar.gz", hash = "sha256:b4c668403bc32cfaa96e7585914778429c9d748e558d2e6abb599b12f0997904", size = 325461, upload-time = "2026-07-19T07:40:20.36Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ef/ef/280c508062e577232fc4b39244b7e1d7efcfd0067e35fc65529209983d02/mailchecker-6.0.21-py3-none-any.whl", hash = "sha256:73b8bf9280a2075502784e4880e4f6e71e408322b3226e61aa213dc52fc54f54", size = 325767, upload-time = "2026-07-19T07:40:19.054Z" },
+]
+
+[[package]]
 name = "markdown-it-py"
 version = "4.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1802,6 +1844,7 @@ dependencies = [
     { name = "django-celery-beat" },
     { name = "django-colorfield" },
     { name = "django-crispy-forms" },
+    { name = "django-email-validators" },
     { name = "django-environ" },
     { name = "django-fsm-2" },
     { name = "django-htmx" },
@@ -1872,6 +1915,7 @@ requires-dist = [
     { name = "django-celery-beat", specifier = "==2.9.0" },
     { name = "django-colorfield", specifier = ">=0.14.0,<0.15" },
     { name = "django-crispy-forms", specifier = "==2.7" },
+    { name = "django-email-validators", specifier = "==0.8.0" },
     { name = "django-environ", specifier = "==0.14.0" },
     { name = "django-fsm-2", specifier = ">=4.2.4" },
     { name = "django-htmx", specifier = ">=1.29.0" },
@@ -2263,6 +2307,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/49/2e/ced460408999b33da6b31b0021b0f37d329e202d4169aeb164493778f25b/pygments-2.21.0.tar.gz", hash = "sha256:610ca751c9bc2492b38eb9a38a7fbc93edbbb2d7182edaf34e66ae493dee5c8c", size = 5005329, upload-time = "2026-08-17T08:02:48.824Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl", hash = "sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9", size = 1250147, upload-time = "2026-08-17T08:02:44.912Z" },
+]
+
+[[package]]
+name = "pyisemail"
+version = "2.0.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "dnspython" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/07/8d/b73f5154bc0c5bae1f83117a7095d4ca1c369ad0f3d65de27cf5c2b0b185/pyisemail-2.0.1.tar.gz", hash = "sha256:daf4b3fb2150a38f406b0aaba729e19fcd638a6d1c0549c25ff54c7b804618f8", size = 22121, upload-time = "2022-10-25T03:05:46.448Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/11/d2/d62d675754a40ec41cd3c28417b6707278de5490d4da1cf7d79da61ebaa1/pyisemail-2.0.1-py3-none-any.whl", hash = "sha256:3d2bebd159f436673219d024a3f02bed1b468c793df9a5fa08d72b7d4b4f6cb4", size = 25329, upload-time = "2022-10-25T03:05:45.163Z" },
 ]
 
 [[package]]

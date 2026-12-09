@@ -44,6 +44,28 @@ The former grouped Profile Settings and Privacy Settings forms were removed.
 The atomised fields replace them: ``visibility`` and
 ``access_needs_visible_to_peer`` remain individual fields.
 
+Email address validation
+----------------------------------------------------------------------
+
+User email addresses are validated through
+``neuromancers_network.users.email_validators``, which wraps
+``django-email-validators``:
+
+- New and edited addresses reject disposable domains, likely provider typos
+  (``gmai.com``), and duplicate inboxes. Duplicate matching is
+  case-insensitive, dot-insensitive on known providers such as Gmail, and
+  ``+tag`` subaddress-insensitive.
+- Signup, ``AddEmailForm`` and the Wagtail admin create/edit forms all call the
+  same policy. ``User.full_clean()`` also enforces non-disposable, typo and
+  uniqueness rules.
+- At signup, a dot/subaddress variant of an existing account follows allauth's
+  enumeration-safe path: the form is accepted, no second account is created,
+  and the account-exists email is sent.
+- MX deliverability checks are disabled by default
+  (``EMAIL_VALIDATION_CHECK_MX=False``); enabling them adds DNS latency.
+- Existing users are not revalidated. Raw ``save()``/``objects.create()`` calls,
+  seeds and account-purge tombstones bypass model validators by design.
+
 Profile picture
 ----------------------------------------------------------------------
 

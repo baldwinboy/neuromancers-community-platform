@@ -12,6 +12,7 @@ from django.core.files.storage import FileSystemStorage
 from django.urls import reverse
 from django.utils import timezone
 
+from neuromancers_network.inbox.models import NotificationEventLog
 from neuromancers_network.moderation.export import MAX_EXPORT_ATTEMPTS
 from neuromancers_network.moderation.export import build_export_file
 from neuromancers_network.moderation.export import export_download_token
@@ -60,6 +61,19 @@ class TestBuildExport:
         with zipfile.ZipFile(io.BytesIO(export.file.read())) as archive:
             names = set(archive.namelist())
         assert {"account.csv", "meetings.csv", "notifications.csv"} <= names
+
+    def test_ready_payload_has_absolute_download_url(self, export_storage):
+        user = UserFactory()
+        export = DataExportRequest.objects.create(user=user)
+
+        build_export_file(export)
+
+        event = NotificationEventLog.objects.get(
+            event_type="data_export_ready",
+            event_ref=f"dataexport.{export.pk}.ready",
+        )
+        download_url = event.payload["meta"]["download_url"]
+        assert download_url.startswith("http")
 
 
 @pytest.mark.usefixtures("_no_celery")
