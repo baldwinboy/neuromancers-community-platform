@@ -90,9 +90,22 @@ jobs:
           SERVICE_HEX_64_TAILWINDJIT: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         run: |
           set -euo pipefail
-          docker compose -f docker-compose.coolify.yml config --format json \
+
+          # Coolify's exclude_from_hc service extension is not part of the
+          # Compose spec; strip it from temporary copies so stock Compose can
+          # render and validate the rest of both files.
+          base=".ci-compose-base.yml"
+          prod=".ci-compose-production.yml"
+          trap 'rm -f "$base" "$prod"' EXIT
+
+          sed -E '/^[[:space:]]*exclude_from_hc:.*$/d' \
+            docker-compose.coolify.yml > "$base"
+          sed -E '/^[[:space:]]*exclude_from_hc:.*$/d' \
+            docker-compose.coolify.production.yml > "$prod"
+
+          docker compose -f "$base" config --format json \
             | jq -S . > /tmp/base.json
-          docker compose -f docker-compose.coolify.production.yml config --format json \
+          docker compose -f "$prod" config --format json \
             | jq -S 'del(.services.cloudflared)' > /tmp/prod.json
           diff -u /tmp/base.json /tmp/prod.json
 
@@ -122,7 +135,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Install dependencies
         run: uv sync --dev
@@ -212,7 +225,7 @@ jobs:
           cat image-digests.json
 
       - name: Upload image digests
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-digests-${{ github.sha }}
           path: image-digests.json
