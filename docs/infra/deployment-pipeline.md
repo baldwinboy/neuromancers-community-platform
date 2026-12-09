@@ -293,7 +293,9 @@ Coolify runs on the Hetzner VPS behind Tailscale (not publicly
 accessible). It manages the Docker Compose stack defined in
 `docker-compose.coolify.yml`. Production uses
 `docker-compose.coolify.production.yml`, which is a full copy plus the
-`cloudflared` service. CI fails if the files differ by anything else.
+`cloudflared` service. CI fails if the files differ by anything else. The drift
+guard removes Coolify's `exclude_from_hc` service extension from temporary
+copies before rendering, because stock Docker Compose rejects that key.
 
 ### Stack services
 
