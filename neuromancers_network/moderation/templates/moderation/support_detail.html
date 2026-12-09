@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block title %}{{ ticket.display_title }}{% endblock title %}
+{% block content %}
+  <h1>{{ ticket.display_title }}</h1>
+  <p>{{ ticket.get_status_display }}</p>
+  <ul>
+    {% if ticket.message %}
+      <li>
+        <strong>{% if ticket.reporter_id == request.user.pk %}You{% else %}Member{% endif %}</strong>:
+        {{ ticket.message }}
+      </li>
+    {% endif %}
+    {% for m in messages %}
+      <li>
+        <strong>{% if m.author_id == request.user.pk %}You{% elif m.is_staff %}Staff{% else %}Member{% endif %}</strong>:
+        {{ m.body }}
+      </li>
+    {% empty %}
+      {% if not ticket.message %}<li>No messages yet.</li>{% endif %}
+    {% endfor %}
+  </ul>
+  <form method="post">
+    {% csrf_token %}
+    <label for="support-reply">Reply</label>
+    <textarea id="support-reply" name="body" required></textarea>
+    <button type="submit">Reply</button>
+  </form>
+{% endblock content %}

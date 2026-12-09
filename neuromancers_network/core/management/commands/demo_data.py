@@ -20,6 +20,27 @@ class Command(BaseCommand):
         parser.add_argument("--email", default="", help="Base email address.")
         parser.add_argument("--password", default="", help="Demo account password.")
         parser.add_argument(
+            "--peers",
+            dest="peers",
+            type=int,
+            default=2,
+            help="Number of demo peers.",
+        )
+        parser.add_argument(
+            "--seekers",
+            dest="seekers",
+            type=int,
+            default=2,
+            help="Number of demo support seekers.",
+        )
+        parser.add_argument(
+            "--meetings",
+            dest="meetings",
+            type=int,
+            default=3,
+            help="Meetings per peer.",
+        )
+        parser.add_argument(
             "--no-paused",
             action="store_true",
             help="Do not create the paused demo peer.",
@@ -66,6 +87,9 @@ class Command(BaseCommand):
             email_base=email,
             password=password,
             include_paused_peer=not options["no_paused"],
+            peer_count=options["peers"],
+            seeker_count=options["seekers"],
+            meetings_per_peer=options["meetings"],
         )
         self.stdout.write(
             self.style.SUCCESS(

@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.utils.translation import gettext_lazy as _
 from wagtail import blocks
 from wagtail_daisIE.base_blocks import DaisieStructBlock
@@ -134,6 +136,8 @@ class ConsentDesignBlock(DaisieStructBlock):
 
 
 class ConsentSettingsDesignMixin:
+    design: Any
+
     def get_design_value(self):
         if self.design:
             return self.design[0].value or {}

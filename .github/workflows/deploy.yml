@@ -166,7 +166,7 @@ jobs:
           echo "postgres_tag=postgres-$(git rev-parse "${target}:compose/production/postgres")" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -183,6 +183,7 @@ jobs:
           refs=(
             "ghcr.io/${owner}/neuromancers-network:${TARGET_SHA}"
             "ghcr.io/${owner}/neuromancers-network-postgres:${POSTGRES_TAG}"
+            "ghcr.io/${owner}/neuromancers-network-go:${TARGET_SHA}"
           )
           for ref in "${refs[@]}"; do
             for attempt in $(seq 1 10); do
@@ -199,6 +200,50 @@ jobs:
           done
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - name: Download image digest artifact
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-digests-${{ needs.gate.outputs.sha }}
+          path: /tmp/image-digests
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: true
+
+      - name: Verify image digests
+        env:
+          TARGET_SHA: ${{ needs.gate.outputs.sha }}
+          POSTGRES_TAG: ${{ steps.image-meta.outputs.postgres_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          artifact="/tmp/image-digests/image-digests.json"
+          if [[ ! -f "$artifact" ]]; then
+            echo "::notice::No digest artifact available; checking manifests only"
+            exit 0
+          fi
+
+          declare -A expected
+          expected[django]="$(jq -r '.django' "$artifact")"
+          expected[postgres]="$(jq -r '.postgres' "$artifact")"
+          expected[go]="$(jq -r '.go' "$artifact")"
+
+          declare -A refs
+          refs[django]="ghcr.io/${owner}/neuromancers-network:${TARGET_SHA}"
+          refs[postgres]="ghcr.io/${owner}/neuromancers-network-postgres:${POSTGRES_TAG}"
+          refs[go]="ghcr.io/${owner}/neuromancers-network-go:${TARGET_SHA}"
+
+          for name in django postgres go; do
+            ref="${refs[$name]}"
+            actual="$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest.Digest}}' | tr -d '"')"
+            if [[ "$actual" != "${expected[$name]}" ]]; then
+              echo "::error::Digest mismatch for ${name}: expected ${expected[$name]}, got ${actual}"
+              exit 1
+            fi
+            echo "Verified ${name}: ${actual}"
+          done
+
       - run: pip install ansible==14.5.*
       - name: Install latest Bitwarden Secrets Manager CLI
         run: |
@@ -251,11 +296,25 @@ jobs:
             "POSTGRES_PORT"
             "REDIS_URL"
             "DJANGO_SECRET_KEY"
-            "CELERY_FLOWER_USER"
-            "CELERY_FLOWER_PASSWORD"
           )
 
+          if [[ "$DEPLOY_BRANCH" == "main" ]]; then
+            REQUIRED_SECRETS+=(
+              "CLOUDFLARE_TUNNEL_TOKEN"
+              "CLOUDFLARE_TUNNEL_ID"
+              "CANONICAL_DOMAIN"
+            )
+          fi
+
           secrets_json="$(bws secret list)"
+
+          if [[ "$DEPLOY_BRANCH" == "staging" ]]; then
+            if jq -e '.[] | select(.key == "CANONICAL_DOMAIN")' <<< "$secrets_json" >/dev/null; then
+              echo "::error::CANONICAL_DOMAIN must not exist in the staging Bitwarden project; staging derives it from Tailscale."
+              exit 1
+            fi
+          fi
+
           missing=()
 
           for key in "${REQUIRED_SECRETS[@]}"; do

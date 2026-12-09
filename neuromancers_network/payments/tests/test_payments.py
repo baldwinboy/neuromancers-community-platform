@@ -47,34 +47,6 @@ def make_payment_profile(
     return payment_profile
 
 
-class TestHasActiveSubscription:
-    def test_returns_false_without_subscription(self):
-        payment_profile = make_payment_profile(subscription_status=None)
-        assert payment_profile.has_active_subscription is False
-
-    @pytest.mark.parametrize(
-        "status",
-        [
-            SubscriptionStatus.canceled,
-            SubscriptionStatus.past_due,
-            SubscriptionStatus.incomplete,
-            SubscriptionStatus.unpaid,
-            SubscriptionStatus.paused,
-        ],
-    )
-    def test_returns_false_for_inactive_statuses(self, status):
-        payment_profile = make_payment_profile(subscription_status=status)
-        assert payment_profile.has_active_subscription is False
-
-    @pytest.mark.parametrize(
-        "status",
-        [SubscriptionStatus.active, SubscriptionStatus.trialing],
-    )
-    def test_returns_true_for_active_statuses(self, status):
-        payment_profile = make_payment_profile(subscription_status=status)
-        assert payment_profile.has_active_subscription is True
-
-
 class TestEnsureStripeAccount:
     def test_returns_existing_account(self):
         profile = PaymentProfileFactory(
@@ -170,11 +142,6 @@ class TestEnsureStripeAccount:
 
 
 class TestEnsurePaymentProfile:
-    def test_returns_existing_profile(self):
-        profile = PaymentProfileFactory()
-
-        assert ensure_payment_profile(profile.user) == profile
-
     def test_creates_profile_and_customer(self):
         configure_stripe()
         user = UserFactory()

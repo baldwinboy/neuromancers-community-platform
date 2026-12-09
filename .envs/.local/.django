@@ -9,6 +9,13 @@ DJANGO_SUPERUSER_PASSWORD=ODAYksJDP316cxjlFm5RCDw1C14DyKh78NVtjrM1uWanzFLQ7sRoTC
 # ------------------------------------------------------------------------------
 REDIS_URL=redis://redis:6379/0
 
+# Tailwind CSS
+# ------------------------------------------------------------------------------
+# Django compiles through the Go sidecar over the internal network. The token
+# only switches DaisIE to its Python-only transport; local is not a secret.
+TAILWIND_CSS_API=http://go:6060/compile
+TAILWIND_CSS_API_TOKEN=internal
+
 # Celery
 # ------------------------------------------------------------------------------
 

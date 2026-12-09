@@ -38,9 +38,7 @@ updates:
   - package-ecosystem: "docker"
     # Look for a `Dockerfile` in the listed directories
     directories:
-      - "compose/production/aws/"
       - "compose/production/postgres/"
-      - "compose/production/traefik/"
     # Every weekday
     schedule:
       interval: "daily"
@@ -65,6 +63,17 @@ updates:
         update-types:
           - "minor"
           - "patch"
+
+  # Enable version updates for Go modules in the Tailwind sidecar
+  - package-ecosystem: "gomod"
+    directory: "/go/tailwind"
+    # Every weekday
+    schedule:
+      interval: "daily"
+    groups:
+      go:
+        patterns:
+          - "*"
 
   # Enable version updates for npm tooling
   - package-ecosystem: "npm"

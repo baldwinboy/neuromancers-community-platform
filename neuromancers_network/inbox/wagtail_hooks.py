@@ -17,10 +17,14 @@ class NotificationPreferenceViewSet(ModelViewSet):
     menu_label = _("Notification preferences")
     menu_name = "notification_preferences"
     menu_order = 4
-    list_display = ["user", "disabled_event_types_display", "updated_at"]
+    list_display = ["user", "channel_preferences_display", "updated_at"]
     search_fields = ["user__username", "user__name"]
     edit_handler = ObjectList(
-        [FieldPanel("user"), FieldPanel("disabled_event_types")],
+        [
+            FieldPanel("user"),
+            FieldPanel("website_event_types"),
+            FieldPanel("email_event_types"),
+        ],
         base_form_class=NotificationPreferenceAdminForm,
     )
     list_per_page = 50

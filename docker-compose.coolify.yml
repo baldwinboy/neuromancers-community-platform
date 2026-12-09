@@ -1,6 +1,8 @@
 services:
+  # tsdproxy config/networking requirements are left writable for compatibility;
+  # hardening exceptions are documented in docs/infra/deployment-pipeline.md.
   tsdproxy:
-    image: almeidapaulopt/tsdproxy:dev
+    image: almeidapaulopt/tsdproxy:3.0.0-beta.4@sha256:2fb5f71a6571395c7bc0ef2d0762d25624d77c3d03c6749aa3b6ee219350eb81
     volumes:
       - /etc/tsdproxy/data:/data
       - /etc/tsdproxy/config:/config
@@ -9,7 +11,28 @@ services:
     environment:
       TSDPROXY_TAILSCALE_DEFAULT_CLIENTID: ${TS_OAUTH_CLIENT_ID}
       TSDPROXY_TAILSCALE_DEFAULT_CLIENTSECRET: ${TS_OAUTH_CLIENT_SECRET}
-
+  go:
+    image: ghcr.io/baldwinboy/neuromancers-network-go:${DOCKER_TAG:?DOCKER_TAG must be set to a commit SHA}
+    expose:
+      - "6060"
+    environment:
+      - COMPILE_CONCURRENCY=2
+      - TAILWIND_CSS_API_TOKEN=${SERVICE_HEX_64_TAILWINDJIT:?TAILWINDJIT token must be generated}
+    healthcheck:
+      test: ["CMD", "/app", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    networks:
+      - go_internal
   django:
     image: ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG:?DOCKER_TAG must be set to a commit SHA}
     depends_on:
@@ -22,6 +45,8 @@ services:
     environment:
       - BWS_ACCESS_TOKEN=${BWS_ACCESS_TOKEN}
       - TS_APP_DOMAIN=${TS_APP_DOMAIN}
+      - TAILWIND_CSS_API=http://go:6060/compile
+      - TAILWIND_CSS_API_TOKEN=${SERVICE_HEX_64_TAILWINDJIT:?TAILWINDJIT token must be generated}
     command: /start
     healthcheck:
       test:
@@ -35,10 +60,21 @@ services:
       timeout: 5s
       retries: 12
       start_period: 300s
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+      - /home/django
     mem_limit: 512m
     volumes:
       - /var/log/django:/var/log/django
       - bootstrap-state:/var/lib/bootstrap
+    networks:
+      - default
+      - go_internal
 
   django-init:
     image: ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG:?DOCKER_TAG must be set to a commit SHA}
@@ -53,14 +89,24 @@ services:
     command: /start-init
     exclude_from_hc: true
     restart: "no"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+      - /home/django
     mem_limit: 512m
     volumes:
       - bootstrap-state:/var/lib/bootstrap
 
+  # Postgres needs a writable root filesystem for its entrypoint/capabilities;
+  # hardening exceptions are documented in docs/infra/deployment-pipeline.md.
   postgres:
     image: ghcr.io/baldwinboy/neuromancers-network-postgres:${POSTGRES_TAG:?POSTGRES_TAG must be set}
     volumes:
-      - postgres-data:/var/lib/postgresql/18/docker
+      - postgres-data:/var/lib/postgresql/19/docker
       - postgres-backups:/backups
     environment:
       - POSTGRES_DB=${POSTGRES_DB}
@@ -81,8 +127,10 @@ services:
       start_period: 10s
     mem_limit: 1024m
 
+  # Redis needs a writable root filesystem for its entrypoint/capabilities;
+  # hardening exceptions are documented in docs/infra/deployment-pipeline.md.
   redis:
-    image: docker.io/redis:8.8
+    image: docker.io/redis:8.12@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96
     volumes:
       - redis-data:/data
     healthcheck:
@@ -104,10 +152,23 @@ services:
         condition: service_healthy
     environment:
       - BWS_ACCESS_TOKEN=${BWS_ACCESS_TOKEN}
+      - TAILWIND_CSS_API=http://go:6060/compile
+      - TAILWIND_CSS_API_TOKEN=${SERVICE_HEX_64_TAILWINDJIT:?TAILWINDJIT token must be generated}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+      - /home/django
     command: /start-celeryworker
     mem_limit: 384m
     volumes:
       - bootstrap-state:/var/lib/bootstrap
+    networks:
+      - default
+      - go_internal
 
   celerybeat:
     image: ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG:?DOCKER_TAG must be set to a commit SHA}
@@ -120,13 +181,21 @@ services:
         condition: service_healthy
     environment:
       - BWS_ACCESS_TOKEN=${BWS_ACCESS_TOKEN}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+      - /home/django
     command: /start-celerybeat
     mem_limit: 128m
     volumes:
       - bootstrap-state:/var/lib/bootstrap
 
   gatus:
-    image: ghcr.io/twin/gatus:stable
+    image: ghcr.io/twin/gatus:stable@sha256:085ed63da963728965d00a3c78aa6167e3bf135218485b893201758e079e8415
     environment:
       - GATUS_CONFIG_PATH=/config
       - GATUS_DISCORD_WEBHOOK_URL=${GATUS_DISCORD_WEBHOOK_URL}
@@ -136,6 +205,13 @@ services:
     volumes:
       - gatus-data:/data
       - /opt/gatus/config:/config:ro
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
     mem_limit: 128m
     restart: unless-stopped
     depends_on:
@@ -148,3 +224,7 @@ volumes:
   redis-data:
   gatus-data:
   bootstrap-state:
+
+networks:
+  go_internal:
+    internal: true

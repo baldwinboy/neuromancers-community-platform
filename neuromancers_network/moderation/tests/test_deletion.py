@@ -1,12 +1,15 @@
 import logging
 from datetime import timedelta
+from http import HTTPStatus
 from unittest.mock import patch
 
 import pytest
 from django.utils import timezone
 from djstripe.enums import SubscriptionStatus
 
+from neuromancers_network.core.models import CalendarConnection
 from neuromancers_network.core.models import StripeSettings
+from neuromancers_network.core.tests.calendar_factories import make_connection
 from neuromancers_network.moderation.identity import is_identity_blocked
 from neuromancers_network.moderation.identity import sweep_deleted_identities
 from neuromancers_network.moderation.models import AccountDeletionRequest
@@ -24,10 +27,6 @@ from neuromancers_network.users.tests.factories import PeerSubscriptionFactory
 from neuromancers_network.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
-
-
-SUCCESS = 200
-GONE = 410
 
 
 class TestRequestDeletion:
@@ -185,6 +184,15 @@ class TestPurge:
 
         assert DeletedIdentity.objects.count() == 1
 
+    def test_purge_deletes_calendar_connections(self):
+        user = UserFactory()
+        make_connection(user, provider="google")
+        request_account_deletion(user)
+
+        purge_account(user)
+
+        assert not CalendarConnection.objects.filter(user=user).exists()
+
     def test_purge_due_accounts_only_purges_due(self):
         due_user = UserFactory()
         later_user = UserFactory()
@@ -295,7 +303,7 @@ class TestDeletionCancelLink:
             reverse("account_deletion_cancel", args=[token]),
         )
 
-        assert response.status_code == SUCCESS
+        assert response.status_code == HTTPStatus.OK
         deletion.refresh_from_db()
         user.refresh_from_db()
         assert deletion.status == DeletionStatus.PENDING
@@ -313,7 +321,7 @@ class TestDeletionCancelLink:
             reverse("account_deletion_cancel", args=[token]),
         )
 
-        assert response.status_code == SUCCESS
+        assert response.status_code == HTTPStatus.OK
         deletion.refresh_from_db()
         user.refresh_from_db()
         assert deletion.status == DeletionStatus.CANCELLED
@@ -328,8 +336,8 @@ class TestDeletionCancelLink:
         token = deletion_cancel_token(deletion)
         url = reverse("account_deletion_cancel", args=[token])
 
-        assert client.post(url).status_code == SUCCESS
-        assert client.post(url).status_code == GONE
+        assert client.post(url).status_code == HTTPStatus.OK
+        assert client.post(url).status_code == HTTPStatus.GONE
 
     def test_tampered_token_is_rejected(self, client):
         from django.urls import reverse  # noqa: PLC0415
@@ -337,5 +345,5 @@ class TestDeletionCancelLink:
         _user, _deletion = self._deletion()
         url = reverse("account_deletion_cancel", args=["not-a-token"])
 
-        assert client.get(url).status_code == GONE
-        assert client.post(url).status_code == GONE
+        assert client.get(url).status_code == HTTPStatus.GONE
+        assert client.post(url).status_code == HTTPStatus.GONE

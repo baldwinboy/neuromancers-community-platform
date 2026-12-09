@@ -5,7 +5,7 @@
         action="{{ action_url }}"
         class="space-y-4"
         hx-post="{{ action_url }}"
-        hx-target="#daisie-action-form-status-{{ block.id }}"
+        hx-target="find .daisie-action-form-status"
         hx-swap="innerHTML">
     {% csrf_token %}
     {% if value.target_expression %}
@@ -18,12 +18,16 @@
     <input type="hidden" name="daisie_message_icon" value="{{ message_icon }}" />
     <input type="hidden" name="daisie_message_tags" value="{{ message_tags }}" />
     <input type="hidden" name="daisie_message_level" value="{{ message_level }}" />
-    {% for field in value.fields %}
-      {% include_block field %}
-    {% endfor %}
+    {# daisIE 4.0 resolves preset action fields into form_fields; value.fields
+       only contains editor-added overrides. #}
+    {% if form_fields %}
+      <div class="{{ fields_css }}">
+        {% for field in form_fields %}
+          <div class="{{ field_wrapper_css }}">{% include_block field with block=field id=field.id %}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
     {% include_block value.button %}
-    <div id="daisie-action-form-status-{{ block.id }}"
-         role="status"
-         aria-live="polite"></div>
+    <div class="daisie-action-form-status" role="status" aria-live="polite"></div>
   </form>
 {% endif %}

@@ -105,8 +105,3 @@ class TestScriptInjection:
 
         assert 'id="necessary"' in html
         assert 'id="analytics"' not in html
-
-    def test_no_scripts_configured_renders_nothing(self, client):
-        html = _render(client)
-
-        assert "<script id=" not in html

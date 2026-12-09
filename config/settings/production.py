@@ -3,6 +3,7 @@ import logging
 from urllib.parse import urlparse
 
 import sentry_sdk
+from botocore.config import Config as BotoConfig
 from django.core.exceptions import ImproperlyConfigured
 from sentry_sdk.integrations.celery import CeleryIntegration
 from sentry_sdk.integrations.django import DjangoIntegration
@@ -24,13 +25,16 @@ SECRET_KEY = env("DJANGO_SECRET_KEY")
 BOOTSTRAP_GATE_ENABLED = True
 # https://docs.djangoproject.com/en/dev/ref/settings/#allowed-hosts
 SERVER_HOST = env("HETZNER_SSH_HOST", default=None)
-CUSTOM_DNS = env("CUSTOM_DNS", default="1.1.1.1")
+CANONICAL_DOMAIN = (
+    env("CANONICAL_DOMAIN", default="").strip().lower().rstrip(".") or None
+)
+CUSTOM_DNS = env("CUSTOM_DNS", default=None)
 TS_APP_DOMAIN = env("TS_APP_DOMAIN", default=None)
-DYNAMIC_ALLOWED_HOSTS = [SERVER_HOST, CUSTOM_DNS, TS_APP_DOMAIN]
+DYNAMIC_ALLOWED_HOSTS = [SERVER_HOST, CUSTOM_DNS, TS_APP_DOMAIN, CANONICAL_DOMAIN]
 DJANGO_ALLOWED_HOSTS = [
     *env.list(
         "DJANGO_ALLOWED_HOSTS",
-        default=["localhost", "django", "127.0.0.1", "neuromancers.org.uk"],
+        default=["localhost", "django", "127.0.0.1"],
     ),
 ]
 ALLOWED_HOSTS = [
@@ -44,6 +48,24 @@ ALLOWED_HOSTS = [
     # working even when DJANGO_ALLOWED_HOSTS is overridden at runtime.
     *[host for host in ("localhost", "127.0.0.1") if host not in DJANGO_ALLOWED_HOSTS],
 ]
+
+# https://docs.djangoproject.com/en/dev/ref/settings/#csrf-trusted-origins
+CSRF_TRUSTED_ORIGINS = [f"https://{CANONICAL_DOMAIN}"] if CANONICAL_DOMAIN else []
+# Derive the public admin URL from the canonical host. An explicit
+# WAGTAILADMIN_BASE_URL still wins when one is supplied.
+WAGTAILADMIN_BASE_URL = env(
+    "WAGTAILADMIN_BASE_URL",
+    default=f"https://{CANONICAL_DOMAIN}" if CANONICAL_DOMAIN else "",
+)
+
+# Optional override supplied through Bitwarden Secrets Manager. Leave
+# Wagtail's default in place when the secret is absent.
+_wagtail_notification_from_email = env(
+    "WAGTAILADMIN_NOTIFICATION_FROM_EMAIL",
+    default="",
+).strip()
+if _wagtail_notification_from_email:
+    WAGTAILADMIN_NOTIFICATION_FROM_EMAIL = _wagtail_notification_from_email
 
 # DATABASES
 # ------------------------------------------------------------------------------
@@ -60,6 +82,10 @@ CACHES = {
             # Mimicking memcache behavior.
             # https://github.com/jazzband/django-redis#memcached-exceptions-behavior
             "IGNORE_EXCEPTIONS": True,
+            # Bound how long a request waits for Redis; a miss or timeout falls
+            # back to the database for cached_db sessions and cached values.
+            "SOCKET_CONNECT_TIMEOUT": 2,
+            "SOCKET_TIMEOUT": 2,
         },
     },
 }
@@ -115,7 +141,7 @@ AWS_S3_OBJECT_PARAMETERS = {
 # https://django-storages.readthedocs.io/en/latest/backends/amazon-S3.html#settings
 AWS_S3_MAX_MEMORY_SIZE = env.int(
     "DJANGO_AWS_S3_MAX_MEMORY_SIZE",
-    default=100_000_000,  # 100MB
+    default=25_000_000,  # 25MB
 )
 # https://django-storages.readthedocs.io/en/latest/backends/amazon-S3.html#settings
 AWS_S3_REGION_NAME = env("DJANGO_AWS_S3_REGION_NAME", default=None)
@@ -176,6 +202,28 @@ STORAGES = {
             "querystring_auth": True,
         },
     },
+    # Private bootstrap snapshot. The gate reads the bytes and never exposes a
+    # URL, so this alias has no public custom domain or public ACL.
+    "bootstrap": {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "bucket_name": env("AWS_S3_BUCKET_NAME", default=None),
+            "access_key": env("AWS_ACCESS_KEY_ID", default=None),
+            "secret_key": env("AWS_SECRET_ACCESS_KEY", default=None),
+            "endpoint_url": env("AWS_ENDPOINT_URL_S3", default=None),
+            "region_name": env("AWS_REGION", default=None),
+            "location": "bootstrap",
+            "file_overwrite": True,
+            "querystring_auth": True,
+            "custom_domain": None,
+            "default_acl": None,
+            "client_config": BotoConfig(
+                connect_timeout=2,
+                read_timeout=2,
+                retries={"max_attempts": 1},
+            ),
+        },
+    },
 }
 MEDIA_URL = f"https://{aws_s3_domain}/media/"
 WAGTAILIMAGES_RENDITION_STORAGE = "storages.backends.s3.S3Storage"
@@ -185,14 +233,14 @@ WAGTAILIMAGES_RENDITION_STORAGE = "storages.backends.s3.S3Storage"
 # https://docs.djangoproject.com/en/dev/ref/settings/#default-from-email
 DEFAULT_FROM_EMAIL = env(
     "DJANGO_DEFAULT_FROM_EMAIL",
-    default="NEUROMANCERS Network <noreply@neuromancers.org.uk>",
+    default="Our Care Network <support@ourcarenetwork.org>",
 )
 # https://docs.djangoproject.com/en/dev/ref/settings/#server-email
 SERVER_EMAIL = env("DJANGO_SERVER_EMAIL", default=DEFAULT_FROM_EMAIL)
 # https://docs.djangoproject.com/en/dev/ref/settings/#email-subject-prefix
 EMAIL_SUBJECT_PREFIX = env(
     "DJANGO_EMAIL_SUBJECT_PREFIX",
-    default="[NEUROMANCERS Network] ",
+    default="Our Care Network -",
 )
 ACCOUNT_EMAIL_SUBJECT_PREFIX = EMAIL_SUBJECT_PREFIX
 
@@ -284,6 +332,22 @@ RATELIMIT_REDIS = {
     "db": int(RATELIMIT_REDIS_URL.path.lstrip("/") or 0),
 }
 
+_PRIVATE_PROXY_RANGES = [
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "127.0.0.1/32",
+    "::1/128",
+    "fd00::/8",
+]
+# Trust forwarded headers only from the private Compose network. An empty
+# environment value falls back to the safe default rather than trusting
+# client-supplied headers.
+RATELIMIT_TRUSTED_PROXIES = (
+    env.list("RATELIMIT_TRUSTED_PROXIES", default=_PRIVATE_PROXY_RANGES)
+    or _PRIVATE_PROXY_RANGES
+)
+
 RATELIMIT_MIDDLEWARE = {
     "enabled": True,
     "excluded_paths": ["/health/"],
@@ -291,6 +355,9 @@ RATELIMIT_MIDDLEWARE = {
 
 # django-allauth
 # ------------------------------------------------------------------------------
+# allauth performs its own client-IP extraction for login/signup rate limits.
+# Cloudflare overwrites this header at the edge; cloudflared forwards it.
+ALLAUTH_TRUSTED_CLIENT_IP_HEADER = "CF-Connecting-IP"
 ACCOUNT_RATE_LIMITS = {
     "change_password": "1/m/user",
     "change_phone": "1/m/user",

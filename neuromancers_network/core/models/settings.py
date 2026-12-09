@@ -15,6 +15,7 @@ from wagtail_daisIE.base_blocks.audience import get_audience_rule_choices
 from neuromancers_network.core.blocks.consent import ConsentDesignBlock
 from neuromancers_network.core.blocks.consent import ConsentSettingsDesignMixin
 from neuromancers_network.core.fields import EncryptedCharField
+from neuromancers_network.core.panels import CalendarSyncPanel
 from neuromancers_network.core.panels import SendTestEmailPanel
 from neuromancers_network.core.panels import StripeOpsPanel
 
@@ -259,6 +260,52 @@ class IntegrationSettings(BaseGenericSetting):
         blank=True,
         help_text=_("Signing secret for Daily meeting webhooks."),
     )
+    calendar_sync_enabled = models.BooleanField(
+        _("Calendar sync enabled"),
+        default=False,
+        help_text=_(
+            "Let members connect external calendars for conflict checks. "
+            "Off by default.",
+        ),
+    )
+    google_client_id = models.CharField(
+        _("Google client ID"),
+        max_length=255,
+        blank=True,
+    )
+    google_client_secret = EncryptedCharField(
+        _("Google client secret"),
+        max_length=255,
+        blank=True,
+    )
+    microsoft_client_id = models.CharField(
+        _("Microsoft client ID"),
+        max_length=255,
+        blank=True,
+    )
+    microsoft_client_secret = EncryptedCharField(
+        _("Microsoft client secret"),
+        max_length=255,
+        blank=True,
+    )
+    microsoft_tenant = models.CharField(
+        _("Microsoft tenant"),
+        max_length=100,
+        default="common",
+        help_text=_("Microsoft Entra tenant id or common/organizations/consumers."),
+    )
+    calendar_sync_interval_minutes = models.PositiveIntegerField(
+        _("Calendar sync interval (minutes)"),
+        default=60,
+        validators=[MinValueValidator(5), MaxValueValidator(1440)],
+        help_text=_("How often automatic calendar sync runs."),
+    )
+    calendar_conflict_horizon_days = models.PositiveIntegerField(
+        _("Calendar conflict horizon (days)"),
+        default=30,
+        validators=[MinValueValidator(1), MaxValueValidator(90)],
+        help_text=_("How far ahead to fetch external busy windows."),
+    )
 
     panels = [
         MultiFieldPanel(
@@ -287,10 +334,34 @@ class IntegrationSettings(BaseGenericSetting):
             ],
             heading=_("Daily.co"),
         ),
+        MultiFieldPanel(
+            [
+                FieldPanel("calendar_sync_enabled"),
+                FieldPanel("google_client_id"),
+                FieldPanel("google_client_secret"),
+                FieldPanel("microsoft_client_id"),
+                FieldPanel("microsoft_client_secret"),
+                FieldPanel("microsoft_tenant"),
+                FieldPanel("calendar_sync_interval_minutes"),
+                FieldPanel("calendar_conflict_horizon_days"),
+            ],
+            heading=_("Calendar sync"),
+        ),
+        CalendarSyncPanel(),
     ]
 
     class Meta:
         verbose_name = _("Integration Settings")
+
+    @property
+    def google_calendar_configured(self) -> bool:
+        """Whether Google OAuth credentials are present."""
+        return bool(self.google_client_id and self.google_client_secret)
+
+    @property
+    def microsoft_calendar_configured(self) -> bool:
+        """Whether Microsoft OAuth credentials are present."""
+        return bool(self.microsoft_client_id and self.microsoft_client_secret)
 
 
 class LanguageSwitcherStyle(models.TextChoices):
@@ -367,7 +438,7 @@ class LocalizationSettings(BaseGenericSetting):
         _("Manual exchange rates"),
         default=dict,
         blank=True,
-        help_text=_("Fallback mapping of {currency_code: rate}."),
+        help_text=_('Mapping of "SOURCE:TARGET" to exchange rate.'),
     )
 
     panels = [

@@ -13,6 +13,11 @@ from wagtail_daisIE.detail_pages.validation import validate_detail_pages
 
 from neuromancers_network.core.bootstrap_state import BootstrapPhase
 from neuromancers_network.core.bootstrap_state import write_status
+from neuromancers_network.core.seeds.cookies import seed_cookies
+from neuromancers_network.core.seeds.errors import seed_error_pages
+from neuromancers_network.core.seeds.pages import seed_pages
+from neuromancers_network.core.seeds.periodic_tasks import seed_periodic_tasks
+from neuromancers_network.core.seeds.themes import seed_themes
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -45,18 +50,22 @@ class Command(BaseCommand):
 
     def _seed(self) -> None:
         # Detail-page structure must exist before creating any users.
-        call_command("seed_pages")
+        seed_themes()
+        seed_pages()
+        seed_error_pages()
+        seed_cookies()
+        seed_periodic_tasks()
         call_command("ensure_superuser")
         call_command("seed_help_guide", force=True)
         call_command("seed_dashboard", force=True)
-        call_command("seed_email_templates")
+        call_command("seed_email_templates", force=True)
         validate_detail_pages(records=True)
 
     def _run_phase(
         self,
         phase: BootstrapPhase,
         failure_phase: BootstrapPhase,
-        action: Callable[[], None],
+        action: Callable[[], object],
     ) -> None:
         write_status(self.state_dir, self.revision, phase)
         self.stdout.write(f"Bootstrap phase: {phase.value}")

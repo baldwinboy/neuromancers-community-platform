@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import logging
 
+from django.conf import settings
 from django.db import DatabaseError
 
+from . import chrome
 from .i18n import available_language_choices
 from .i18n import get_localization
 
@@ -15,7 +17,7 @@ def localization(request):
     data = getattr(request, "localization", None) or get_localization()
     languages = getattr(request, "available_languages", None)
     if languages is None:
-        languages = available_language_choices()
+        languages = available_language_choices(data)
     return {
         "localization": data,
         "available_languages": languages,
@@ -23,25 +25,19 @@ def localization(request):
     }
 
 
-def daisie_themes(request):
-    """Expose the non-default DaisyUI theme so the base template can emit its
-    CSS, which is what makes the header menu's light/dark toggle work."""
-    try:
-        from wagtail_daisIE.models import DaisyUITheme  # noqa: PLC0415
-    except Exception:  # noqa: BLE001
-        return {"daisyui_alternate_theme": None}
-
-    try:
-        themes = list(DaisyUITheme.objects.order_by("name"))
-    except Exception:  # noqa: BLE001
-        return {"daisyui_alternate_theme": None}
-
-    if not themes:
-        return {"daisyui_alternate_theme": None}
-
-    default = next((theme for theme in themes if theme.default), None)
-    alternate = next((theme for theme in themes if theme is not default), None)
-    return {"daisyui_alternate_theme": alternate}
+def site_chrome(request):
+    """Expose cached theme, favicon and JIT loader chrome to templates."""
+    payload = chrome.favicon_payload(request)
+    return {
+        **payload,
+        "daisyui_alternate_theme_name": chrome.alternate_theme_name(),
+        "css_jit_enabled": getattr(settings, "CSS_JIT_ENABLED", True),
+        "jit_spinner_timeout_ms": getattr(
+            settings,
+            "CSS_JIT_SPINNER_TIMEOUT_MS",
+            20000,
+        ),
+    }
 
 
 logger = logging.getLogger(__name__)
@@ -60,8 +56,8 @@ def site_scripts(request):
         logger.exception("Could not load script settings")
         return {"head_scripts": [], "body_scripts": []}
 
-    head_scripts = []
-    body_scripts = []
+    head_scripts: list[str] = []
+    body_scripts: list[str] = []
     for block in configured:
         value = block.value
         if not consent_allows(request, value["category"]):

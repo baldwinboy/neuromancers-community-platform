@@ -1,5 +1,7 @@
+# syntax=docker/dockerfile:1
+
 # define an alias for the specific python version used in this file.
-FROM ghcr.io/astral-sh/uv:python3.14-bookworm-slim AS python
+FROM ghcr.io/astral-sh/uv:python3.14-bookworm-slim@sha256:7cf77f594be8042dab6daa9fe326f90962252268b4f120a7f5dccce4d947e6c1 AS python
 
 # Python build stage
 FROM python AS python-build-stage
@@ -17,8 +19,7 @@ RUN apt-get update && apt-get install --no-install-recommends -y \
   build-essential \
   # psycopg dependencies
   libpq-dev \
-  gettext \
-  wait-for-it
+  gettext
 
 # Requirements are installed here to ensure they will be cached.
 RUN --mount=type=cache,target=/root/.cache/uv \
@@ -46,26 +47,10 @@ RUN groupadd --gid 1000 dev-user \
 ENV PATH="${APP_HOME}/.venv/bin:$PATH"
 ENV PYTHONPATH="${APP_HOME}/.venv/lib/python3.14/site-packages"
 
-COPY ./compose/production/django/entrypoint /entrypoint
-RUN sed -i 's/\r$//g' /entrypoint
-RUN chmod +x /entrypoint
-
-COPY ./compose/local/django/start /start
-RUN sed -i 's/\r$//g' /start
-RUN chmod +x /start
-
-
-COPY ./compose/local/django/celery/worker/start /start-celeryworker
-RUN sed -i 's/\r$//g' /start-celeryworker
-RUN chmod +x /start-celeryworker
-
-COPY ./compose/local/django/celery/beat/start /start-celerybeat
-RUN sed -i 's/\r$//g' /start-celerybeat
-RUN chmod +x /start-celerybeat
-
-COPY ./compose/local/django/celery/flower/start /start-flower
-RUN sed -i 's/\r$//g' /start-flower
-RUN chmod +x /start-flower
-
+COPY --chmod=0755 ./compose/production/django/entrypoint /entrypoint
+COPY --chmod=0755 ./compose/local/django/start /start
+COPY --chmod=0755 ./compose/local/django/celery/worker/start /start-celeryworker
+COPY --chmod=0755 ./compose/local/django/celery/beat/start /start-celerybeat
+COPY --chmod=0755 ./compose/local/django/celery/flower/start /start-flower
 
 ENTRYPOINT ["/entrypoint"]

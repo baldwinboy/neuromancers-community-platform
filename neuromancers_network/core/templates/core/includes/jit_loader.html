@@ -1,0 +1,92 @@
+{% if css_jit_enabled %}
+  <style>
+    #daisie-jit-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: {{ spinner_background_color|default:"#ffffff" }};
+    }
+
+    #daisie-jit-loader img {
+      width: 128px;
+      height: 128px;
+      animation: daisie-jit-bounce 2s ease-in-out infinite;
+    }
+
+    @keyframes daisie-jit-bounce {
+
+      0%,
+      100% {
+        transform: translateY(0);
+      }
+
+      50% {
+        transform: translateY(-16px);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #daisie-jit-loader img {
+        animation: none;
+      }
+    }
+
+    .daisie-sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    html[data-daisie-loading] body> :not(#daisie-jit-loader) {
+      visibility: hidden;
+    }
+  </style>
+  <script>
+    (function() {
+      var root = document.documentElement;
+      root.setAttribute('data-daisie-loading', '');
+
+      function reveal() {
+        root.removeAttribute('data-daisie-loading');
+        var loader = document.getElementById('daisie-jit-loader');
+        if (loader) {
+          loader.remove();
+        }
+      }
+
+      window.setTimeout(reveal, {{ jit_spinner_timeout_ms|default:20000 }});
+      document.addEventListener('daisie:tailwind-ready', reveal, {
+        once: true
+      });
+      document.addEventListener('daisie:tailwind-error', reveal, {
+        once: true
+      });
+      document.addEventListener('DOMContentLoaded', function() {
+        var element = document.getElementById('daisyui-jit-config');
+        var hasMode = false;
+        if (element) {
+          try {
+            var config = JSON.parse(element.textContent || '{}');
+            hasMode = !!(config && config.mode);
+          } catch (error) {
+            hasMode = false;
+          }
+        }
+        if (!hasMode) {
+          reveal();
+        }
+      }, {
+        once: true
+      });
+    })();
+  </script>
+{% endif %}

@@ -7,14 +7,17 @@
 - GitHub Actions joins Tailscale before reaching Coolify.
 - Ansible owns host mutation.
 - Coolify owns application deployment for the compose-native stack.
-- Ansible pushes only `BWS_ACCESS_TOKEN`, `DOCKER_TAG`, `POSTGRES_TAG`, `TS_APP_DOMAIN`, `TS_PAAS_DOMAIN`, `TAILSCALE_TAG`, `TS_OAUTH_CLIENT_ID`, and `TS_OAUTH_CLIENT_SECRET` to Coolify.
+- Ansible pushes `BWS_ACCESS_TOKEN`, `DOCKER_TAG`, `POSTGRES_TAG`, `TS_APP_DOMAIN`, `TS_PAAS_DOMAIN`, `TAILSCALE_TAG`, `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_CLIENT_SECRET` and `CANONICAL_DOMAIN` to Coolify. Production also receives `CLOUDFLARE_TUNNEL_TOKEN`.
+- `cloudflared` runs only in production from `docker-compose.coolify.production.yml`. Staging keeps `docker-compose.coolify.yml`.
 - Developers manually add all other secrets from Bitwarden to the Coolify application after first creation.
+- Coolify generates and persists `SERVICE_HEX_64_TAILWINDJIT`; it is not a Bitwarden secret.
 
 ## Secret model
 
 - Source of truth for infrastructure and runtime secrets is Bitwarden Secrets Manager.
 - GitHub stores only `BWS_ACCESS_TOKEN` (the Bitwarden machine access token).
-- Ansible pushes `BWS_ACCESS_TOKEN`, `DOCKER_TAG`, `POSTGRES_TAG`, `TS_APP_DOMAIN`, `TS_PAAS_DOMAIN`, `TAILSCALE_TAG`, `TS_OAUTH_CLIENT_ID`, and `TS_OAUTH_CLIENT_SECRET` to Coolify during deployment.
+- Ansible pushes `BWS_ACCESS_TOKEN`, `DOCKER_TAG`, `POSTGRES_TAG`, `TS_APP_DOMAIN`, `TS_PAAS_DOMAIN`, `TAILSCALE_TAG`, `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_CLIENT_SECRET` and `CANONICAL_DOMAIN` to Coolify during deployment. Production also receives `CLOUDFLARE_TUNNEL_TOKEN`.
+- Staging derives `CANONICAL_DOMAIN` from `tailscale_app_domain`. Do not store `CANONICAL_DOMAIN` in the staging Bitwarden project; `bws run` overrides inherited environment variables.
 - Coolify auto-deploy is disabled; the CI/CD path is the only deployment source.
 - All other secrets must be manually added to the Coolify application by a developer.
 - Ansible refreshes only Bitwarden keys that already exist as Coolify env vars (`deploy_application.yml` filters on existing keys); new keys must be added by a developer.
@@ -88,6 +91,9 @@ Bitwarden must include at least:
 - `COOLIFY_ADMIN_EMAIL`
 - `COOLIFY_ADMIN_PASSWORD`
 - `COOLIFY_ADMIN_TOKEN`
+- `CANONICAL_DOMAIN` (production)
+- `CLOUDFLARE_TUNNEL_TOKEN` (production)
+- `CLOUDFLARE_TUNNEL_ID` (production setup/verification)
 - The runtime application keys listed in [Coolify Env Mapping](../infra/coolify-env-mapping.md)
 
 Coolify must receive:
@@ -100,12 +106,16 @@ Coolify must receive:
 - `TAILSCALE_TAG`
 - `TS_OAUTH_CLIENT_ID`
 - `TS_OAUTH_CLIENT_SECRET`
+- `CANONICAL_DOMAIN` (staging uses `tailscale_app_domain`)
+- `CLOUDFLARE_TUNNEL_TOKEN` (production only)
 
 ## Bitwarden CLI behavior and usage
 
 - `bws secret list` returns a JSON array of objects with `key` and `value`.
 - To execute a command with all secrets injected, use `bws run -- '<command>'`.
 - To extract a specific subset by key, filter from `bws secret list` output.
+- The application entrypoint re-execs under `bws run`, so Bitwarden values override inherited Coolify values. `CANONICAL_DOMAIN` is explicitly preserved from Coolify so staging uses `tailscale_app_domain`.
+- `WAGTAILADMIN_NOTIFICATION_FROM_EMAIL` only needs to exist in Bitwarden; no Coolify entry is required.
 
 Example extraction pattern:
 
@@ -210,9 +220,10 @@ Complete the following instance hardening once, in the Coolify UI:
 ## Async bootstrap (migrations and seeds)
 
 Production bootstrap runs in the one-shot `django-init` Compose service, not in
-the web container. The `django` service starts Gunicorn after `collectstatic`;
-migrations, `ensure_superuser`, and the seed commands run concurrently in
-`django-init`. The init service is excluded from Coolify health.
+the web container. Static assets are collected during the image build, so the
+`django` service starts Gunicorn directly; migrations, `ensure_superuser`, and
+the seed commands run concurrently in `django-init`. The init service is
+excluded from Coolify health.
 
 Consequences:
 
@@ -239,6 +250,29 @@ Check after every deployment:
 4. If init failed, fix the cause and rerun the bootstrap command in a one-off
    `django` container. The running web gate and Celery wait observe the state
    change without a redeploy.
+
+## Bootstrap snapshot
+
+The public `/status/` page is admin-authored and frozen into the private bucket
+when published. The freeze task runs in Celery; publishing never fails because
+the sidecar or S3 is unavailable.
+
+- `manage.py freeze_bootstrap_page` rebuilds the latest live page.
+- `manage.py freeze_bootstrap_page --page-id <id>` rebuilds a specific page.
+- `manage.py freeze_bootstrap_page --status` prints the page, timestamp and
+  stored object metadata without rebuilding.
+- The renderer keeps only text-safe blocks (`header`, `text`, `rich_text`,
+  `list`, `link_list`, `divider`). Feeds, calendars, actions, reusable content,
+  images, embeds, cards and form inputs are silently omitted.
+- Images, embeds, forms, scripts, buttons or external URLs at the top level are
+  omitted with their block. The same content inside a retained nested block
+  causes validation to fail; the previous snapshot and timestamp stay in place.
+- The Celery worker must be on the `go_internal` network and receive
+  `TAILWIND_CSS_API` so freezes can reach the sidecar.
+
+A running web process caches a `COMPLETE` bootstrap state indefinitely. To
+simulate `MIGRATING` after a completed deployment, write the state and restart
+the web container.
 
 ## Deployment Workflow
 
@@ -309,7 +343,7 @@ not in the production web `/start`. Local development seeds remain in
 `compose/local/django/start`.
 
 Every production deploy runs `seed_help_guide --force`, which overwrites the
-seeded Admin Guide rows from `core/help_seed.yaml`, and
+seeded Admin Guide rows from `core/seeds/help/content.yaml`, and
 `seed_dashboard --force`, which overwrites the seeded Dashboard
 body and account feed definitions. `seed_pages` is non-force and only creates
 missing pages, menus, and feeds. Admin edits to overwritten content are lost on

@@ -1,0 +1,27 @@
+{% load i18n %}
+
+<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE|default:'en' }}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>
+      {% if valid %}
+        {% trans "Unsubscribed" %} | Our Care Network
+      {% else %}
+        {% trans "Link expired" %} | Our Care Network
+      {% endif %}
+    </title>
+  </head>
+  <body class="min-h-screen flex items-center justify-center bg-base-100 text-base-content">
+    <main class="max-w-xl p-6 text-center">
+      {% if valid %}
+        <h1 class="text-2xl font-bold mb-4">{% trans "Unsubscribed" %}</h1>
+        <p>{% trans "You have been unsubscribed and will no longer receive these emails." %}</p>
+      {% else %}
+        <h1 class="text-2xl font-bold mb-4">{% trans "Link expired" %}</h1>
+        <p>{% trans "This unsubscribe link is invalid or has expired." %}</p>
+      {% endif %}
+    </main>
+  </body>
+</html>

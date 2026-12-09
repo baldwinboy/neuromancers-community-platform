@@ -22,6 +22,10 @@ DEMO_TAG_GROUP_SLUG = "demo-data"
 DEMO_REQUEST_START_DAYS = 1
 DEMO_MEETING_PRICE = Decimal("25.00")
 DEMO_EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+DEMO_COUNT_MIN = 0
+DEMO_COUNT_MAX = 999
+DEMO_MEETINGS_FOR_GROUP = 2
+DEMO_MEETINGS_FOR_APPROVAL = 3
 
 
 class DemoDataError(Exception):
@@ -48,6 +52,24 @@ def parse_demo_email_base(value: str) -> tuple[str, str]:
 def demo_email(local: str, domain: str, username: str) -> str:
     """Return ``local+username@domain`` for a demo account."""
     return f"{local}+{username}@{domain}".lower()
+
+
+def _validate_count(name: str, value: int) -> None:
+    """Reject counts outside the demo-data contract before any side effect."""
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or not DEMO_COUNT_MIN <= value <= DEMO_COUNT_MAX
+    ):
+        msg = (
+            f"{name} must be an integer between {DEMO_COUNT_MIN} and {DEMO_COUNT_MAX}."
+        )
+        raise DemoDataError(msg)
+
+
+def _pick_seeker(seekers, index):
+    """Return a seeker, cycling deterministically when fewer than two exist."""
+    return seekers[index % len(seekers)]
 
 
 def validate_test_stripe_keys() -> None:
@@ -283,7 +305,9 @@ def _seed_peer(  # noqa: PLR0913
 ):
     from neuromancers_network.peers.models import PeerApplication  # noqa: PLC0415
     from neuromancers_network.peers.models import PeerApplicationStatus  # noqa: PLC0415
+    from neuromancers_network.peers.models import PeerApplicationSubmission  # noqa: PLC0415
     from neuromancers_network.peers.models import PeerProfile  # noqa: PLC0415
+    from neuromancers_network.peers.models import SubmissionKind  # noqa: PLC0415
 
     user = _seed_user(
         username=username,
@@ -309,14 +333,35 @@ def _seed_peer(  # noqa: PLR0913
     profile.languages.set([language])
     profile.countries.set([country])
     profile.tags.add(tag)
-    PeerApplication.objects.update_or_create(
+    application, _created = PeerApplication.objects.get_or_create(
         user=user,
         defaults={
-            "reason": "Demo application for testing.",
             "is_approved": True,
             "status": PeerApplicationStatus.APPROVED,
             "reviewed_at": now,
-            "submission": {"reason": "Demo application for testing."},
+        },
+    )
+    if not application.is_approved:
+        application.is_approved = True
+        application.status = PeerApplicationStatus.APPROVED
+        application.reviewed_at = now
+        application.save()
+    PeerApplicationSubmission.objects.update_or_create(
+        application=application,
+        kind=SubmissionKind.INITIAL,
+        defaults={
+            "position": 1,
+            "schema": [
+                {
+                    "name": "reason",
+                    "label": "Reason for applying",
+                    "field_type": "multiline",
+                    "required": True,
+                },
+            ],
+            "answers": {"reason": "Demo application for testing."},
+            "submitted_by": user,
+            "submit_time": now,
         },
     )
     _seed_local_stripe(user, slug=username, paused_at=now if paused else None)
@@ -418,6 +463,54 @@ def _ensure_request(*, booking, start, status, amount, session_id):
     return request
 
 
+def _ensure_extra_meetings(  # noqa: PLR0913
+    *,
+    peer,
+    meetings_per_peer,
+    seekers,
+    language,
+    country,
+    tag,
+    base,
+):
+    from neuromancers_network.meetings.models import ApprovalPolicy  # noqa: PLC0415
+    from neuromancers_network.meetings.models import BookingStatus  # noqa: PLC0415
+    from neuromancers_network.meetings.models import MeetingRequestStatus  # noqa: PLC0415
+    from neuromancers_network.meetings.models import MeetingType  # noqa: PLC0415
+    from neuromancers_network.meetings.models import PricingType  # noqa: PLC0415
+
+    extra_count = max(0, meetings_per_peer - DEMO_MEETINGS_FOR_APPROVAL)
+    for index in range(1, extra_count + 1):
+        meeting = _ensure_meeting(
+            peer=peer,
+            title=f"{DEMO_TITLE_PREFIX}Extra 1:1 {index} with {peer.username}",
+            meeting_type=MeetingType.ONE_ON_ONE,
+            approval_policy=ApprovalPolicy.PAY_AFTER_JOIN,
+            pricing_type=PricingType.FIXED,
+            price=DEMO_MEETING_PRICE,
+        )
+        meeting.languages.set([language])
+        meeting.countries.set([country])
+        meeting.tags.add(tag)
+        if not seekers:
+            continue
+        seeker = _pick_seeker(seekers, index - 1)
+        booking = _ensure_booking(
+            meeting=meeting,
+            seeker=seeker,
+            status=BookingStatus.PAID,
+            session_id=f"cs_demo_extra_{peer.username}_{index}",
+            amount=DEMO_MEETING_PRICE,
+        )
+        _ensure_request(
+            booking=booking,
+            start=base + timedelta(days=index + 3),
+            status=MeetingRequestStatus.COMPLETED,
+            amount=DEMO_MEETING_PRICE,
+            session_id=booking.stripe_checkout_session_id,
+        )
+
+
 def _seed_activity(  # noqa: PLR0913
     *,
     peer,
@@ -425,6 +518,7 @@ def _seed_activity(  # noqa: PLR0913
     language,
     country,
     tag,
+    meetings_per_peer=3,
     paused=False,
     descriptions=None,
 ):
@@ -438,7 +532,7 @@ def _seed_activity(  # noqa: PLR0913
     from neuromancers_network.meetings.models import Review  # noqa: PLC0415
     from neuromancers_network.meetings.models import ReviewStatus  # noqa: PLC0415
 
-    if paused:
+    if paused or meetings_per_peer <= 0:
         return 0
 
     descriptions = descriptions or {}
@@ -455,97 +549,115 @@ def _seed_activity(  # noqa: PLR0913
     one_to_one.countries.set([country])
     one_to_one.tags.add(tag)
 
-    group = _ensure_meeting(
-        peer=peer,
-        title=f"{DEMO_TITLE_PREFIX}Group with {peer.username}",
-        meeting_type=MeetingType.GROUP,
-        approval_policy=ApprovalPolicy.PAY_BEFORE_JOIN,
-        pricing_type=PricingType.FIXED,
-        price=Decimal("10.00"),
-        scheduled_at=timezone.now() + timedelta(days=3),
-        duration_minutes=60,
-        max_participants=10,
-        description=descriptions.get("group", ""),
-    )
-    group.languages.set([language])
-    group.countries.set([country])
-    group.tags.add(tag)
+    approval_meeting = None
+    if meetings_per_peer >= DEMO_MEETINGS_FOR_GROUP:
+        group = _ensure_meeting(
+            peer=peer,
+            title=f"{DEMO_TITLE_PREFIX}Group with {peer.username}",
+            meeting_type=MeetingType.GROUP,
+            approval_policy=ApprovalPolicy.PAY_BEFORE_JOIN,
+            pricing_type=PricingType.FIXED,
+            price=Decimal("10.00"),
+            scheduled_at=timezone.now() + timedelta(days=3),
+            duration_minutes=60,
+            max_participants=10,
+            description=descriptions.get("group", ""),
+        )
+        group.languages.set([language])
+        group.countries.set([country])
+        group.tags.add(tag)
 
-    approval_meeting = _ensure_meeting(
-        peer=peer,
-        title=f"{DEMO_TITLE_PREFIX}Approval with {peer.username}",
-        meeting_type=MeetingType.ONE_ON_ONE,
-        approval_policy=ApprovalPolicy.APPROVAL_REQUIRED,
-        pricing_type=PricingType.FIXED,
-        price=DEMO_MEETING_PRICE,
-        description=descriptions.get("approval", ""),
-    )
-    approval_meeting.languages.set([language])
-    approval_meeting.countries.set([country])
-    approval_meeting.tags.add(tag)
+    if meetings_per_peer >= DEMO_MEETINGS_FOR_APPROVAL:
+        approval_meeting = _ensure_meeting(
+            peer=peer,
+            title=f"{DEMO_TITLE_PREFIX}Approval with {peer.username}",
+            meeting_type=MeetingType.ONE_ON_ONE,
+            approval_policy=ApprovalPolicy.APPROVAL_REQUIRED,
+            pricing_type=PricingType.FIXED,
+            price=DEMO_MEETING_PRICE,
+            description=descriptions.get("approval", ""),
+        )
+        approval_meeting.languages.set([language])
+        approval_meeting.countries.set([country])
+        approval_meeting.tags.add(tag)
 
-    seeker_a, seeker_b = seekers
     base = one_to_one.created_at + timedelta(days=DEMO_REQUEST_START_DAYS)
-    booking = _ensure_booking(
-        meeting=one_to_one,
-        seeker=seeker_a,
-        status=BookingStatus.PAID,
-        session_id=f"cs_demo_paid_{peer.username}",
-        amount=DEMO_MEETING_PRICE,
-    )
-    request = _ensure_request(
-        booking=booking,
-        start=base,
-        status=MeetingRequestStatus.COMPLETED,
-        amount=DEMO_MEETING_PRICE,
-        session_id=booking.stripe_checkout_session_id,
-    )
-    Review.objects.update_or_create(
-        meeting_request=request,
-        defaults={
-            "reviewer": seeker_a,
-            "peer": peer,
-            "rating": 5,
-            "comment": "Demo review — excellent support.",
-            "status": ReviewStatus.PUBLISHED,
-        },
-    )
+    if seekers:
+        seeker_a = _pick_seeker(seekers, 0)
+        booking = _ensure_booking(
+            meeting=one_to_one,
+            seeker=seeker_a,
+            status=BookingStatus.PAID,
+            session_id=f"cs_demo_paid_{peer.username}",
+            amount=DEMO_MEETING_PRICE,
+        )
+        request = _ensure_request(
+            booking=booking,
+            start=base,
+            status=MeetingRequestStatus.COMPLETED,
+            amount=DEMO_MEETING_PRICE,
+            session_id=booking.stripe_checkout_session_id,
+        )
+        Review.objects.update_or_create(
+            meeting_request=request,
+            defaults={
+                "reviewer": seeker_a,
+                "peer": peer,
+                "rating": 5,
+                "comment": "Demo review — excellent support.",
+                "status": ReviewStatus.PUBLISHED,
+            },
+        )
 
-    booking_b = _ensure_booking(
-        meeting=one_to_one,
-        seeker=seeker_b,
-        status=BookingStatus.PAID,
-        session_id=f"cs_demo_refund_{peer.username}",
-        amount=DEMO_MEETING_PRICE,
-    )
-    request_b = _ensure_request(
-        booking=booking_b,
-        start=base + timedelta(days=1),
-        status=MeetingRequestStatus.COMPLETED,
-        amount=DEMO_MEETING_PRICE,
-        session_id=booking_b.stripe_checkout_session_id,
-    )
-    RefundRequest.objects.update_or_create(
-        meeting_request=request_b,
-        defaults={
-            "reason": "Demo refund request.",
-            "status": RefundStatus.PENDING,
-        },
-    )
+        # The refunded booking and pending-approval pair belong to the full
+        # three-tier dataset; lower meeting counts stay as clean subsets.
+        if approval_meeting is not None:
+            seeker_b = _pick_seeker(seekers, 1)
+            booking_b = _ensure_booking(
+                meeting=one_to_one,
+                seeker=seeker_b,
+                status=BookingStatus.PAID,
+                session_id=f"cs_demo_refund_{peer.username}",
+                amount=DEMO_MEETING_PRICE,
+            )
+            request_b = _ensure_request(
+                booking=booking_b,
+                start=base + timedelta(days=1),
+                status=MeetingRequestStatus.COMPLETED,
+                amount=DEMO_MEETING_PRICE,
+                session_id=booking_b.stripe_checkout_session_id,
+            )
+            RefundRequest.objects.update_or_create(
+                meeting_request=request_b,
+                defaults={
+                    "reason": "Demo refund request.",
+                    "status": RefundStatus.PENDING,
+                },
+            )
 
-    booking_c = _ensure_booking(
-        meeting=approval_meeting,
-        seeker=seeker_a,
-        status=BookingStatus.PENDING,
-        session_id=f"cs_demo_pending_{peer.username}",
-        amount=DEMO_MEETING_PRICE,
-    )
-    _ensure_request(
-        booking=booking_c,
-        start=base + timedelta(days=2),
-        status=MeetingRequestStatus.PENDING_APPROVAL,
-        amount=DEMO_MEETING_PRICE,
-        session_id=booking_c.stripe_checkout_session_id,
+            booking_c = _ensure_booking(
+                meeting=approval_meeting,
+                seeker=seeker_a,
+                status=BookingStatus.PENDING,
+                session_id=f"cs_demo_pending_{peer.username}",
+                amount=DEMO_MEETING_PRICE,
+            )
+            _ensure_request(
+                booking=booking_c,
+                start=base + timedelta(days=2),
+                status=MeetingRequestStatus.PENDING_APPROVAL,
+                amount=DEMO_MEETING_PRICE,
+                session_id=booking_c.stripe_checkout_session_id,
+            )
+
+    _ensure_extra_meetings(
+        peer=peer,
+        meetings_per_peer=meetings_per_peer,
+        seekers=seekers,
+        language=language,
+        country=country,
+        tag=tag,
+        base=base,
     )
     return 1
 
@@ -558,6 +670,7 @@ def seed_demo_data(  # noqa: PLR0913
     include_paused_peer: bool = True,
     peer_count: int = 2,
     seeker_count: int = 2,
+    meetings_per_peer: int = 3,
 ) -> dict:
     """Create deterministic demo users, content, and local Stripe rows."""
     if not settings.DEMO_DATA_ENABLED:
@@ -566,6 +679,9 @@ def seed_demo_data(  # noqa: PLR0913
     if not password:
         msg = "A demo account password is required."
         raise DemoDataError(msg)
+    _validate_count("peer_count", peer_count)
+    _validate_count("seeker_count", seeker_count)
+    _validate_count("meetings_per_peer", meetings_per_peer)
     local, domain = parse_demo_email_base(email_base)
     requested_base = f"{local}@{domain}"
     validate_test_stripe_keys()
@@ -592,7 +708,7 @@ def seed_demo_data(  # noqa: PLR0913
 
         with override_settings(EMAIL_BACKEND=DEMO_EMAIL_BACKEND):
             peers = []
-            pause_index = 2
+            pause_index = min(2, peer_count)
             for index in range(1, peer_count + 1):
                 username = f"demo-peer-{index:02d}"
                 paused = include_paused_peer and index == pause_index
@@ -623,13 +739,15 @@ def seed_demo_data(  # noqa: PLR0913
                 for index in range(1, seeker_count + 1)
             ]
             for index, peer in enumerate(peers, start=1):
+                is_paused = include_paused_peer and index == pause_index
                 _seed_activity(
                     peer=peer,
                     seekers=seekers,
                     language=language,
                     country=country,
                     tag=tag,
-                    paused=include_paused_peer and index == pause_index,
+                    meetings_per_peer=meetings_per_peer,
+                    paused=is_paused,
                     descriptions={
                         "one_to_one": fake.paragraph(nb_sentences=2),
                         "group": fake.paragraph(nb_sentences=2),
@@ -676,11 +794,14 @@ def cleanup_demo_data(*, email_base: str, actor=None, dry_run: bool = False) -> 
             PeerSubscription.objects.filter(payment_profile__in=profiles),
         )
         subscription_ids = [item.subscription_id for item in subscriptions]
-        customer_ids = [item.stripe_customer_id_id for item in profiles]
-        account_ids = [
-            item.stripe_connect_account_id_id
+        customer_ids = [
+            item.stripe_customer_id_id  # type: ignore[attr-defined]
             for item in profiles
-            if item.stripe_connect_account_id_id
+        ]
+        account_ids = [
+            item.stripe_connect_account_id_id  # type: ignore[attr-defined]
+            for item in profiles
+            if item.stripe_connect_account_id_id  # type: ignore[attr-defined]
         ]
 
         RefundRequest.objects.filter(

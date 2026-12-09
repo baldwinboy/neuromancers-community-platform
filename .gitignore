@@ -271,6 +271,7 @@ dump.rdb
 
 ### Project template
 neuromancers_network/media/
+neuromancers_network/bootstrap-snapshots/
 
 .pytest_cache/
 .ipython/
@@ -278,3 +279,17 @@ neuromancers_network/media/
 .envs/*
 !.envs/.local/
 !.envs/.production/
+
+# Agents
+.claude
+.continue
+.qwen
+.windsurf
+
+go/certs/*.pem
+
+# Local snapshots. The production dump must never be committed: it holds real
+# member data. Keep a working copy outside the repository instead.
+backups/*.dump
+backups/*.sql
+*.dump

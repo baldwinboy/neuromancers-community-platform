@@ -65,6 +65,13 @@ install: clean-pyc
     uv sync --dev
     npm ci
 
+# Create local self-signed certificates
+certs:
+    mkcert -install
+    mkcert -cert-file go/certs/localhost.pem \
+        -key-file go/certs/localhost-key.pem \
+        localhost 127.0.0.1 ::1
+
 # Lint the server code with uv.
 lint-server:
     uv run ruff format --check .

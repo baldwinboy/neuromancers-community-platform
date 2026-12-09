@@ -27,10 +27,15 @@ def _detail_page_structure(request):
         ensure_detail_page_structure,
     )
     from neuromancers_network.core.models import HomePage  # noqa: PLC0415
+    from neuromancers_network.core.seeds.branding import seed_brand_identity  # noqa: PLC0415
 
     home = HomePage.objects.first()
-    if home is not None:
-        ensure_detail_page_structure(home)
+    if home is None:
+        from neuromancers_network.core.seeds.pages import ensure_home_page  # noqa: PLC0415
+
+        home = ensure_home_page()
+    seed_brand_identity(home)
+    ensure_detail_page_structure(home)
     yield
 
 

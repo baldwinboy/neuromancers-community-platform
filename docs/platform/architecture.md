@@ -47,6 +47,26 @@ Settings are split under `config/settings/` (`base.py`, `local.py`, `test.py`,
 4. Domain writes go through models/services; side effects are emitted onto the
    inbox event bus and to daisIE email bridges.
 
+## Profile settings pipeline
+
+Atomised profile settings are driven by one pure registry:
+
+1. `users/profile_sections.py` declares the six Profile headers and 23 fields.
+2. The registry generates `PROFILE_ACTION_CONFIG`, which `config/settings/base.py`
+   spreads into `WAGTAIL_DAISIE_ACTIONS`.
+3. `users/profile_forms.py` builds one cached single-field `ModelForm` per
+   section with `modelform_factory`; JSON and avatar sections use dedicated
+   fields/forms.
+4. `users/settings.py` maps every action key to a form factory and exposes the
+   shared `/dashboard/forms/<key>/` endpoint.
+5. `templates/users/settings/_section.html` renders the form; the Dashboard
+   wrapper htmx-loads it when the section is revealed.
+
+The endpoint checks authentication, rejects unknown keys with 404, and returns
+404 for provider-only sections when the member has no `PeerProfile`. It saves
+only the section's own field and returns the saved fragment for htmx or a
+redirect for non-htmx posts.
+
 ## Layering conventions
 
 - **Models** own data and invariants (`clean`, transitions, `display_title`).

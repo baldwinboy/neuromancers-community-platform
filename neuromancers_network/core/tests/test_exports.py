@@ -59,11 +59,22 @@ class TestConvertAmount:
         configure(
             display_currency="EUR",
             exchange_rate_source="manual",
-            manual_exchange_rates={"EUR": "1.2"},
+            manual_exchange_rates={"GBP:EUR": "1.2"},
         )
 
         assert convert_amount(Decimal("10.00"), source_currency="GBP") == Decimal(
             "12.00",
+        )
+
+    def test_bare_target_rate_key_is_ignored(self):
+        configure(
+            display_currency="EUR",
+            exchange_rate_source="manual",
+            manual_exchange_rates={"EUR": "1.2"},
+        )
+
+        assert convert_amount(Decimal("10.00"), source_currency="GBP") == Decimal(
+            "10.00",
         )
 
     def test_missing_rate_falls_back(self):

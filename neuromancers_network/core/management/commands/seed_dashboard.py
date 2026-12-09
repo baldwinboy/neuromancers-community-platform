@@ -2,128 +2,47 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
 from wagtail_daisIE.feeds.models import Feed
 
 from neuromancers_network.core.models import HomePage
 from neuromancers_network.core.models.pages import DashboardPage
-
-ACCOUNT_FEEDS = [
-    ("blocked-users", "blocked_user"),
-    ("my-bookings", "my_bookings"),
-    ("host-bookings", "host_bookings"),
-    ("my-refunds", "my_refunds"),
-    ("bookmarked-peers", "bookmarked_peer"),
-    ("bookmarked-meetings", "bookmarked_meeting"),
-]
-
-
-def _as_stream_data(value: Any) -> Any:
-    if isinstance(value, dict):
-        if "type" in value and "value" in value:
-            return (value["type"], _as_stream_data(value["value"]))
-        return {key: _as_stream_data(val) for key, val in value.items()}
-    if isinstance(value, list):
-        return [_as_stream_data(item) for item in value]
-    if isinstance(value, tuple):
-        return tuple(_as_stream_data(item) for item in value)
-    return value
-
-
-def _button(text: str, audience: list[str] | None = None) -> dict:
-    return {
-        "text": text,
-        "icon": "",
-        "icon_after": True,
-        "make_parent_clickable": False,
-        "design": {},
-        "audience": {"audience": audience or []},
-    }
-
-
-def _action(action: str, text: str, *, audience: list[str] | None = None) -> dict:
-    return {
-        "type": "action",
-        "value": {
-            "action": action,
-            "target_expression": "",
-            "button": _button(text, audience),
-            "confirmation": {},
-        },
-    }
-
-
-def _action_form(action: str, text: str) -> dict:
-    return {
-        "type": "action_form",
-        "value": {
-            "action": action,
-            "target_expression": "",
-            "fields": [],
-            "button": _button(text),
-            "behaviour": "inline",
-            "confirmation": {},
-        },
-    }
-
-
-def _page_button(text: str, page, *, audience: list[str] | None = None) -> dict:
-    if page is None:
-        return None
-    return {
-        "type": "button",
-        "value": {
-            "text": text,
-            "destination": [{"type": "link_page", "value": page}],
-            "open_in_new_tab": False,
-            "icon": "",
-            "icon_after": True,
-            "make_parent_clickable": False,
-            "design": {},
-            "audience": {"audience": audience or []},
-        },
-    }
-
-
-def _url_button(text: str, url: str) -> dict:
-    return {
-        "type": "button",
-        "value": {
-            "text": text,
-            "destination": [{"type": "link_url", "value": url}],
-            "open_in_new_tab": False,
-            "icon": "",
-            "icon_after": True,
-            "make_parent_clickable": False,
-            "design": {},
-            "audience": {},
-        },
-    }
-
-
-def _text(text: str) -> dict:
-    return {"type": "text", "value": {"text": text, "design": {}, "audience": {}}}
-
-
-def _header(text: str) -> dict:
-    return {"type": "header", "value": {"text": text, "design": {}, "audience": {}}}
-
-
-def _tab(label: str, key: str, content: list, *, audience=None) -> dict:
-    return {
-        "label": label,
-        "key": key,
-        "icon": None,
-        "audience": {"audience": audience or []},
-        "content": [item for item in content if item is not None],
-    }
+from neuromancers_network.core.seeds.blocks import content_column
+from neuromancers_network.core.seeds.blocks import stream_data as _as_stream_data
+from neuromancers_network.core.seeds.compose import action as _action
+from neuromancers_network.core.seeds.compose import action_form as _action_form
+from neuromancers_network.core.seeds.compose import button as _url_button
+from neuromancers_network.core.seeds.compose import header as _header
+from neuromancers_network.core.seeds.compose import page_button as _page_button
+from neuromancers_network.core.seeds.compose import stack_inline as _stack_inline
+from neuromancers_network.core.seeds.compose import tab as _tab
+from neuromancers_network.core.seeds.compose import tabs as _tabs
+from neuromancers_network.core.seeds.compose import text as _text
+from neuromancers_network.core.seeds.feeds import LIST
+from neuromancers_network.core.seeds.feeds import AccountFeedSpec
+from neuromancers_network.core.seeds.feeds import account_feeds
+from neuromancers_network.users.profile_sections import PROFILE_GROUPS
 
 
 def _home_pages(home: HomePage) -> dict:
     return {page.slug: page.specific for page in home.get_children().specific()}
+
+
+def _profile_tab_blocks() -> list[dict]:
+    blocks = []
+    for group in PROFILE_GROUPS:
+        group_blocks = [
+            _header(group.label),
+            *[_action_form(section.key, "Save") for section in group.sections],
+        ]
+        if group.audience == "has_peer_profile":
+            blocks.append(
+                _stack_inline(group_blocks, audience_keys=["has_peer_profile"]),
+            )
+        else:
+            blocks.extend(group_blocks)
+    return blocks
 
 
 def dashboard_page_body(home: HomePage) -> list:
@@ -132,7 +51,7 @@ def dashboard_page_body(home: HomePage) -> list:
         _page_button(
             "Upgrade to Care Provider",
             pages.get("join-the-network"),
-            audience=["is_not_peer"],
+            audience_keys=["is_not_peer"],
         ),
         _page_button("My Bookings", pages.get("my-bookings")),
         _page_button("My Reviews", pages.get("my-reviews")),
@@ -140,17 +59,17 @@ def dashboard_page_body(home: HomePage) -> list:
         _page_button(
             "Provider Bookings",
             pages.get("provider-bookings"),
-            audience=["has_peer_profile"],
+            audience_keys=["has_peer_profile"],
         ),
         _page_button(
             "Manage Sessions",
             pages.get("manage-sessions"),
-            audience=["has_peer_profile"],
+            audience_keys=["has_peer_profile"],
         ),
         _page_button(
             "Provider Reviews",
             pages.get("provider-reviews"),
-            audience=["has_peer_profile"],
+            audience_keys=["has_peer_profile"],
         ),
     ]
 
@@ -158,31 +77,22 @@ def dashboard_page_body(home: HomePage) -> list:
         _tab(
             "Profile",
             "profile",
-            [
-                _action_form("settings.profile", "Save profile"),
-                _page_button("Edit profile", pages.get("edit-profile")),
-            ],
-        ),
-        _tab(
-            "Notifications",
-            "notifications",
-            [_action_form("settings.notifications", "Save notifications")],
+            _profile_tab_blocks(),
         ),
         _tab(
             "Calendar",
             "calendar",
             [
-                _text("{{ calendar_feed_url }}"),
-                _action(
-                    "calendar.rotate_token",
-                    "Rotate calendar feed",
-                    audience=["can_rotate_calendar_feed"],
+                _text("Your calendar feed lives on one page."),
+                _text(
+                    "We can check Google Calendar and Microsoft 365 automatically "
+                    "when they are connected.",
                 ),
-                _action(
-                    "calendar.revoke_token",
-                    "Disconnect calendar feed",
-                    audience=["can_revoke_calendar_feed"],
+                _text(
+                    "If your calendar is an Apple Calendar public link, open "
+                    "Manage calendar, paste the public link and press Sync now.",
                 ),
+                _url_button("Manage calendar", "/dashboard/calendar/"),
             ],
         ),
         _tab(
@@ -198,12 +108,12 @@ def dashboard_page_body(home: HomePage) -> list:
                 _action(
                     "account.deactivate",
                     "Deactivate account",
-                    audience=["can_deactivate_account"],
+                    audience_keys=["can_deactivate_account"],
                 ),
                 _action(
                     "account.delete_request",
                     "Delete my account",
-                    audience=["can_delete_account"],
+                    audience_keys=["can_delete_account"],
                 ),
             ],
         ),
@@ -214,9 +124,8 @@ def dashboard_page_body(home: HomePage) -> list:
                 _action(
                     "data.export_request",
                     "Request a data export",
-                    audience=["can_request_data_export"],
+                    audience_keys=["can_request_data_export"],
                 ),
-                _action_form("settings.privacy", "Save privacy"),
             ],
         ),
         _tab(
@@ -227,7 +136,7 @@ def dashboard_page_body(home: HomePage) -> list:
                 _action(
                     "peer.accept_provider_agreement",
                     "Accept provider agreement",
-                    audience=["can_accept_provider_agreement"],
+                    audience_keys=["can_accept_provider_agreement"],
                 ),
             ],
         ),
@@ -238,45 +147,40 @@ def dashboard_page_body(home: HomePage) -> list:
                 _action(
                     "peer.open_customer_portal",
                     "Manage subscription",
-                    audience=["peer"],
+                    audience_keys=["peer"],
                 ),
                 _action(
                     "peer.open_stripe_dashboard",
                     "Manage finances",
-                    audience=["can_open_stripe_dashboard"],
+                    audience_keys=["can_open_stripe_dashboard"],
                 ),
                 _action(
                     "peer.subscribe",
                     "Start plan",
-                    audience=["can_start_plan"],
+                    audience_keys=["can_start_plan"],
                 ),
                 _action(
                     "peer.connect_stripe",
                     "Connect Stripe",
-                    audience=["can_connect_stripe"],
+                    audience_keys=["can_connect_stripe"],
                 ),
                 _action(
                     "peer.stripe_disconnect",
                     "Disconnect Stripe",
-                    audience=["can_disconnect_stripe"],
+                    audience_keys=["can_disconnect_stripe"],
                 ),
             ],
         ),
     ]
 
     return [
-        _header("Your Dashboard"),
-        *[item for item in shortcuts if item is not None],
-        {
-            "type": "tabs",
-            "value": {
-                "tabs": tabs,
-                "style": "tabs-box",
-                "size": "",
-                "placement": "",
-                "panel_design": {},
-            },
-        },
+        content_column(
+            [
+                _header("Your Dashboard"),
+                *[item for item in shortcuts if item is not None],
+            ],
+        ),
+        _tabs(tabs),
     ]
 
 
@@ -288,19 +192,25 @@ def _dashboard_page() -> DashboardPage:
     return page.specific
 
 
-def _ensure_feed(name: str, context_model: str, *, force: bool) -> Feed:
+def _ensure_feed(spec: AccountFeedSpec, *, force: bool) -> Feed:
+    """Create or update one Dashboard account feed."""
     feed, created = Feed.objects.get_or_create(
-        name=name,
+        name=spec.name,
         defaults={
-            "context_model": context_model,
+            "title": spec.title,
+            "context_model": spec.context_model,
             "order_by": "-created_at",
             "page_size": 9,
             "infinite": False,
             "empty_message": "Nothing to show yet.",
+            "layout": LIST,
         },
     )
     if created or force:
-        feed.context_model = context_model
+        feed.title = spec.title
+        feed.context_model = spec.context_model
+        feed.order_by = "-created_at"
+        feed.layout = LIST
         feed.save()
     return feed
 
@@ -314,8 +224,8 @@ def seed_dashboard(*, force: bool = False) -> None:
     if not page.body or force:
         page.body = _as_stream_data(dashboard_page_body(home))
         page.save_revision().publish()
-    for name, context_model in ACCOUNT_FEEDS:
-        _ensure_feed(name, context_model, force=force)
+    for spec in account_feeds():
+        _ensure_feed(spec, force=force)
 
 
 class Command(BaseCommand):

@@ -1,12 +1,19 @@
+from types import SimpleNamespace
+
 import pytest
+from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 from django.test import RequestFactory
 from django.utils import timezone
+from django.utils.module_loading import import_string
 
 from neuromancers_network.core import audience
 from neuromancers_network.meetings.tests.factories import create_meeting
+from neuromancers_network.peers.models import PeerApplication
+from neuromancers_network.peers.models import PeerApplicationStatus
 from neuromancers_network.peers.tests.factories import make_peer
 from neuromancers_network.users.models import StaffState
+from neuromancers_network.users.tests.factories import PeerProfileFactory
 from neuromancers_network.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
@@ -163,11 +170,151 @@ class TestFormSubmissionPredicates:
         from neuromancers_network.peers.models import PeerApplication  # noqa: PLC0415
 
         user = UserFactory()
-        PeerApplication.objects.create(user=user, reason="Because")
+        PeerApplication.objects.create(user=user)
         request = make_request(rf, user)
 
         assert audience.has_form_submission(request) is True
         assert audience.has_no_form_submission(request) is False
+        assert audience.no_peer_application(request) is False
+
+
+class TestApplicationStatusAudiences:
+    def _apply(self, user, status):
+        from neuromancers_network.peers.models import PeerApplication  # noqa: PLC0415
+
+        return PeerApplication.objects.create(user=user, status=status)
+
+    def _pending_application(self, user):
+        from neuromancers_network.peers.models import PeerApplicationStatus  # noqa: PLC0415
+
+        return self._apply(user, PeerApplicationStatus.PENDING)
+
+    def test_pending(self, rf):
+        from neuromancers_network.peers.models import PeerApplicationStatus  # noqa: PLC0415
+
+        user = UserFactory()
+        self._apply(user, PeerApplicationStatus.PENDING)
+        request = make_request(rf, user)
+
+        self._assert_only(user, request, audience.peer_application_pending)
+        assert list(audience.peer_application_pending_users()) == [user]
+
+    def test_additional_information_needed(self, rf):
+        from neuromancers_network.peers.models import PeerApplicationStatus  # noqa: PLC0415
+
+        user = UserFactory()
+        self._apply(user, PeerApplicationStatus.ADDITIONAL_INFORMATION_NEEDED)
+        request = make_request(rf, user)
+
+        self._assert_only(
+            user,
+            request,
+            audience.peer_application_additional_information_needed,
+        )
+        assert list(
+            audience.peer_application_additional_information_needed_users(),
+        ) == [user]
+
+    def test_rejected(self, rf):
+        from neuromancers_network.peers.models import PeerApplicationStatus  # noqa: PLC0415
+
+        user = UserFactory()
+        self._apply(user, PeerApplicationStatus.REJECTED)
+        request = make_request(rf, user)
+
+        self._assert_only(user, request, audience.peer_application_rejected)
+        assert list(audience.peer_application_rejected_users()) == [user]
+
+    def test_no_application(self, rf):
+        user = UserFactory()
+        request = make_request(rf, user)
+
+        assert audience.no_peer_application(request) is True
+        assert list(audience.no_peer_application_users()) == [user]
+
+    def test_anonymous_matches_no_status_audience(self, rf):
+        request = rf.get("/")
+        request.user = AnonymousUser()
+
+        assert audience.peer_application_pending(request) is False
+        assert audience.no_peer_application(request) is False
+
+    def test_approved_unacknowledged(self, rf):
+        user = UserFactory()
+        application = self._pending_application(user)
+        application.approve()
+        request = make_request(rf, user)
+
+        assert audience.peer_application_approved_unacknowledged(request) is True
+        assert list(audience.peer_application_approved_unacknowledged_users()) == [user]
+
+        application.acknowledge()
+        request = make_request(rf, user)
+
+        assert audience.peer_application_approved_unacknowledged(request) is False
+        assert list(audience.peer_application_approved_unacknowledged_users()) == []
+
+    @staticmethod
+    def _assert_only(user, request, matching) -> None:
+
+        others = [
+            audience.peer_application_pending,
+            audience.peer_application_additional_information_needed,
+            audience.peer_application_rejected,
+            audience.peer_application_approved_unacknowledged,
+        ]
+        assert matching(request) is True
+        for other in others:
+            if other is matching:
+                continue
+            assert other(request) is False
+
+
+class TestAudienceDeniedUrl:
+    page = SimpleNamespace(slug="care-provider-application")
+    other_page = SimpleNamespace(slug="manage-sessions")
+
+    def test_ignores_other_pages(self, rf):
+        request = make_request(rf, UserFactory())
+
+        assert audience.audience_denied_url(request, self.other_page) == ""
+
+    def test_anonymous_keeps_the_static_destination(self, rf):
+        request = rf.get("/")
+        request.user = AnonymousUser()
+
+        assert audience.audience_denied_url(request, self.page) == ""
+
+    def test_non_peer_keeps_the_static_destination(self, rf):
+        request = make_request(rf, UserFactory())
+
+        assert audience.audience_denied_url(request, self.page) == ""
+
+    def test_peer_goes_to_the_dashboard(self, rf):
+        request = make_request(rf, make_peer())
+
+        assert audience.audience_denied_url(request, self.page) == "/dashboard/"
+
+    def test_revoked_peer_profile_still_goes_to_the_dashboard(self, rf):
+        profile = PeerProfileFactory(is_approved=False)
+        request = make_request(rf, profile.user)
+
+        assert audience.audience_denied_url(request, self.page) == "/dashboard/"
+
+    def test_approved_application_without_profile_goes_to_the_dashboard(self, rf):
+        user = UserFactory()
+        PeerApplication.objects.create(
+            user=user,
+            status=PeerApplicationStatus.APPROVED,
+        )
+        request = make_request(rf, user)
+
+        assert audience.audience_denied_url(request, self.page) == "/dashboard/"
+
+    def test_setting_resolves_to_the_hook(self):
+        hook_path = settings.WAGTAIL_DAISIE_AUDIENCE_DENIED_HOOK
+
+        assert import_string(hook_path) is audience.audience_denied_url
 
 
 class TestAccountStatePredicates:

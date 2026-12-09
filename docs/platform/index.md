@@ -13,7 +13,7 @@ maxdepth: 2
 ---
 architecture
 data-model
-feature-index
+features/index
 configuration
 daisie
 analytics

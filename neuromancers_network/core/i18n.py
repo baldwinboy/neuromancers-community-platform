@@ -83,9 +83,15 @@ def bust_localization_cache() -> None:
     cache.delete(CACHE_KEY)
 
 
-def available_language_choices() -> list[tuple[str, str]]:
-    """Return ``(code, name)`` for the languages the admin offers."""
-    data = get_localization()
+def available_language_choices(data: dict | None = None) -> list[tuple[str, str]]:
+    """Return ``(code, name)`` for the languages the admin offers.
+
+    *data* may be an already-loaded localization dict (see
+    :func:`get_localization`) so callers that already hold one do not trigger a
+    second cache read.
+    """
+    if data is None:
+        data = get_localization()
     names = _code_name_map()
     offered = data.get("languages") or list(names)
     if not data.get("enabled", True):
@@ -100,7 +106,7 @@ def runtime_languages() -> list[tuple[str, str]]:
     if not data.get("show_language_switcher", True):
         default = data["default_language"]
         return [(default, names.get(default, default))]
-    return available_language_choices()
+    return available_language_choices(data)
 
 
 def runtime_content_languages() -> list[str]:
@@ -108,7 +114,7 @@ def runtime_content_languages() -> list[str]:
     data = get_localization()
     if not data.get("enabled", True) or data.get("force_default_language"):
         return [data["default_language"]]
-    return [code for code, _name in available_language_choices()] or [
+    return [code for code, _name in available_language_choices(data)] or [
         data["default_language"],
     ]
 

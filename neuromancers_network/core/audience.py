@@ -22,6 +22,9 @@ if TYPE_CHECKING:
     from neuromancers_network.users.models import User as UserType
 
 
+_CURRENCY_LEN = 3
+
+
 def _request_user(request: HttpRequest) -> UserType | None:
     user = getattr(request, "user", None)
     if user is not None and getattr(user, "is_authenticated", False):
@@ -86,6 +89,25 @@ def is_authenticated(request: HttpRequest) -> bool:
 def is_not_logged_in(request: HttpRequest) -> bool:
     """Return True when the request has no authenticated user."""
     return _request_user(request) is None
+
+
+def cart_currency_filtered(request: HttpRequest) -> bool:
+    """Return True when the page URL carries a valid currency feed filter."""
+    if _request_user(request) is None:
+        return False
+    params = getattr(request, "GET", None)
+    if params is None:
+        return False
+    values = (
+        params.getlist("filter_currency")
+        if hasattr(params, "getlist")
+        else [params.get("filter_currency")]
+    )
+    for raw in values:
+        value = str(raw or "").strip()
+        if len(value) == _CURRENCY_LEN and value.isalpha():
+            return True
+    return False
 
 
 def needs_tos_acceptance(request: HttpRequest) -> bool:
@@ -304,6 +326,17 @@ def peer_application_pending(request: HttpRequest) -> bool:
     return application.status == PeerApplicationStatus.PENDING
 
 
+def peer_application_additional_information_needed(request: HttpRequest) -> bool:
+    """Applicants whose latest response is a request for more information."""
+    user = _request_user(request)
+    application = _application(user) if user else None
+    if application is None:
+        return False
+    from neuromancers_network.peers.models import PeerApplicationStatus  # noqa: PLC0415
+
+    return application.status == PeerApplicationStatus.ADDITIONAL_INFORMATION_NEEDED
+
+
 def peer_application_rejected(request: HttpRequest) -> bool:
     user = _request_user(request)
     application = _application(user) if user else None
@@ -314,11 +347,46 @@ def peer_application_rejected(request: HttpRequest) -> bool:
     return application.status == PeerApplicationStatus.REJECTED
 
 
+def peer_application_approved_unacknowledged(request: HttpRequest) -> bool:
+    """Approved applicants who have not yet read the approval notification."""
+    user = _request_user(request)
+    application = _application(user) if user else None
+    if application is None:
+        return False
+    return bool(application.is_approved and application.acknowledged_at is None)
+
+
+def no_peer_application(request: HttpRequest) -> bool:
+    """Signed-in members who have never applied to become a provider."""
+    user = _request_user(request)
+    return user is not None and _application(user) is None
+
+
 def can_apply_as_peer(request: HttpRequest) -> bool:
     user = _request_user(request)
     return bool(
         user and _profile(user) is None and _application(user) is None,
     )
+
+
+def audience_denied_url(request: HttpRequest, page: object) -> str:
+    """Return a per-visitor denial destination for the peer application page.
+
+    daisIE calls this only after the page audience check has failed and only
+    when the page's denial behaviour is ``redirect``. It cannot grant access.
+    """
+    if getattr(page, "slug", "") != "care-provider-application":
+        return ""
+    user = _request_user(request)
+    if user is None:
+        return ""
+    # A profile holder is no longer a non-peer, even if peer status was revoked.
+    if _profile(user) is not None:
+        return "/dashboard/"
+    application = _application(user)
+    if application is not None and application.is_approved:
+        return "/dashboard/"
+    return ""
 
 
 def has_accepted_provider_agreement(request: HttpRequest) -> bool:
@@ -522,3 +590,52 @@ def deactivated_users():
     from django.contrib.auth import get_user_model  # noqa: PLC0415
 
     return get_user_model().objects.filter(deactivated_at__isnull=False)
+
+
+def _application_users(**lookups):
+    """Active users owning a peer application matching *lookups*."""
+    from django.contrib.auth import get_user_model  # noqa: PLC0415
+
+    return get_user_model().objects.filter(
+        is_active=True,
+        peer_application__isnull=False,
+        **{f"peer_application__{key}": value for key, value in lookups.items()},
+    )
+
+
+def no_peer_application_users():
+    """Active members with no peer application."""
+    from django.contrib.auth import get_user_model  # noqa: PLC0415
+
+    return get_user_model().objects.filter(
+        is_active=True,
+        peer_application__isnull=True,
+    )
+
+
+def peer_application_pending_users():
+    """Active members whose peer application is pending."""
+    from neuromancers_network.peers.models import PeerApplicationStatus  # noqa: PLC0415
+
+    return _application_users(status=PeerApplicationStatus.PENDING)
+
+
+def peer_application_additional_information_needed_users():
+    """Active members asked for more information on their application."""
+    from neuromancers_network.peers.models import PeerApplicationStatus  # noqa: PLC0415
+
+    return _application_users(
+        status=PeerApplicationStatus.ADDITIONAL_INFORMATION_NEEDED,
+    )
+
+
+def peer_application_rejected_users():
+    """Active members whose peer application was rejected."""
+    from neuromancers_network.peers.models import PeerApplicationStatus  # noqa: PLC0415
+
+    return _application_users(status=PeerApplicationStatus.REJECTED)
+
+
+def peer_application_approved_unacknowledged_users():
+    """Active members approved but yet to acknowledge the approval."""
+    return _application_users(is_approved=True, acknowledged_at__isnull=True)

@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 
 from allauth.account.signals import email_changed
+from django.contrib.auth.signals import user_logged_out
+from django.db import DatabaseError
 from django.db.models.signals import post_save
 from django.db.models.signals import pre_delete
 from django.db.models.signals import pre_save
@@ -145,6 +147,33 @@ def sync_email_address_on_user_save(
     sync_email_address(instance)
 
 
+def delete_user_session_on_logout(
+    sender,
+    request=None,
+    user=None,
+    **kwargs,
+) -> None:
+    """Remove the current ``UserSession`` row when a member logs out.
+
+    Runs before ``request.session.flush()``, so the session key is still
+    available. Database failures are logged but never break logout.
+    """
+    session = getattr(request, "session", None)
+    session_key = getattr(session, "session_key", None)
+    if not session_key:
+        return
+
+    from allauth.usersessions.models import UserSession  # noqa: PLC0415
+
+    try:
+        UserSession.objects.filter(session_key=session_key).delete()
+    except DatabaseError:
+        logger.exception(
+            "Failed to delete UserSession %s on logout",
+            session_key,
+        )
+
+
 def connect_signals():
     from allauth.account.models import EmailAddress  # noqa: PLC0415
 
@@ -178,4 +207,8 @@ def connect_signals():
         normalize_email_address,
         sender=EmailAddress,
         dispatch_uid="users.signals.normalize_email_address",
+    )
+    user_logged_out.connect(
+        delete_user_session_on_logout,
+        dispatch_uid="users.signals.delete_user_session_on_logout",
     )

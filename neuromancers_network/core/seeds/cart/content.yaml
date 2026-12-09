@@ -1,0 +1,13 @@
+blocks:
+  - type: header
+    text: Your cart
+  - type: text
+    text: |
+      Unpaid bookings appear below. Pay a single booking now, or filter by
+      currency to pay all unpaid bookings in that currency.
+  - type: feed
+    feed: unpaid-bookings
+  - type: action
+    action: bookings.checkout_all
+    button_text: Pay all bookings in this currency
+    audience: cart_currency_filtered

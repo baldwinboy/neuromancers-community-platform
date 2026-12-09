@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from django.conf import settings
 from django.core.checks import Error
 from django.core.checks import register
 from django.db import DatabaseError
@@ -16,7 +17,10 @@ SECRET_FIELDS = {
         "daily_api_key",
         "whereby_webhook_secret",
         "daily_webhook_secret",
+        "google_client_secret",
+        "microsoft_client_secret",
     ),
+    "CalendarConnection": ("access_token", "refresh_token", "public_feed_url"),
 }
 
 
@@ -24,11 +28,17 @@ SECRET_FIELDS = {
 def check_secret_decryption(app_configs, **kwargs):
     from neuromancers_network.core.crypto import SecretDecryptionError  # noqa: PLC0415
     from neuromancers_network.core.crypto import decrypt  # noqa: PLC0415
+    from neuromancers_network.core.models import CalendarConnection  # noqa: PLC0415
     from neuromancers_network.core.models import EmailSettings  # noqa: PLC0415
     from neuromancers_network.core.models import IntegrationSettings  # noqa: PLC0415
     from neuromancers_network.core.models import StripeSettings  # noqa: PLC0415
 
-    models = (StripeSettings, EmailSettings, IntegrationSettings)
+    models = (
+        StripeSettings,
+        EmailSettings,
+        IntegrationSettings,
+        CalendarConnection,
+    )
     errors = []
     for model in models:
         fields = SECRET_FIELDS[model.__name__]
@@ -54,3 +64,19 @@ def check_secret_decryption(app_configs, **kwargs):
                         ),
                     )
     return errors
+
+
+@register()
+def check_tailwind_jit_configuration(app_configs, **kwargs):
+    """The internal JIT endpoint must not be used without its token switch."""
+    api = getattr(settings, "TAILWIND_CSS_API", "")
+    token = getattr(settings, "TAILWIND_CSS_API_TOKEN", "")
+    if api and not token:
+        return [
+            Error(
+                "TAILWIND_CSS_API is set without TAILWIND_CSS_API_TOKEN; "
+                "DaisIE would use its browser-facing transport.",
+                id="core.E002",
+            ),
+        ]
+    return []

@@ -29,6 +29,11 @@ def _page_peer_user(page):
 def published_meetings(request=None, page=None):
     """Published meetings from eligible peers, scoped to a peer detail page."""
     queryset = search_meetings().filter(eligible_peer_q(prefix="peer__"))
+    queryset = queryset.select_related("peer").prefetch_related(  # type: ignore[misc]
+        "languages",
+        "countries",
+        "tags",
+    )
     peer_user = _page_peer_user(page)
     if peer_user is not None:
         queryset = queryset.filter(peer=peer_user)
@@ -57,7 +62,7 @@ def bookmarked_meetings(request=None, page=None):
     return (
         Meeting.objects.filter(bookmarks__user=user)
         .select_related("peer")
-        .prefetch_related("languages", "countries", "tags")
+        .prefetch_related("languages", "countries", "tags")  # type: ignore[misc]
         .distinct()
     )
 
@@ -283,15 +288,31 @@ def user_bookings(request=None, page=None):
     )
 
 
-def unpaid_bookings(request=None, page=None):
-    """The signed-in member's unpaid bookings (the cart feed)."""
-    user = getattr(request, "user", None)
+def unpaid_booking_queryset(user):
+    """Return the pending bookings owned by *user*, or an empty queryset."""
     if user is None or not getattr(user, "is_authenticated", False):
         return Booking.objects.none()
     return Booking.objects.filter(
         support_seeker=user,
         status=BookingStatus.PENDING,
-    ).select_related("meeting")
+    ).select_related("meeting", "meeting__peer")
+
+
+def unpaid_bookings(request=None, page=None):
+    """The signed-in member's unpaid bookings (the cart feed)."""
+    return unpaid_booking_queryset(getattr(request, "user", None))
+
+
+def unpaid_booking_currency_choices(request=None, page=None):
+    """Return the currencies present in the member's unpaid bookings."""
+    user = getattr(request, "user", None)
+    currencies = (
+        unpaid_booking_queryset(user)
+        .values_list("meeting__currency", flat=True)
+        .distinct()
+        .order_by("meeting__currency")
+    )
+    return [(currency, currency) for currency in currencies if currency]
 
 
 def host_requests(request=None, page=None):
@@ -374,6 +395,15 @@ def my_hidden_reviews(request=None, page=None):
 
 def review_stats(peer_user, *, viewer=None):
     """Public review/session aggregates for *peer_user*, honouring preferences."""
+    from django.core.cache import cache  # noqa: PLC0415
+
+    viewer_id = getattr(viewer, "pk", None)
+    peer_pk = getattr(peer_user, "pk", peer_user)
+    cache_key = f"meetings.review_stats:{peer_pk}:{viewer_id or 'anon'}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
     from django.db.models import Avg  # noqa: PLC0415
     from django.db.models import Count  # noqa: PLC0415
 
@@ -405,12 +435,15 @@ def review_stats(peer_user, *, viewer=None):
     }
 
     if profile is not None and not profile.show_sessions_count:
-        return {
+        result = {
             **stats,
             "sessions": None,
         }
+    else:
+        result = {
+            **stats,
+            "sessions": sessions,
+        }
 
-    return {
-        **stats,
-        "sessions": sessions,
-    }
+    cache.set(cache_key, result, 60)
+    return result

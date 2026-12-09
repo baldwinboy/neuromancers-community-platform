@@ -1,0 +1,23 @@
+{% load i18n wagtailcore_tags %}
+
+<footer class="daisyui-menu footer mx-auto w-full max-w-6xl px-4 p-10 {{ menu_design_css }} {{ menu_css }}"
+        {% if menu_design_style %}style="{{ menu_design_style }}"{% endif %}
+        {% if menu_theme %}data-theme="{{ menu_theme.name }}"{% endif %}>
+  {% if menu.branding %}
+    {% include_block menu.branding %}
+  {% endif %}
+  <div class="grid w-full grid-cols-1 gap-8 sm:grid-cols-3">
+    {% for item in menu_items %}
+      {% if item.block_type == "link_list" %}
+        {% include_block item %}
+      {% endif %}
+    {% endfor %}
+  </div>
+  <div class="mt-8 w-full">
+    {% for item in menu_items %}
+      {% if item.block_type != "link_list" %}
+        {% include_block item %}
+      {% endif %}
+    {% endfor %}
+  </div>
+</footer>

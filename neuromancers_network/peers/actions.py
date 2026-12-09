@@ -21,7 +21,6 @@ from neuromancers_network.payments.services import ensure_payment_profile
 from neuromancers_network.peers.models import PeerApplication
 from neuromancers_network.peers.models import PeerAvailability
 from neuromancers_network.peers.models.profile import PROVIDER_AGREEMENT_VERSION
-from neuromancers_network.peers.services import is_eligible_peer
 
 logger = logging.getLogger(__name__)
 
@@ -32,20 +31,6 @@ def _require_provider_agreement(user):
         message = "Accept the care provider agreement first"
         raise PermissionDenied(message)
     return profile
-
-
-def peers_apply(request, data):
-    user = require_authenticated(request)
-    if is_eligible_peer(user):
-        message = "Already an eligible peer"
-        raise PermissionDenied(message)
-    if PeerApplication.objects.filter(user=user).exists():
-        message = "Peer application already submitted"
-        raise PermissionDenied(message)
-
-    reason = data.get("reason", "") if hasattr(data, "get") else ""
-    PeerApplication.objects.create(user=user, reason=reason)
-    return redirect_back(request)
 
 
 def _onboarding_url(request, candidate, fallback):
@@ -244,4 +229,29 @@ def availability_delete(request, data):
         message = "You cannot manage this availability window"
         raise PermissionDenied(message)
     window.delete()
+    return redirect_back(request)
+
+
+def peer_answer_question(request, data):
+    """Answer the applicant's single open clarification question."""
+    user = require_authenticated(request)
+    application = PeerApplication.objects.filter(user=user).first()
+    if application is None:
+        msg = "You do not have a peer application."
+        raise PermissionDenied(msg)
+
+    question = application.questions.filter(answered_at__isnull=True).first()
+    if question is None:
+        msg = "There is no open question to answer."
+        raise PermissionDenied(msg)
+
+    try:
+        question.record_answer(
+            data.get("answer") or "",
+            answered_by=user,
+        )
+    except ValueError as exc:
+        raise PermissionDenied(str(exc)) from exc
+
+    messages.success(request, _("Your answer has been sent."))
     return redirect_back(request)

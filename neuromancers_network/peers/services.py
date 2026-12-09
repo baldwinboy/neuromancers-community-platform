@@ -165,11 +165,12 @@ def window_occurrences(
 
     occurrence_start = window.occurrence_starts_at or now
     occurrence_end = window.occurrence_ends_at or _add_months(occurrence_start, 12)
-    step = {
+    step_by_occurrence: dict[str, timedelta | None] = {
         AvailabilityOccurrence.DAILY: timedelta(days=1),
         AvailabilityOccurrence.WEEKLY: timedelta(weeks=1),
         AvailabilityOccurrence.MONTHLY: None,
-    }[window.occurrence]
+    }
+    step = step_by_occurrence[window.occurrence]
 
     current = occurrence_start
     count = 0

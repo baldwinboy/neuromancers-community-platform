@@ -1,5 +1,7 @@
+# syntax=docker/dockerfile:1
+
 # define an alias for the specific python version used in this file.
-FROM ghcr.io/astral-sh/uv:python3.14-bookworm-slim AS python
+FROM ghcr.io/astral-sh/uv:python3.14-bookworm-slim@sha256:7cf77f594be8042dab6daa9fe326f90962252268b4f120a7f5dccce4d947e6c1 AS python
 
 
 # Python build stage
@@ -56,9 +58,7 @@ RUN apt-get update && apt-get install --no-install-recommends -y \
 # copy python dependency wheels from python-build-stage
 COPY --from=python-build-stage /app /app
 
-COPY ./compose/local/docs/start /start-docs
-RUN sed -i 's/\r$//g' /start-docs
-RUN chmod +x /start-docs
+COPY --chmod=0755 ./compose/local/docs/start /start-docs
 
 ENV PATH="/app/.venv/bin:$PATH"
 

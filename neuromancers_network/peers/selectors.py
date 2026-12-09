@@ -15,6 +15,11 @@ def approved_peers(request=None, page=None):
     queryset = (
         search_peers().select_related("user").filter(eligible_peer_q(prefix="user__"))
     )
+    queryset = queryset.prefetch_related(  # type: ignore[misc]
+        "languages",
+        "countries",
+        "tags",
+    )
     return exclude_hidden(queryset, getattr(request, "user", None), owner_field="user")
 
 
@@ -28,7 +33,7 @@ def bookmarked_peers(request=None, page=None):
     return (
         PeerProfile.objects.filter(bookmarks__user=user)
         .select_related("user")
-        .prefetch_related("languages", "countries", "tags")
+        .prefetch_related("languages", "countries", "tags")  # type: ignore[misc]
         .distinct()
     )
 
@@ -111,3 +116,17 @@ def user_peer_application(request=None, page=None):
     if user is None or not getattr(user, "is_authenticated", False):
         return None
     return PeerApplication.objects.filter(user=user).first()
+
+
+def user_peer_application_questions(request=None, page=None):
+    """The signed-in member's clarification question chain."""
+    from neuromancers_network.peers.models import PeerApplicationQuestion  # noqa: PLC0415
+
+    user = getattr(request, "user", None)
+    if user is None or not getattr(user, "is_authenticated", False):
+        return PeerApplicationQuestion.objects.none()
+    return (
+        PeerApplicationQuestion.objects.filter(application__user=user)
+        .select_related("asked_by", "answered_by")
+        .order_by("asked_at", "pk")
+    )

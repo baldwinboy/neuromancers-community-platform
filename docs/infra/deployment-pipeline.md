@@ -84,7 +84,10 @@ reach the Docker or deploy jobs.
 | `changes` | Detects whether application or deployment files changed (`dorny/paths-filter`) |
 | `linter` | Runs pre-commit hooks (ruff, djlint, mypy, etc.) |
 | `migrations` | Checks for missing migrations, runs `migrate`, and runs the bootstrap and health endpoint tests |
-| `docker` | Builds and pushes immutable images to GitHub Container Registry on push when `build_and_deploy` is true |
+| `docker` | Builds and pushes immutable images from `docker-bake.hcl` to GitHub Container Registry on push when `build_and_deploy` is true |
+
+The bake file defines only the deployed targets: `django`, `postgres` and `go`.
+The legacy `docker-compose.production.yml` ingress stack has been retired.
 
 The full `pytest` suite is not run by CI yet; the health, readiness, and
 bootstrap contracts are covered by targeted tests in the `migrations` job.
@@ -116,7 +119,66 @@ image: ghcr.io/baldwinboy/neuromancers-network-postgres:${POSTGRES_TAG:?...}
 The branch tags remain for rollback compatibility, but they are not used by
 the deployment path.
 
+### Image hygiene (BLD-1..4)
+
+- Build graph: `docker-bake.hcl` with `django`, `postgres` and `go` targets.
+- Build context: 6.76 MB on the first full build; 51.93 kB after Docker caching.
+- Django image: 878 MB disk / 179 MB content.
+- Django run stage: 6 added layers (WORKDIR, user/directories, apt, bws, scripts, app).
+- Build time: 72.4 s cold, 33.6 s warm.
+- Runtime image: `collectstatic` and `compilemessages` run in the build stage with
+  `config.settings.build`; the runtime entrypoint waits for PostgreSQL with a
+  bounded 90-second bash TCP loop. No `wait-for-it` or `gettext` in the runtime
+  image.
+- Runtime `/app` contains only application code, dependencies, static assets and
+  seed sources.
+
 ---
+
+---
+
+## Image hygiene (BLD-5..7)
+
+Pinned production base and sidecar images:
+
+| Image | Pin |
+|---|---|
+| Python runtime | `python:3.14-slim-bookworm@sha256:3fe1a0b6c2d6b2ebb572906cdabeca75aeb558c0c17db5ffefbcf8094871c32b` |
+| uv | `ghcr.io/astral-sh/uv:python3.14-bookworm-slim@sha256:7cf77f594be8042dab6daa9fe326f90962252268b4f120a7f5dccce4d947e6c1` |
+| Bitwarden Secrets Manager | `ghcr.io/bitwarden/bws:2.1.0@sha256:3927158c53ac5a17d6cbe59fc3e1353e426f168bf246dbfe3668f6de5eaa107f` |
+| PostgreSQL | `docker.io/postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e` |
+| Redis | `docker.io/redis:8.12@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96` |
+| tsdproxy | `almeidapaulopt/tsdproxy:3.0.0-beta.4@sha256:2fb5f71a6571395c7bc0ef2d0762d25624d77c3d03c6749aa3b6ee219350eb81` |
+| Gatus | `ghcr.io/twin/gatus:stable@sha256:085ed63da963728965d00a3c78aa6167e3bf135218485b893201758e079e8415` |
+| Red Hat curl | `registry.access.redhat.com/hi/curl:8.23.0@sha256:cc0ede0d605222e7086a8267759246b7c9bdfea0336ea777b7d7faeb43226e8b` |
+| Red Hat Go | `registry.access.redhat.com/hi/go:1.27.4@sha256:a815db8caa85a05693b10f6f0bb16883960fd516074f3c060dde5dde20c92db1` |
+| Red Hat runtime | `registry.access.redhat.com/hi/core-runtime:2.43@sha256:33539044661f70521596967ee6581b12cc49c30c9f93bf5c52b622d2e9aa8b01` |
+
+The Go sidecar downloads two binaries directly. These pins are maintained by
+`.github/workflows/update-pinned-artifacts.yml` and must match in the local and
+production Dockerfiles.
+
+<!-- pinned-artifacts:start -->
+| Component | Version | SHA-256 |
+|---|---|---|
+| Tailwind CLI (linux-x64) | 4.3.5 | `e47695cee3f0d90623a91f3939b08bdee610eb5ad99340adff9d4145b284d6cc` |
+| Tailwind CLI (linux-arm64) | 4.3.5 | `ffcd0d21dbd7c605dc12743ff0c0b47debc963c86b399674084c1c8f2c96ecad` |
+| daisyUI plugin (`daisyui.mjs`) | 5.8.3 | `b1e758e7a719ca213ec51b2ebcc58678dd5b79a845b2853cb8a7426b53680762` |
+| daisyUI theme plugin (`daisyui-theme.mjs`) | 5.8.3 | `e3dc6a029c5e98dadb1eb108aa7559dfc6dbe35b0334677093ce044f93e3197c` |
+<!-- pinned-artifacts:end -->
+
+Red Hat `hi/python` is Python 3.11 only, so the project stays on Debian slim
+pinned by digest; the reason is documented rather than switching runtimes.
+
+Runtime hardening (BLD-6): Django, Celery, Go and Gatus run read-only with
+`cap_drop: ALL`, `no-new-privileges:true` and tmpfs for `/tmp` (and `/home/django`
+where Bitwarden runs). Postgres, Redis and tsdproxy are intentionally left
+writable where their entrypoints require it.
+
+Supply-chain gate (BLD-7): bake publishes provenance and SBOM attestations;
+CI records build time, image size and layer count; Trivy scans django/postgres/go;
+and deploy verifies registry manifest digests against `image-digests.json` before
+Ansible.
 
 ## Stage 2 — Continuous Deployment (CD)
 
@@ -195,14 +257,19 @@ The `deploy_application.yml` playbook:
 4. Creates the `neuromancers` project if missing.
 5. Creates or reuses the `neuromancers` environment.
 6. Creates or reuses the `neuromancers_network` application with
-   `build_pack: dockercompose` pointing at `docker-compose.coolify.yml`.
-7. PATCHes `git_branch` and `git_commit_sha`, and disables Coolify auto-deploy.
+   `build_pack: dockercompose` pointing at the environment Compose file:
+   `/docker-compose.coolify.production.yml` for production and
+   `/docker-compose.coolify.yml` for staging.
+7. PATCHes `git_branch`, `git_commit_sha`, `docker_compose_location`, and
+   disables Coolify auto-deploy.
 8. Pushes `BWS_ACCESS_TOKEN`, `DOCKER_TAG`, `POSTGRES_TAG`, `TS_APP_DOMAIN`,
-   `TS_PAAS_DOMAIN`, `TAILSCALE_TAG`, `TS_OAUTH_CLIENT_ID`, and
-   `TS_OAUTH_CLIENT_SECRET` as Coolify env vars.
+   `TS_PAAS_DOMAIN`, `TAILSCALE_TAG`, `TS_OAUTH_CLIENT_ID`,
+   `TS_OAUTH_CLIENT_SECRET` and `CANONICAL_DOMAIN` as Coolify env vars.
+   Production also receives `CLOUDFLARE_TUNNEL_TOKEN`.
 9. Triggers the deployment and asserts that Coolify returned a deployment UUID.
-10. Verifies the Coolify source SHA, running image tags, and `/api/health`
-    revision after deployment.
+10. Verifies the Coolify source SHA, Compose location, running image tags, and
+    `/api/health` revision after deployment. Production also asserts a running
+    `cloudflared` container, a registered tunnel connection, and public health.
 
 Coolify resolves the Compose file from `git_branch` (the branch head).
 `git_commit_sha` is the deployed source commit when set: Ansible converges the
@@ -217,20 +284,24 @@ control a deployment.
 
 Coolify runs on the Hetzner VPS behind Tailscale (not publicly
 accessible). It manages the Docker Compose stack defined in
-`docker-compose.coolify.yml`.
+`docker-compose.coolify.yml`. Production uses
+`docker-compose.coolify.production.yml`, which is a full copy plus the
+`cloudflared` service. CI fails if the files differ by anything else.
 
 ### Stack services
 
 | Service | Image | Function |
 |---------|-------|----------|
 | `tsdproxy` | `almeidapaulopt/tsdproxy:dev` | Tailscale proxy/VIP services for the stack |
+| `go` | `ghcr.io/baldwinboy/neuromancers-network-go:${DOCKER_TAG}` | Internal Tailwind CSS compiler; `/healthz` and container healthcheck |
 | `django` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | Gunicorn WSGI server on port 5000 |
 | `django-init` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | One-shot async bootstrap: migrations, superuser, and seeds; excluded from Coolify health |
-| `postgres` | `ghcr.io/baldwinboy/neuromancers-network-postgres:${POSTGRES_TAG}` | PostgreSQL 18 |
-| `redis` | `docker.io/redis:8.8` | Message broker / cache |
-| `celeryworker` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | Celery async task worker |
+| `postgres` | `ghcr.io/baldwinboy/neuromancers-network-postgres:${POSTGRES_TAG}` | PostgreSQL 19 |
+| `redis` | `docker.io/redis:8.12` | Message broker / cache |
+| `celeryworker` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | Celery async task worker; joins `go_internal` for snapshot freezes |
 | `celerybeat` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | Celery periodic task scheduler |
 | `gatus` | `ghcr.io/twin/gatus:stable` | Uptime monitoring, status page and alerts |
+| `cloudflared` | `cloudflare/cloudflared:2026.12.0` | Production-only Cloudflare Tunnel connector; no published ports |
 
 `django-init` is a one-time Compose service with `exclude_from_hc: true`. It
 starts alongside `django`, not before it. A slow or failed init does not block
@@ -244,11 +315,14 @@ ignored for Docker Compose applications.
 
 ### Runtime secret resolution
 
-Ansible pushes only `BWS_ACCESS_TOKEN`, `DOCKER_TAG`, `POSTGRES_TAG`,
+Ansible pushes `BWS_ACCESS_TOKEN`, `DOCKER_TAG`, `POSTGRES_TAG`,
 `TS_APP_DOMAIN`, `TS_PAAS_DOMAIN`, `TAILSCALE_TAG`, `TS_OAUTH_CLIENT_ID`,
-and `TS_OAUTH_CLIENT_SECRET` to Coolify.
+`TS_OAUTH_CLIENT_SECRET` and `CANONICAL_DOMAIN` to Coolify. Production also
+receives `CLOUDFLARE_TUNNEL_TOKEN`.
 All other runtime secrets must be **manually added** to the Coolify
-application by a developer after first creation.
+application by a developer after first creation. The entrypoint re-execs under
+`bws run`, so Bitwarden values override inherited values; `CANONICAL_DOMAIN` is
+preserved explicitly from Coolify so staging uses `tailscale_app_domain`.
 
 See [Operator Guide — First deployment](operator-guide.md#first-deployment)
 for the manual setup procedure.
@@ -265,13 +339,13 @@ Both the `django` and `django-init` services use the same entrypoint:
 
 1. Inject Bitwarden secrets via `bws run`.
 2. Set `DATABASE_URL` from `POSTGRES_*` env vars.
-3. Wait for PostgreSQL with `wait-for-it`.
+3. Wait for PostgreSQL with a bounded 90-second shell TCP wait.
 4. Execute the service command.
 
 Web — `django`, command `/start`:
 
-1. `manage.py collectstatic --noinput`
-2. `gunicorn config.wsgi`
+1. Gunicorn `config.wsgi`; static assets and compiled translations are baked
+   into the image during the build stage.
 
 Init — `django-init`, command `/start-init`, one-shot:
 

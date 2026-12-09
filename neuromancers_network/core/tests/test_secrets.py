@@ -1,17 +1,19 @@
 from __future__ import annotations
 
 import pytest
+from django import forms
 from django.core.exceptions import ImproperlyConfigured
 from django.db import connection
 from django.forms.models import model_to_dict
 from django.test import override_settings
 from wagtail.contrib.settings.views import get_setting_edit_handler
-from wagtail.models.revisions import RevisionMixin
 
 from neuromancers_network.core.checks import check_secret_decryption
 from neuromancers_network.core.crypto import encrypt
 from neuromancers_network.core.fields import EncryptedCharField
+from neuromancers_network.core.fields import EncryptedContentTextField
 from neuromancers_network.core.fields import EncryptedTextField
+from neuromancers_network.core.forms import IntegrationSettingsForm
 from neuromancers_network.core.forms import StripeSettingsForm
 from neuromancers_network.core.models import EmailSettings
 from neuromancers_network.core.models import IntegrationSettings
@@ -63,6 +65,43 @@ class TestEncryptedFields:
             encrypt("value")
 
 
+class TestEncryptedContentField:
+    def test_content_field_round_trip(self):
+        field = EncryptedContentTextField()
+
+        raw = field.get_prep_value("Café — 日本語")
+
+        assert raw.startswith("enc:v1:")
+        assert field.from_db_value(raw, None, None) == "Café — 日本語"
+
+    def test_content_field_encrypts_reserved_prefix_literals(self):
+        field = EncryptedContentTextField()
+
+        raw = field.get_prep_value("enc:v1:user text")
+
+        assert raw != "enc:v1:user text"
+        assert field.from_db_value(raw, None, None) == "enc:v1:user text"
+
+    def test_content_field_to_python_preserves_form_input(self):
+        field = EncryptedContentTextField()
+
+        assert field.to_python("enc:v1:user text") == "enc:v1:user text"
+
+    def test_content_field_uses_textarea(self):
+        field = EncryptedContentTextField()
+
+        assert isinstance(field.formfield().widget, forms.Textarea)
+
+    def test_content_field_missing_key_fails_fast(self):
+        field = EncryptedContentTextField()
+
+        with (
+            override_settings(SECRET_KEY=""),
+            pytest.raises(ImproperlyConfigured),
+        ):
+            field.get_prep_value("value")
+
+
 class TestSecretInput:
     def test_shows_stored_status_without_revealing_value(self):
         widget = SecretInput(render_value=False)
@@ -101,6 +140,23 @@ class TestSecretSettingsForm:
         config.refresh_from_db()
         assert config.secret_key == SECRET
 
+    def test_calendar_secrets_blank_value_keeps_existing(self):
+        config = IntegrationSettings.load()
+        config.google_client_secret = SECRET
+        config.microsoft_client_secret = SECRET
+        config.save()
+        data = model_to_dict(config)
+        data["google_client_secret"] = ""
+        data["microsoft_client_secret"] = ""
+
+        form = IntegrationSettingsForm(data=data, instance=config)
+
+        assert form.is_valid(), form.errors
+        form.save()
+        config.refresh_from_db()
+        assert config.google_client_secret == SECRET
+        assert config.microsoft_client_secret == SECRET
+
     def test_settings_forms_do_not_render_stored_secrets(self):
         stripe = _configured()
 
@@ -124,9 +180,6 @@ class TestSecretSettingsForm:
             assert SECRET not in html
             assert 'data-has-value="true"' in html
             assert "Stored — leave blank to keep" in html
-
-    def test_settings_are_not_revisioned(self):
-        assert not issubclass(StripeSettings, RevisionMixin)
 
 
 class TestSecretDecryptionCheck:

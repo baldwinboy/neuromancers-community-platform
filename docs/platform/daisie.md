@@ -46,9 +46,28 @@ Project overrides live under `neuromancers_network/templates/` (for example
 `core/templates/`. Prefer overriding or extending daisIE templates over copying
 large block trees.
 
+## Runtime CSS
+
+Tailwind is compiled on the server, not in the visitor's browser:
+
+- `TailwindCSSMiddleware` is replaced by
+  `neuromancers_network.core.css_jit.JITCSSMiddleware`.
+- The middleware extracts the page's classes, stores the input in the DaisIE
+  artifact cache, and returns a `poll` or `fetch` config to
+  `wagtail_daisIE/js/tailwind_jit.js`.
+- Compilation runs through the Go sidecar's internal `POST /compile` endpoint.
+  A `cache.add` lock serializes compiles for the same token; the Go service
+  also caps concurrent Tailwind processes with `COMPILE_CONCURRENCY`.
+- The browser emits `daisie:tailwind-ready` after injecting the stylesheet.
+  The project's base template keeps a loader visible until that event (or a
+  bounded timeout/error) fires.
+
+Local Compose uses `TAILWIND_CSS_API=http://go:6060/compile`; no mkcert
+certificate or browser-reachable WebSocket endpoint is required.
+
 ## Version and migrations
 
-The project pins `wagtail-daisIE==3.5.0`. That release serialises blocks by
+The project pins `wagtail-daisIE==5.0.0`. That release serialises blocks by
 registry key rather than a frozen tree; existing data is unchanged, but new
 block additions still require `makemigrations` for the affected apps. See the
 [upstream docs](https://github.com/baldwinboy/wagtail-daisIE) for details.

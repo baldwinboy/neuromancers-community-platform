@@ -7,9 +7,14 @@ runner. These helpers keep the per-app handlers small.
 
 from __future__ import annotations
 
+from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.http import HttpResponseRedirect
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.translation import gettext_lazy as _
+
+from neuromancers_network.core.audit import record_audit
 
 
 def require_authenticated(request):
@@ -56,16 +61,21 @@ def redirect_back(request) -> HttpResponseRedirect:
 
 def calendar_revoke_token(request, data):
     """Deactivate the signed-in member's read-only calendar feed token."""
-    from neuromancers_network.core.audience import can_revoke_calendar_feed  # noqa: PLC0415
+    from neuromancers_network.core.models import CalendarFeedToken  # noqa: PLC0415
 
     user = require_authenticated(request)
-    if not can_revoke_calendar_feed(request):
-        message = "No active calendar feed to revoke"
-        raise PermissionDenied(message)
-    token = getattr(user, "calendar_feed_token", None)
-    if token is not None and token.is_active:
-        token.is_active = False
-        token.save(update_fields=["is_active", "updated_at"])
+    with transaction.atomic():
+        token = CalendarFeedToken.objects.select_for_update().filter(user=user).first()
+        if token is not None and token.is_active:
+            token.is_active = False
+            token.save(update_fields=["is_active", "updated_at"])
+        record_audit(
+            action="calendar.feed.revoke",
+            actor=user,
+            user=user,
+            request=request,
+        )
+    messages.success(request, _("Your calendar feed has been disconnected."))
     return redirect_back(request)
 
 
@@ -73,17 +83,21 @@ def calendar_rotate_token(request, data):
     """Issue a fresh calendar feed token for the signed-in member."""
     import uuid  # noqa: PLC0415
 
-    from neuromancers_network.core.audience import can_rotate_calendar_feed  # noqa: PLC0415
     from neuromancers_network.core.models import CalendarFeedToken  # noqa: PLC0415
 
     user = require_authenticated(request)
-    if not can_rotate_calendar_feed(request):
-        message = "Calendar feeds are not available"
-        raise PermissionDenied(message)
-    token = getattr(user, "calendar_feed_token", None)
-    if token is None:
-        token = CalendarFeedToken(user=user)
-    token.token = uuid.uuid4()
-    token.is_active = True
-    token.save()
+    with transaction.atomic():
+        token, _created = CalendarFeedToken.objects.select_for_update().get_or_create(
+            user=user,
+        )
+        token.token = uuid.uuid4()
+        token.is_active = True
+        token.save(update_fields=["token", "is_active", "updated_at"])
+        record_audit(
+            action="calendar.feed.rotate",
+            actor=user,
+            user=user,
+            request=request,
+        )
+    messages.success(request, _("Your calendar feed link has been rotated."))
     return redirect_back(request)

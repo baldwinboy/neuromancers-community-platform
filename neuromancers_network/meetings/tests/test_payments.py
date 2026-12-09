@@ -588,6 +588,75 @@ class TestMultiPeerCart:
         assert first.stripe_checkout_session_id == ""
         assert second.stripe_checkout_session_id == ""
 
+    def test_checkout_accepts_a_feed_target(self):
+        from neuromancers_network.meetings.actions import bookings_checkout  # noqa: PLC0415
+
+        seeker = UserFactory()
+        booking = self._booking(make_connected_peer(), seeker=seeker)
+
+        request = RequestFactory().post("/", {"target": booking.pk})
+        request.user = seeker
+
+        with patch.object(
+            Booking,
+            "create_checkout_session",
+            return_value="https://checkout",
+        ):
+            response = bookings_checkout(request, request.POST)
+
+        assert response.status_code == HTTPStatus.FOUND
+        assert response["Location"] == "https://checkout"
+
+    def test_checkout_all_pays_the_filtered_currency(self):
+        from django.contrib.messages.middleware import MessageMiddleware  # noqa: PLC0415
+        from django.contrib.sessions.middleware import SessionMiddleware  # noqa: PLC0415
+
+        from neuromancers_network.meetings.actions import bookings_checkout_all  # noqa: PLC0415
+
+        seeker = UserFactory()
+        peer = make_connected_peer()
+        first = self._booking(peer, title="First", seeker=seeker)
+        second = self._booking(peer, title="Second", seeker=seeker)
+
+        request = RequestFactory().post("/")
+        SessionMiddleware(lambda r: None).process_request(request)
+        MessageMiddleware(lambda r: None).process_request(request)
+        request.META["HTTP_REFERER"] = "/cart/?filter_currency=GBP"
+        request.user = seeker
+
+        with patch(
+            "neuromancers_network.meetings.actions."
+            "create_checkout_session_for_bookings",
+            return_value="https://checkout",
+        ) as checkout:
+            response = bookings_checkout_all(request, request.POST)
+
+        assert response.status_code == HTTPStatus.FOUND
+        assert response["Location"] == "https://checkout"
+        paid = {booking.pk for booking in checkout.call_args.args[0]}
+        assert paid == {first.pk, second.pk}
+
+    def test_checkout_all_without_a_currency_filter_shows_a_message(self):
+        from django.contrib.messages import get_messages  # noqa: PLC0415
+        from django.contrib.messages.middleware import MessageMiddleware  # noqa: PLC0415
+        from django.contrib.sessions.middleware import SessionMiddleware  # noqa: PLC0415
+
+        from neuromancers_network.meetings.actions import bookings_checkout_all  # noqa: PLC0415
+
+        seeker = UserFactory()
+        request = RequestFactory().post("/")
+        SessionMiddleware(lambda r: None).process_request(request)
+        MessageMiddleware(lambda r: None).process_request(request)
+        request.user = seeker
+
+        response = bookings_checkout_all(request, request.POST)
+
+        assert response.status_code == HTTPStatus.FOUND
+        assert any(
+            "Filter the cart by currency" in str(message)
+            for message in get_messages(request)
+        )
+
     def test_service_rejects_mixed_currency(self):
         from neuromancers_network.meetings.models.booking import (  # noqa: PLC0415
             create_checkout_session_for_bookings,

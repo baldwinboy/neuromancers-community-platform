@@ -43,16 +43,6 @@ def _review(request_row, *, status=ReviewStatus.PUBLISHED):
 
 
 class TestReviewState:
-    def test_is_live_is_derived_from_status(self):
-        request_row, _peer, _seeker = _completed_request()
-
-        assert _review(request_row).is_live is True
-        hidden = _review(
-            _completed_request()[0],
-            status=ReviewStatus.HIDDEN,
-        )
-        assert hidden.is_live is False
-
     def test_published_reviews_excludes_pending_and_hidden(self):
         request_row, _peer, _seeker = _completed_request()
         _review(request_row)

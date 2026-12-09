@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+import logging
+
 from django.db import DatabaseError
+from django.db import models
+from django.utils.translation import gettext_lazy as _
+
+logger = logging.getLogger(__name__)
 
 #: Event types that are always delivered, regardless of opt-out settings.
 TRANSACTIONAL_EVENT_TYPES = frozenset(
@@ -34,7 +40,14 @@ TRANSACTIONAL_EVENT_TYPES = frozenset(
 )
 
 
-def _notification_policy() -> tuple[set[str], set[str]]:
+class NotificationChannel(models.TextChoices):
+    """A delivery channel a notification can use."""
+
+    WEBSITE = "website", _("Website")
+    EMAIL = "email", _("Email")
+
+
+def notification_policy() -> tuple[set[str], set[str]]:
     """Return (transactional, default_disabled) for the current policy."""
     transactional = set(TRANSACTIONAL_EVENT_TYPES)
     default_disabled: set[str] = set()
@@ -45,20 +58,23 @@ def _notification_policy() -> tuple[set[str], set[str]]:
         transactional |= set(settings_obj.transactional_events or [])
         default_disabled = set(settings_obj.default_disabled_event_types or [])
     except DatabaseError:
-        pass
+        logger.debug(
+            "Notification settings unavailable; using built-in policy.",
+            exc_info=True,
+        )
     return transactional, default_disabled
 
 
 def effective_transactional_event_types() -> set[str]:
     """The fixed transactional events plus admin-added transactional events."""
-    return _notification_policy()[0]
+    return notification_policy()[0]
 
 
-def member_optout_choices():
+def member_optout_choices(*, policy=None):
     """Event choices a member can actually opt out of."""
     from neuromancers_network.inbox.models import NotificationEventType  # noqa: PLC0415
 
-    transactional = effective_transactional_event_types()
+    transactional, _default_disabled = policy or notification_policy()
     return [
         (value, label)
         for value, label in NotificationEventType.choices
@@ -66,23 +82,53 @@ def member_optout_choices():
     ]
 
 
-def should_notify(user, event_type: str) -> bool:
-    """Whether *user* should receive a notification for *event_type*.
+def default_channels(event_type: str, policy) -> set[NotificationChannel]:
+    """Return the admin-default channels when no member preference exists."""
+    _transactional, default_disabled = policy
+    if event_type in default_disabled:
+        return set()
+    return {NotificationChannel.WEBSITE, NotificationChannel.EMAIL}
 
-    Transactional events are always delivered. Otherwise a member's personal
-    opt-out list wins, falling back to the admin default disabled list.
+
+def channels_for(
+    user,
+    event_type: str,
+    *,
+    policy=None,
+) -> set[NotificationChannel]:
+    """Return the channels enabled for *user* and *event_type*.
+
+    Order matters: authentication, transactional events, explicit member
+    preferences, then admin defaults.
     """
     if user is None or not getattr(user, "is_authenticated", False):
-        return False
+        return set()
 
-    transactional, default_disabled = _notification_policy()
+    transactional, default_disabled = policy or notification_policy()
     if event_type in transactional:
-        return True
+        return {NotificationChannel.WEBSITE, NotificationChannel.EMAIL}
 
     preference = getattr(user, "notification_preference", None)
-    if preference is not None and event_type in set(
-        preference.disabled_event_types or [],
-    ):
-        return False
+    explicit = preference.explicit_channels(event_type) if preference else None
+    if explicit is not None:
+        return {
+            channel
+            for channel, key in (
+                (NotificationChannel.WEBSITE, "website"),
+                (NotificationChannel.EMAIL, "email"),
+            )
+            if explicit[key]
+        }
 
-    return event_type not in default_disabled
+    if event_type in default_disabled:
+        return set()
+    return {NotificationChannel.WEBSITE, NotificationChannel.EMAIL}
+
+
+def should_notify(
+    user,
+    event_type: str,
+    channel: NotificationChannel = NotificationChannel.WEBSITE,
+) -> bool:
+    """Whether *user* should receive *event_type* on *channel*."""
+    return channel in channels_for(user, event_type)

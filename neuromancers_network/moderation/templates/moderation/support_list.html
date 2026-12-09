@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+
+{% block title %}Support tickets{% endblock title %}
+{% block content %}
+  <h1>Support tickets</h1>
+  <div id="daisie-feed-support-tickets" data-daisie-feed>
+    {% include "wagtail_daisIE/blocks/data/feed_body.html" with block_id="support-tickets" empty_message=empty_message %}
+  </div>
+{% endblock content %}

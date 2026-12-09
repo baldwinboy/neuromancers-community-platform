@@ -18,6 +18,7 @@ from django.utils.cache import patch_vary_headers
 from django.utils.translation import get_language_from_path
 from django.utils.translation import get_language_from_request
 
+from .bootstrap_page import read_snapshot
 from .bootstrap_state import current_status
 from .i18n import available_language_choices
 from .i18n import get_localization
@@ -32,7 +33,7 @@ class LocalizationMiddleware:
 
     def __call__(self, request):
         data = get_localization()
-        choices = available_language_choices()
+        choices = available_language_choices(data)
         offered = [code for code, _name in choices]
         request.localization = data
         request.available_languages = choices
@@ -98,8 +99,9 @@ class ConsentVaryMiddleware:
 class BootstrapGateMiddleware:
     """Return 503 until the production bootstrap has completed."""
 
-    EXEMPT_PATHS = frozenset({"/api/health", "/api/ready"})
+    EXEMPT_PATHS = frozenset({"/api/health", "/api/ready", "/favicon.ico"})
     EXEMPT_PREFIXES = ("/static/", "/media/")
+    PLAIN_TEXT_BODY = "Service temporarily unavailable during deployment.\n"
 
     def __init__(
         self,
@@ -115,11 +117,20 @@ class BootstrapGateMiddleware:
         if current_status().serving_allowed:
             return self.get_response(request)
 
-        response = HttpResponse(
-            "Service temporarily unavailable during deployment.\n",
-            status=503,
-            content_type="text/plain; charset=utf-8",
-        )
+        snapshot = read_snapshot()
+        if snapshot is None:
+            response = HttpResponse(
+                self.PLAIN_TEXT_BODY,
+                status=503,
+                content_type="text/plain; charset=utf-8",
+            )
+        else:
+            response = HttpResponse(
+                snapshot,
+                status=503,
+                content_type="text/html; charset=utf-8",
+            )
+
         response["Retry-After"] = "30"
         response["Cache-Control"] = "no-store"
         return response

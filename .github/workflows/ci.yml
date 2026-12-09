@@ -39,6 +39,7 @@ jobs:
           base: ${{ github.ref }}
           filters: |
             build_and_deploy:
+              - 'go/**'
               - 'neuromancers_network/**'
               - 'config/**'
               - 'locale/**'
@@ -53,10 +54,11 @@ jobs:
               - 'package.json'
               - 'package-lock.json'
               - 'compose/production/**'
-              - 'docker-compose.production.yml'
+              - 'docker-bake.hcl'
               - '.dockerignore'
               - 'infra/**'
               - 'docker-compose.coolify.yml'
+              - 'docker-compose.coolify.production.yml'
 
   linter:
     runs-on: ubuntu-latest
@@ -74,11 +76,33 @@ jobs:
       - name: Run pre-commit
         uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
 
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Guard Compose drift
+        shell: bash
+        env:
+          DOCKER_TAG: deadbeef
+          POSTGRES_TAG: postgres-deadbeef
+          CLOUDFLARE_TUNNEL_TOKEN: dummy
+        run: |
+          set -euo pipefail
+          docker compose -f docker-compose.coolify.yml config --format json \
+            | jq -S . > /tmp/base.json
+          docker compose -f docker-compose.coolify.production.yml config --format json \
+            | jq -S 'del(.services.cloudflared)' > /tmp/prod.json
+          diff -u /tmp/base.json /tmp/prod.json
+
   migrations:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:18
+        image: postgres:19
         env:
           POSTGRES_DB: neuromancers_network
           POSTGRES_USER: debug
@@ -100,7 +124,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
 
       - name: Install dependencies
         run: uv sync --dev
@@ -128,6 +152,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      attestations: write
+      id-token: write
 
     steps:
       - name: Checkout
@@ -146,18 +172,23 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Record build start
+        id: build-start
+        run: echo "start=$(date +%s)" >> "$GITHUB_OUTPUT"
+
       - name: Build and push Docker image
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
         with:
           push: true
-          files: docker-compose.production.yml
-          targets: django,postgres
+          files: docker-bake.hcl
+          metadata-file: bake-metadata.json
+          targets: django,postgres,go
           set: |
             django.args.GIT_COMMIT_SHA=${{ github.sha }}
             django.tags=ghcr.io/${{ github.repository_owner }}/neuromancers-network:${{ github.sha }}
@@ -165,3 +196,89 @@ jobs:
             postgres.tags=ghcr.io/${{ github.repository_owner }}/neuromancers-network-postgres:${{ steps.image-meta.outputs.postgres_tag }}
             postgres.tags=ghcr.io/${{ github.repository_owner }}/neuromancers-network-postgres:${{ github.sha }}
             postgres.tags=ghcr.io/${{ github.repository_owner }}/neuromancers-network-postgres:${{ github.ref_name == 'main' && 'latest' || 'staging' }}
+            go.tags=ghcr.io/${{ github.repository_owner }}/neuromancers-network-go:${{ github.sha }}
+            go.tags=ghcr.io/${{ github.repository_owner }}/neuromancers-network-go:${{ github.ref_name == 'main' && 'latest' || 'staging' }}
+
+      - name: Record image digests
+        run: |
+          set -euo pipefail
+          jq -n \
+            --arg django "$(jq -r '.django["containerimage.digest"]' bake-metadata.json)" \
+            --arg postgres "$(jq -r '.postgres["containerimage.digest"]' bake-metadata.json)" \
+            --arg go "$(jq -r '.go["containerimage.digest"]' bake-metadata.json)" \
+            '{django:$django,postgres:$postgres,go:$go}' > image-digests.json
+          cat image-digests.json
+
+      - name: Upload image digests
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-digests-${{ github.sha }}
+          path: image-digests.json
+          retention-days: 7
+
+      - name: Report image size and layer count
+        run: |
+          set -euo pipefail
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          refs=(
+            "django:ghcr.io/${owner}/neuromancers-network:${GITHUB_SHA}"
+            "postgres:ghcr.io/${owner}/neuromancers-network-postgres:${{ steps.image-meta.outputs.postgres_tag }}"
+            "go:ghcr.io/${owner}/neuromancers-network-go:${GITHUB_SHA}"
+          )
+          {
+            echo "## Image metrics"
+            echo
+            echo "| Image | Size | Layers |"
+            echo "|---|---:|---:|"
+            for spec in "${refs[@]}"; do
+              name="${spec%%:*}"
+              ref="${spec#*:}"
+              docker pull "$ref"
+              size="$(docker image inspect --format '{{.Size}}' "$ref")"
+              layers="$(docker history --format '{{.ID}}' "$ref" | wc -l)"
+              echo "| ${name} | ${size} bytes | ${layers} |"
+            done
+            echo
+            duration=$(( $(date +%s) - ${{ steps.build-start.outputs.start }} ))
+            echo "Build duration: ${duration}s"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Scan images with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/neuromancers-network:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: false
+
+      - name: Scan postgres image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/neuromancers-network-postgres:${{ steps.image-meta.outputs.postgres_tag }}
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: false
+
+      - name: Scan go image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/neuromancers-network-go:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: false
+
+      - name: Verify SBOM and provenance attestations
+        run: |
+          set -euo pipefail
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          refs=(
+            "ghcr.io/${owner}/neuromancers-network:${GITHUB_SHA}"
+            "ghcr.io/${owner}/neuromancers-network-postgres:${{ steps.image-meta.outputs.postgres_tag }}"
+            "ghcr.io/${owner}/neuromancers-network-go:${GITHUB_SHA}"
+          )
+          for ref in "${refs[@]}"; do
+            if ! docker buildx imagetools inspect "$ref" | grep -q 'Attestations:'; then
+              echo "::error::Missing SBOM/provenance attestation for ${ref}"
+              exit 1
+            fi
+          done

@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="{{ page.locale.language_code|default:'en' }}"
+      {% if theme %}data-theme="{{ theme.name }}"{% endif %}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{ page.title }}</title>
+    <!--BOOTSTRAP_CSS-->
+  </head>
+  <body>
+    <main>
+      {% include "core/includes/service_status_body.html" with blocks=snapshot_blocks %}
+    </main>
+  </body>
+</html>

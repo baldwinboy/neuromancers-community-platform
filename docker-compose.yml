@@ -4,6 +4,26 @@ volumes:
   neuromancers_network_local_redis_data: {}
 
 services:
+  go:
+    build:
+      context: ./compose/local/go
+      dockerfile: ./Dockerfile
+      additional_contexts:
+        - src=./go/tailwind
+    image: neuromancers_network_local_go
+    pull_policy: build
+    container_name: neuromancers_network_local_go
+    environment:
+      COMPILE_CONCURRENCY: "2"
+      TAILWIND_CSS_API_TOKEN: internal
+    healthcheck:
+      test: ["CMD", "/app", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    ports:
+      - "127.0.0.1:6060:6060"
   django: &django
     build:
       context: .
@@ -31,7 +51,7 @@ services:
     image: neuromancers_network_local_postgres
     container_name: neuromancers_network_local_postgres
     volumes:
-      - neuromancers_network_local_postgres_data:/var/lib/postgresql/18/docker
+      - neuromancers_network_local_postgres_data:/var/lib/postgresql/19/docker
       - neuromancers_network_local_postgres_data_backups:/backups
     env_file:
       - ./.envs/.local/.postgres
@@ -43,7 +63,7 @@ services:
       - "8025:8025"
 
   redis:
-    image: docker.io/redis:8.8
+    image: docker.io/redis:8.12
     container_name: neuromancers_network_local_redis
     volumes:
       - neuromancers_network_local_redis_data:/data

@@ -1,3 +1,8 @@
+# ruff: noqa: PLC0415
+from __future__ import annotations
+
+import logging
+
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -5,11 +10,34 @@ from django.utils.translation import gettext_lazy as _
 from taggit.managers import TaggableManager
 from wagtail.search import index
 
+from neuromancers_network.core.audit import record_audit
 from neuromancers_network.core.models import Timestamped
 
 from .tag import PeerProfileTag
 
+logger = logging.getLogger(__name__)
+
 PROVIDER_AGREEMENT_VERSION = "1"
+
+
+def _audit_peer_status(profile, action: str, actor, *, reason: str = "") -> None:
+    """Record a Peer/Verified status transition in the account audit trail."""
+    try:
+        record_audit(
+            action=action,
+            actor=actor,
+            user=profile.user,
+            event_type=action,
+            changes={
+                "peer_profile_id": profile.pk,
+                "is_approved": profile.is_approved,
+                "is_verified": profile.is_verified,
+            },
+            reason=reason,
+        )
+    except Exception:
+        # The status change already committed; a failed audit must not undo it.
+        logger.exception("Failed to audit %s for peer profile %s", action, profile.pk)
 
 
 class PeerProfile(index.Indexed, Timestamped):  # type: ignore[django-manager-missing]
@@ -135,6 +163,42 @@ class PeerProfile(index.Indexed, Timestamped):  # type: ignore[django-manager-mi
                     ]
         super().save(*args, **kwargs)
 
+    def approve(self, reviewer=None):
+        """Grant Peer status directly from the Peer list (not via an application)."""
+        if self.is_approved:
+            return False
+        self.is_approved = True
+        self.approved_by = reviewer
+        self.approved_at = timezone.now()
+        self.save(
+            update_fields=[
+                "is_approved",
+                "approved_by",
+                "approved_at",
+                "updated_at",
+            ],
+        )
+        _audit_peer_status(self, "peer_profile.granted", reviewer)
+        return True
+
+    def revoke_peer_status(self, reviewer=None, *, reason: str = "") -> bool:
+        """Remove Peer status; the member's meetings drop out of eligibility."""
+        if not self.is_approved:
+            return False
+        self.is_approved = False
+        self.approved_by = reviewer
+        self.approved_at = timezone.now()
+        self.save(
+            update_fields=[
+                "is_approved",
+                "approved_by",
+                "approved_at",
+                "updated_at",
+            ],
+        )
+        _audit_peer_status(self, "peer_profile.revoked", reviewer, reason=reason)
+        return True
+
     def verify(self, reviewer=None):
         self.is_verified = True
         self.verified_by = reviewer
@@ -147,6 +211,7 @@ class PeerProfile(index.Indexed, Timestamped):  # type: ignore[django-manager-mi
                 "updated_at",
             ],
         )
+        _audit_peer_status(self, "peer_profile.verified", reviewer)
 
     def unverify(self, reviewer=None):
         self.is_verified = False
@@ -160,6 +225,7 @@ class PeerProfile(index.Indexed, Timestamped):  # type: ignore[django-manager-mi
                 "updated_at",
             ],
         )
+        _audit_peer_status(self, "peer_profile.unverified", reviewer)
 
     @property
     def display_title(self) -> str:
@@ -178,10 +244,10 @@ class PeerProfile(index.Indexed, Timestamped):  # type: ignore[django-manager-mi
         return self.provider_agreement_accepted_at is not None
 
     def get_absolute_url(self) -> str:
-        from django.contrib.contenttypes.models import ContentType  # noqa: PLC0415
+        from django.contrib.contenttypes.models import ContentType
 
-        from neuromancers_network.core.models.pages import PeerIndexPage  # noqa: PLC0415
-        from neuromancers_network.core.models.pages import PeerProfileDetailPage  # noqa: PLC0415
+        from neuromancers_network.core.models.pages import PeerIndexPage
+        from neuromancers_network.core.models.pages import PeerProfileDetailPage
 
         page = PeerProfileDetailPage.objects.filter(
             source_content_type=ContentType.objects.get_for_model(type(self)),

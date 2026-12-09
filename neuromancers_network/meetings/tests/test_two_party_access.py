@@ -176,7 +176,7 @@ class TestTwoPartyDetailPages:
 
 
 class TestModelFeedPageScope:
-    def test_hidden_page_input_is_emitted_for_model_feeds(self):
+    def test_feed_form_uses_source_page_for_model_feeds(self):
         home = _home()
         request = _request(UserFactory())
         html = render_to_string(
@@ -198,9 +198,15 @@ class TestModelFeedPageScope:
                 "has_more": False,
                 "layout": "list",
                 "layout_container_css": "",
+                "layout_token": "",
+                "source_page_pk": home.pk,
                 "submit_css": "",
             },
             request=request,
         )
 
-        assert f'name="page" value="{home.pk}"' in html
+        assert 'name="offset"' not in html
+        assert 'name="limit"' not in html
+        assert 'name="page"' not in html
+        assert f'"source_page": "{home.pk}"' in html
+        assert '"layout_token": ""' in html

@@ -18,6 +18,7 @@ from django.core.files.base import ContentFile
 from django.urls import reverse
 from django.utils import timezone
 
+from neuromancers_network.core.utils import absolute_url
 from neuromancers_network.inbox.events import emit
 
 from .models import DataExportRequest
@@ -72,6 +73,23 @@ BOOKING_FIELDS = [
 ]
 REVIEW_FIELDS = ["id", "meeting_request_id", "rating", "comment", "created_at"]
 NOTIFICATION_FIELDS = ["id", "event_type", "title", "created_at"]
+CALENDAR_CONNECTION_FIELDS = [
+    "id",
+    "provider",
+    "status",
+    "last_synced_at",
+    "created_at",
+]
+CALENDAR_CONFLICT_FIELDS = [
+    "id",
+    "meeting_request_id",
+    "status",
+    "overlap_start",
+    "overlap_end",
+    "notified_at",
+    "resolved_at",
+    "created_at",
+]
 
 #: ``(filename, related manager, fields)`` for the multi-row CSV tables.
 RELATED_TABLES = [
@@ -80,6 +98,8 @@ RELATED_TABLES = [
     ("bookings.csv", "bookings", BOOKING_FIELDS),
     ("reviews.csv", "reviews_given", REVIEW_FIELDS),
     ("notifications.csv", "notifications", NOTIFICATION_FIELDS),
+    ("calendar_connections.csv", "calendar_connections", CALENDAR_CONNECTION_FIELDS),
+    ("calendar_conflicts.csv", "calendar_conflicts", CALENDAR_CONFLICT_FIELDS),
 ]
 
 _DOWNLOAD_NAMESPACE = "data-export"
@@ -130,49 +150,52 @@ def _account_row(user) -> dict:
 
 
 def _build_zip(user) -> bytes:
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr(
-            "account.csv",
-            _csv_bytes(ACCOUNT_FIELDS, [_account_row(user)]),
-        )
+    import tempfile  # noqa: PLC0415
 
-        profile = getattr(user, "user_profile", None)
-        if profile is not None:
+    with tempfile.SpooledTemporaryFile(max_size=10 * 1024 * 1024) as buffer:
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
             archive.writestr(
-                "profile.csv",
-                _csv_bytes(
-                    PROFILE_FIELDS,
-                    [
-                        {
-                            field: getattr(profile, field, None)
-                            for field in PROFILE_FIELDS
-                        },
-                    ],
-                ),
+                "account.csv",
+                _csv_bytes(ACCOUNT_FIELDS, [_account_row(user)]),
             )
 
-        peer_profile = getattr(user, "peer_profile", None)
-        if peer_profile is not None:
-            archive.writestr(
-                "peer_profile.csv",
-                _csv_bytes(
-                    PEER_FIELDS,
-                    [
-                        {
-                            field: getattr(peer_profile, field, None)
-                            for field in PEER_FIELDS
-                        },
-                    ],
-                ),
-            )
+            profile = getattr(user, "user_profile", None)
+            if profile is not None:
+                archive.writestr(
+                    "profile.csv",
+                    _csv_bytes(
+                        PROFILE_FIELDS,
+                        [
+                            {
+                                field: getattr(profile, field, None)
+                                for field in PROFILE_FIELDS
+                            },
+                        ],
+                    ),
+                )
 
-        for filename, manager, fields in RELATED_TABLES:
-            archive.writestr(
-                filename,
-                _table_bytes(getattr(user, manager).all(), fields),
-            )
-    return buffer.getvalue()
+            peer_profile = getattr(user, "peer_profile", None)
+            if peer_profile is not None:
+                archive.writestr(
+                    "peer_profile.csv",
+                    _csv_bytes(
+                        PEER_FIELDS,
+                        [
+                            {
+                                field: getattr(peer_profile, field, None)
+                                for field in PEER_FIELDS
+                            },
+                        ],
+                    ),
+                )
+
+            for filename, manager, fields in RELATED_TABLES:
+                archive.writestr(
+                    filename,
+                    _table_bytes(getattr(user, manager).all(), fields),
+                )
+        buffer.seek(0)
+        return buffer.read()
 
 
 def build_export_file(export_request: DataExportRequest) -> DataExportRequest:
@@ -220,7 +243,10 @@ def build_export_file(export_request: DataExportRequest) -> DataExportRequest:
                 "recipient_user_ids": [user.pk],
                 "object_type": "dataexport",
                 "object_id": export_request.pk,
-                "meta": {"export_id": export_request.pk, "download_url": download_url},
+                "meta": {
+                    "export_id": export_request.pk,
+                    "download_url": absolute_url(download_url),
+                },
             },
             event_ref=f"dataexport.{export_request.pk}.ready",
         )

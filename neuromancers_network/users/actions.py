@@ -1,72 +1,11 @@
-"""Action handlers for profile editing and disclosure preferences."""
+"""Action handlers for account lifecycle and disclosure preferences."""
 
 from __future__ import annotations
 
 from django.core.exceptions import PermissionDenied
 
-from neuromancers_network.core.actions import as_bool
-from neuromancers_network.core.actions import as_list
 from neuromancers_network.core.actions import redirect_back
 from neuromancers_network.core.actions import require_authenticated
-from neuromancers_network.users.models import ProfileVisibility
-from neuromancers_network.users.models import UserProfile
-
-
-def _profile_for(user) -> UserProfile:
-    profile, _created = UserProfile.objects.get_or_create(user=user)
-    return profile
-
-
-def profile_edit(request, data):
-    user = require_authenticated(request)
-    profile = _profile_for(user)
-    if "bio" in data:
-        profile.bio = data.get("bio", "")
-    if "access_needs" in data:
-        profile.access_needs = data.get("access_needs", "")
-    if "visibility" in data:
-        visibility = data.get("visibility")
-        if visibility not in ProfileVisibility.values:
-            message = "Unknown visibility"
-            raise PermissionDenied(message)
-        profile.visibility = visibility
-    profile.save()
-    return redirect_back(request)
-
-
-def profile_save_access_needs(request, data):
-    user = require_authenticated(request)
-    profile = _profile_for(user)
-    profile.access_needs = data.get("access_needs", "")
-    if "access_needs_visible_to_peer" in data:
-        profile.access_needs_visible_to_peer = as_bool(
-            data.get("access_needs_visible_to_peer"),
-        )
-    profile.save()
-    return redirect_back(request)
-
-
-def profile_save_visibility(request, data):
-    user = require_authenticated(request)
-    visibility = data.get("visibility")
-    if visibility not in ProfileVisibility.values:
-        message = "Unknown visibility"
-        raise PermissionDenied(message)
-    profile = _profile_for(user)
-    profile.visibility = visibility
-    profile.save()
-    return redirect_back(request)
-
-
-def profile_save_notification_preferences(request, data):
-    """Persist the member's notification opt-out list."""
-    from neuromancers_network.inbox.models import NotificationPreference  # noqa: PLC0415
-
-    user = require_authenticated(request)
-    preference, _created = NotificationPreference.objects.get_or_create(user=user)
-    preference.disabled_event_types = as_list(data, "disabled_event_types")
-    preference.save()
-    return redirect_back(request)
 
 
 def accept_tos(request, data):
@@ -121,27 +60,29 @@ def account_reactivate(request, data):
 
 def account_logout(request, data):
     """Sign the member out and return to the home page."""
-    from django.contrib.auth import logout  # noqa: PLC0415
+    from allauth.account.internal.flows.logout import logout as allauth_logout  # noqa: PLC0415
     from django.shortcuts import redirect  # noqa: PLC0415
 
-    logout(request)
+    allauth_logout(request, show_message=False)
     return redirect("/")
 
 
 def account_revoke_sessions(request, data):
     """Sign the member out of every device."""
-    from neuromancers_network.users.sessions import revoke_sessions  # noqa: PLC0415
+    from django.shortcuts import redirect  # noqa: PLC0415
+
+    from neuromancers_network.users.sessions import end_sessions_for_user  # noqa: PLC0415
 
     user = require_authenticated(request)
-    revoke_sessions(user)
-    return redirect_back(request)
+    end_sessions_for_user(user, request=request)
+    return redirect("/")
 
 
 def account_revoke_other_sessions(request, data):
     """Sign the member out of every device except this one."""
-    from neuromancers_network.users.sessions import revoke_sessions  # noqa: PLC0415
+
+    from neuromancers_network.users.sessions import end_other_sessions  # noqa: PLC0415
 
     user = require_authenticated(request)
-    current = getattr(getattr(request, "session", None), "session_key", None)
-    revoke_sessions(user, keep_current=current)
+    end_other_sessions(request, user)
     return redirect_back(request)

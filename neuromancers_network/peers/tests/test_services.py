@@ -448,19 +448,19 @@ class TestPeerProfileDefaultTerms:
 
 class TestPeerApplicationTransitions:
     def _application(self):
-        return PeerApplication.objects.create(user=UserFactory(), reason="Help")
+        return PeerApplication.objects.create(user=UserFactory())
 
-    def test_direct_status_rejection_is_honoured(self):
+    def test_approval_is_one_way(self):
         application = self._application()
         application.approve()
-        assert application.is_approved is True
 
         application.status = PeerApplicationStatus.REJECTED
-        application.save()
+        with pytest.raises(ValueError, match="cannot be modified"):
+            application.save()
 
         application.refresh_from_db()
-        assert application.status == PeerApplicationStatus.REJECTED
-        assert application.is_approved is False
+        assert application.status == PeerApplicationStatus.APPROVED
+        assert application.is_approved is True
 
     def test_rejecting_approved_application_is_refused(self):
         application = self._application()
@@ -486,6 +486,14 @@ class TestPeerApplicationTransitions:
         assert application.status == PeerApplicationStatus.APPROVED
         assert application.is_approved is True
         assert profile.is_approved is True
+
+    def test_approving_twice_is_idempotent(self):
+        application = self._application()
+        first = application.approve()
+        second = application.approve()
+
+        assert first.pk == second.pk
+        assert application.audits.count() == 1
 
 
 class TestStripeDisconnectAction:

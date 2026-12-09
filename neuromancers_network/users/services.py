@@ -109,13 +109,32 @@ def _set_calendar_token_active(user, *, active: bool) -> None:
         token.save(update_fields=["is_active", "updated_at"])
 
 
+def _delete_calendar_connections(user) -> None:
+    """Remove external calendar connections and their cached data."""
+    from neuromancers_network.core.models import CalendarConnection  # noqa: PLC0415
+
+    try:
+        CalendarConnection.objects.filter(user=user).delete()
+    except Exception:
+        logger.exception("Failed to delete calendar connections for user %s", user.pk)
+
+
 def deactivate_account(user, *, actor=None, request=None, reason: str = "") -> None:
-    """Deactivate *user*: block sign-in, withdraw content, revoke feeds.
+    """Deactivate *user*: block sign-in, withdraw content, revoke feeds/sessions.
 
     Idempotent. Meetings are unpublished (not deleted) so they can be
-    republished after reactivation; the calendar feed token is deactivated.
+    republished after reactivation; the calendar feed token is deactivated and
+    every tracked and untracked session is ended. A repeat call still revokes
+    sessions, repairing a previous attempt that saved the flags but failed to
+    revoke.
     """
-    if user is None or user.deactivated_at is not None:
+    if user is None:
+        return
+
+    from neuromancers_network.users.sessions import end_sessions_for_user  # noqa: PLC0415
+
+    if user.deactivated_at is not None:
+        end_sessions_for_user(user, request=request)
         return
 
     user.is_active = False
@@ -123,9 +142,12 @@ def deactivate_account(user, *, actor=None, request=None, reason: str = "") -> N
     user.deactivation_reason = (reason or "").strip()
     user.save(update_fields=["is_active", "deactivated_at", "deactivation_reason"])
 
+    end_sessions_for_user(user, request=request)
+
     _unpublish_meetings(user)
     _cancel_bookings_for_peer(user)
     _set_calendar_token_active(user, active=False)
+    _delete_calendar_connections(user)
 
     _announce(
         "account_deactivated",

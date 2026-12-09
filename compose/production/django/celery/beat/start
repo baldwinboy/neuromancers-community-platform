@@ -6,4 +6,4 @@ set -o nounset
 
 python /app/manage.py wait_for_bootstrap
 
-exec celery -A config.celery_app beat -l INFO
+exec celery -A config.celery_app beat -l INFO --pidfile=/tmp/celerybeat.pid

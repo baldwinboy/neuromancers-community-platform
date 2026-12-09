@@ -30,6 +30,18 @@ EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 # ------------------------------------------------------------------------------
 TEMPLATES[0]["OPTIONS"]["debug"] = True  # type: ignore[index]
 
+# Tailwind JIT
+# ------------------------------------------------------------------------------
+# Page renders in tests must not queue background compilation threads.
+CSS_JIT_ENABLED = False
+TAILWIND_CSS_API = ""
+TAILWIND_CSS_API_TOKEN = ""
+
+# Bootstrap snapshot freezing is disabled by default so page publishes in
+# tests do not require a Celery broker. Tests that exercise the signal override
+# this setting.
+BOOTSTRAP_FREEZE_ENABLED = False
+
 # MEDIA
 # ------------------------------------------------------------------------------
 # https://docs.djangoproject.com/en/dev/ref/settings/#media-url

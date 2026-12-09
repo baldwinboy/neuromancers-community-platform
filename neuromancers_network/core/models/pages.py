@@ -1,10 +1,13 @@
 from typing import TYPE_CHECKING
 
-from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import ValidationError
+from django.db import models
 from django.http import Http404
+from django.utils.translation import gettext_lazy as _
 from taggit.managers import TaggableManager
 from wagtail.admin.panels import FieldPanel
+from wagtail.admin.panels import HelpPanel
+from wagtail.models import Page
 from wagtail.search import index
 from wagtail_daisIE.detail_pages.models import GeneratedPagesIndexPage
 from wagtail_daisIE.detail_pages.models import GeneratedPagesRouteMixin
@@ -13,6 +16,7 @@ from wagtail_daisIE.detail_pages.models import ModelDetailTemplate
 from wagtail_daisIE.pages import StyledPageMixin
 
 from neuromancers_network.core.models.tag import StandardPageTag
+from neuromancers_network.core.page_mixins import AnonymousLoginOnAudienceDenialMixin
 from neuromancers_network.core.utils import display_reserved_routes_error
 from neuromancers_network.core.utils import is_reserved_route
 
@@ -80,7 +84,11 @@ class SourceBoundDetailPage(ModelDetailPage):
         return context
 
 
-class ReservedSlugPage(GeneratedPagesRouteMixin, StyledPageMixin):
+class ReservedSlugPage(
+    AnonymousLoginOnAudienceDenialMixin,
+    GeneratedPagesRouteMixin,
+    StyledPageMixin,
+):
     """
     A page that cannot be created with a reserved slug.
     """
@@ -125,20 +133,19 @@ class HomePage(ReservedSlugPage):
     subpage_types = [
         "core.StandardPage",
         "core.TagIndexPage",
+        "core.ConfigurableFormPage",
         "core.ProfileIndexPage",
         "core.MeetingIndexPage",
         "core.PeerIndexPage",
         "core.ReviewIndexPage",
         "core.DashboardPage",
         "core.SearchPage",
-        "peers.PeerApplicationFormPage",
-        "peers.PeerApplicationEditFormPage",
+        "core.ServiceStatusPage",
         "meetings.MeetingFormPage",
         "meetings.MeetingEditFormPage",
         "meetings.BookingFormPage",
         "meetings.RefundRequestFormPage",
         "meetings.ReviewFormPage",
-        "users.ProfileEditFormPage",
         "moderation.SupportFormPage",
         "core.MeetingDetailTemplate",
         "core.PeerDetailTemplate",
@@ -150,6 +157,56 @@ class HomePage(ReservedSlugPage):
         "core.BookingGeneratedPagesIndexPage",
         "core.RefundRequestGeneratedPagesIndexPage",
     ]
+
+
+class ServiceStatusPage(StyledPageMixin):
+    """Admin-authored `/status/` page frozen into a bootstrap snapshot."""
+
+    template = "core/service_status_page.html"
+    parent_page_types = ["core.HomePage"]
+    subpage_types: list[str] = []
+    max_count = 1
+
+    last_frozen_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        editable=False,
+        serialize=False,
+    )
+
+    content_panels = [
+        *Page.content_panels,
+        FieldPanel("page_theme"),
+        HelpPanel(
+            content=(
+                "This page is frozen into a self-contained HTML snapshot in "
+                "private S3 when published. During deployment, incomplete "
+                "bootstrap serves that snapshot; if it is unavailable, visitors "
+                "receive a plain-text 503. Live and non-text blocks such as "
+                "feeds, calendars, actions, reusable content and images are "
+                "silently omitted from the snapshot. Nested content that emits "
+                "images, forms, scripts or external links causes the freeze to "
+                "fail so the previous snapshot is retained. Set the page slug "
+                "to 'status'."
+            ),
+            heading=_("Bootstrap snapshot"),
+        ),
+        FieldPanel("body"),
+        FieldPanel("last_frozen_at", read_only=True),
+    ]
+
+    def with_content_json(self, content):
+        """Preserve the freeze timestamp when publishing an older revision."""
+        obj = super().with_content_json(content)
+        obj.last_frozen_at = self.last_frozen_at
+        return obj
+
+    def clean(self):
+        super().clean()
+        if self.slug != "status":
+            raise ValidationError(
+                {"slug": _("The service status page slug must be 'status'.")},
+            )
 
 
 class StandardPage(ReservedSlugPage):
@@ -202,6 +259,10 @@ class SignedInPage(ReservedSlugPage):
 
     def serve(self, request, *args, **kwargs):
         if not request.user.is_authenticated:
+            # Imported here, not at module scope: this module is imported while
+            # the app registry loads, and auth.views calls get_user_model().
+            from django.contrib.auth.views import redirect_to_login  # noqa: PLC0415
+
             return redirect_to_login(request.get_full_path())
         return super().serve(request, *args, **kwargs)
 
@@ -223,14 +284,6 @@ class DashboardPage(SignedInPage):
             context["calendar_feed_url"] = ""
         context["calendar_feed_active"] = bool(context["calendar_feed_url"])
         return context
-
-
-class SettingsPage(SignedInPage):
-    """Retired settings page retained for historical migrations."""
-
-    template = "core/settings_page.html"
-    subpage_types: list[str] = []
-    is_creatable = False
 
 
 class UserProfilePage(SourceBoundDetailPage):

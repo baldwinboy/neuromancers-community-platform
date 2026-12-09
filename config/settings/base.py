@@ -8,6 +8,8 @@ import environ
 from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
 
+from neuromancers_network.users.profile_sections import PROFILE_ACTION_CONFIG
+
 BASE_DIR = Path(__file__).resolve(strict=True).parent.parent.parent
 # neuromancers_network/
 APPS_DIR = BASE_DIR / "neuromancers_network"
@@ -34,6 +36,12 @@ GIT_COMMIT_SHA = env("GIT_COMMIT_SHA", default="unknown")
 # writes it; the web gate, readiness endpoint, and Celery wait read it.
 BOOTSTRAP_STATE_DIR = env("BOOTSTRAP_STATE_DIR", default="/var/lib/bootstrap")
 BOOTSTRAP_GATE_ENABLED = False
+# Freeze /status/ into the private bootstrap snapshot on publish.
+BOOTSTRAP_FREEZE_ENABLED = env.bool("BOOTSTRAP_FREEZE_ENABLED", default=True)
+BOOTSTRAP_SNAPSHOT_MAX_BYTES = env.int(
+    "BOOTSTRAP_SNAPSHOT_MAX_BYTES",
+    default=2_000_000,
+)
 # Local time zone. Choices are
 # http://en.wikipedia.org/wiki/List_of_tz_zones_by_name
 # though not all of them may be available with every OS.
@@ -95,7 +103,7 @@ THIRD_PARTY_APPS = [
     "crispy_bootstrap5",
     "colorfield",
     "django_celery_beat",
-    "corsheaders",
+    "django_email_validators",
     "auditlog",
     "django_fsm",
     "djstripe",
@@ -106,6 +114,7 @@ THIRD_PARTY_APPS = [
 ALLAUTH_APPS = [
     "allauth",
     "allauth.account",
+    "allauth.usersessions",
 ]
 
 WAGTAIL_APPS = [
@@ -209,7 +218,6 @@ AUTH_PASSWORD_VALIDATORS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "neuromancers_network.core.middleware.BootstrapGateMiddleware",
-    "corsheaders.middleware.CorsMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.locale.LocaleMiddleware",
@@ -221,14 +229,21 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
+    "allauth.usersessions.middleware.UserSessionsMiddleware",
     "wagtail.contrib.redirects.middleware.RedirectMiddleware",
 ]
 # htmx support for daisIE feeds, actions and form blocks.
 MIDDLEWARE.append("django_htmx.middleware.HtmxMiddleware")
-# Admin-authored arbitrary CSS.
-MIDDLEWARE.append("wagtail_daisIE.middleware.ArbitraryCSSMiddleware")
+# Runtime Tailwind compilation for rendered content.
+MIDDLEWARE.append("neuromancers_network.core.css_jit.JITCSSMiddleware")
 # IP-ban enforcement (shadow mode until enabled in Ban Settings).
 MIDDLEWARE.append("neuromancers_network.moderation.middleware.BanMiddleware")
+
+SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
+# ``cached_db`` still stores and deletes ``django_session`` rows, which the
+# active-session/revocation tooling depends on. ``default`` is the project's
+# Redis cache in production and the in-memory cache in tests.
+SESSION_CACHE_ALIAS = "default"
 
 # STATIC
 # ------------------------------------------------------------------------------
@@ -270,6 +285,15 @@ STORAGES = {
             "base_url": "/exports/",
         },
     },
+    # Private bootstrap snapshot. Served only through the bootstrap gate; never
+    # exposed as a public URL. Production maps this onto the private bucket in
+    # production.py.
+    "bootstrap": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "OPTIONS": {
+            "location": str(APPS_DIR / "bootstrap-snapshots"),
+        },
+    },
 }
 
 # TEMPLATES
@@ -297,7 +321,7 @@ TEMPLATES = [
                 "wagtail.contrib.settings.context_processors.settings",
                 "neuromancers_network.users.context_processors.allauth_settings",
                 "neuromancers_network.core.context_processors.localization",
-                "neuromancers_network.core.context_processors.daisie_themes",
+                "neuromancers_network.core.context_processors.site_chrome",
                 "neuromancers_network.core.context_processors.site_scripts",
                 "neuromancers_network.core.context_processors.consent_banner",
             ],
@@ -338,8 +362,13 @@ EMAIL_TIMEOUT = 5
 # https://docs.djangoproject.com/en/dev/ref/settings/#default-from-email
 DEFAULT_FROM_EMAIL = env(
     "DJANGO_DEFAULT_FROM_EMAIL",
-    default="NEUROMANCERS Network <noreply@neuromancers.org.uk>",
+    default="Our Care Network <support@ourcarenetwork.org>",
 )
+EMAIL_SUBJECT_PREFIX = env(
+    "DJANGO_EMAIL_SUBJECT_PREFIX",
+    default="Our Care Network -",
+)
+ACCOUNT_EMAIL_SUBJECT_PREFIX = EMAIL_SUBJECT_PREFIX
 
 # ADMIN
 # ------------------------------------------------------------------------------
@@ -373,6 +402,25 @@ LOGGING = {
 
 REDIS_URL = env("REDIS_URL", default="redis://redis:6379/0")
 REDIS_SSL = REDIS_URL.startswith("rediss://")
+
+# Tailwind CSS
+# ------------------------------------------------------------------------------
+# Compiler endpoint used by the server-side JIT adapter. When
+# TAILWIND_CSS_API_TOKEN is set the URL is Python-only and is never sent to a
+# browser; this is the supported deployment mode. Without a token DaisIE falls
+# back to its browser-facing transport for callers that still use it.
+TAILWIND_CSS_API = env("TAILWIND_CSS_API", default="")
+TAILWIND_CSS_API_TOKEN = env("TAILWIND_CSS_API_TOKEN", default="")
+TAILWIND_CSS_TIMEOUT = env.float("TAILWIND_CSS_TIMEOUT", default=40)
+# Freezing runs in Celery, away from the request path, so it can wait longer.
+TAILWIND_CSS_FREEZE_TIMEOUT = env.float("TAILWIND_CSS_FREEZE_TIMEOUT", default=120)
+
+# Server-side JIT compilation and the waiting-page loader.
+CSS_JIT_ENABLED = env.bool("CSS_JIT_ENABLED", default=True)
+CSS_JIT_SPINNER_TIMEOUT_MS = env.int(
+    "CSS_JIT_SPINNER_TIMEOUT_MS",
+    default=20000,
+)
 
 # Celery
 # ------------------------------------------------------------------------------
@@ -452,6 +500,14 @@ ACCOUNT_FORMS = {
     "add_email": "neuromancers_network.users.forms.AddEmailForm",
 }
 
+# Project policy for django-email-validators. MX checks perform DNS lookups and
+# are opt-in so signup/admin saves stay fast and test data remains usable.
+EMAIL_VALIDATION_CHECK_MX = False
+EMAIL_VALIDATION_DOT_INSENSITIVE = True
+EMAIL_VALIDATION_SUBADDRESS_INSENSITIVE = True
+
+USERSESSIONS_TRACK_ACTIVITY = True
+
 # dj-stripe
 # ------------------------------------------------------------------------------
 # https://dj-stripe.dev/dj-stripe/2.11/reference/settings/#djstripe_foreign_key_to_field
@@ -461,7 +517,7 @@ DJSTRIPE_FOREIGN_KEY_TO_FIELD = "id"
 # -----------------------------------------------------------------------------
 # https://docs.wagtail.org/en/stable/getting_started/integrating_into_django.html
 DATA_UPLOAD_MAX_NUMBER_FIELDS = 10_000
-WAGTAIL_SITE_NAME = "NEUROMANCERS Network"
+WAGTAIL_SITE_NAME = "Our Care Network"
 WAGTAILADMIN_BASE_URL = env(
     "WAGTAILADMIN_BASE_URL",
     default="https://network.neuromancers.org.uk",
@@ -492,6 +548,7 @@ WAGTAIL_RESERVED_ROUTES = [
     "3rdparty",
     ".well-known",
     "admin",
+    "account",
     "accounts",
     "api",
     "clients",
@@ -917,12 +974,23 @@ WAGTAIL_DAISIE_CONTEXT_MODELS = {
         "select_related": ["meeting", "meeting__peer"],
         "filters": _BOOKING_FILTERS,
     },
-    "unpaid_booking": {
-        "label": _("Unpaid booking"),
+    "unpaid_bookings": {
+        "label": _("Unpaid bookings"),
         "model": "meetings.Booking",
         "source": "request.user",
         "queryset": "neuromancers_network.meetings.selectors.unpaid_bookings",
-        "select_related": ["meeting"],
+        "select_related": ["meeting", "meeting__peer"],
+        "filters": {
+            "currency": {
+                "type": "choice",
+                "field": "meeting__currency",
+                "label": "Currency",
+                "choices": (
+                    "neuromancers_network.meetings.selectors."
+                    "unpaid_booking_currency_choices"
+                ),
+            },
+        },
     },
     "host_meeting": {
         "label": _("Host meeting"),
@@ -968,15 +1036,23 @@ WAGTAIL_DAISIE_CONTEXT_MODELS = {
         "source": "neuromancers_network.peers.selectors.user_peer_application",
         "form_fields_exclude": [
             "user",
-            "submission",
-            "submission_record",
             "status",
             "is_approved",
             "reviewed_by",
             "reviewed_at",
+            "acknowledged_at",
             "created_at",
             "updated_at",
         ],
+    },
+    "peer_application_question": {
+        "label": _("Peer application question"),
+        "model": "peers.PeerApplicationQuestion",
+        "source": "request.user",
+        "queryset": (
+            "neuromancers_network.peers.selectors.user_peer_application_questions"
+        ),
+        "select_related": ["asked_by", "answered_by"],
     },
     "refund_request": {
         "label": _("Refund request"),
@@ -1007,6 +1083,12 @@ WAGTAIL_DAISIE_CONTEXT_MODELS = {
                 "query": "neuromancers_network.inbox.selectors.notification_unread_query",
             },
         },
+    },
+    "support_ticket": {
+        "label": _("Support ticket"),
+        "model": "moderation.SupportTicket",
+        "source": "request.user",
+        "queryset": "neuromancers_network.moderation.selectors.user_support_tickets",
     },
     "tag": {
         "label": _("Tag"),
@@ -1060,6 +1142,9 @@ WAGTAIL_DAISIE_CONTEXT_MODELS = {
 # Business notifications are delivered through the internal inbox event bus and
 # rendered by admin-authored daisIE EmailTemplates.
 WAGTAIL_DAISIE_NOTIFICATION_FROM_EMAIL = DEFAULT_FROM_EMAIL
+WAGTAIL_DAISIE_UNSUBSCRIBE_URL_PROVIDER = (
+    "neuromancers_network.core.newsletter.unsubscribe_url_for_recipient"
+)
 # One bridge per inbox event type. `template` matches an EmailTemplate by name
 # or template_key (admin-authored); the shared builders resolve the payload and
 # the opted-in recipients.
@@ -1116,6 +1201,7 @@ _NOTIFICATION_EVENT_KEYS = [
     "meetings_deleted",
     "session_reminder_1d",
     "session_reminder_1h",
+    "calendar_conflict",
 ]
 WAGTAIL_DAISIE_NOTIFICATION_BRIDGES = {
     key: {
@@ -1132,6 +1218,18 @@ WAGTAIL_DAISIE_AUDIENCE_RULES = {
     "not_logged_in": {
         "label": "Not signed in",
         "rule": "neuromancers_network.core.audience.is_not_logged_in",
+    },
+    "is_newsletter_subscriber": {
+        "label": "Newsletter subscriber",
+        "rule": "neuromancers_network.core.newsletter.is_newsletter_subscriber",
+    },
+    "is_not_newsletter_subscriber": {
+        "label": "Not a newsletter subscriber",
+        "rule": "neuromancers_network.core.newsletter.is_not_newsletter_subscriber",
+    },
+    "cart_currency_filtered": {
+        "label": "Cart filtered by currency",
+        "rule": "neuromancers_network.core.audience.cart_currency_filtered",
     },
     "authenticated": {
         "label": "Signed-in members",
@@ -1246,10 +1344,43 @@ WAGTAIL_DAISIE_AUDIENCE_RULES = {
     "peer_application_pending": {
         "label": "Provider applications pending",
         "rule": "neuromancers_network.core.audience.peer_application_pending",
+        "queryset": (
+            "neuromancers_network.core.audience.peer_application_pending_users"
+        ),
+    },
+    "peer_application_additional_information_needed": {
+        "label": "Provider applications awaiting additional information",
+        "rule": (
+            "neuromancers_network.core.audience."
+            "peer_application_additional_information_needed"
+        ),
+        "queryset": (
+            "neuromancers_network.core.audience."
+            "peer_application_additional_information_needed_users"
+        ),
     },
     "peer_application_rejected": {
         "label": "Provider applications rejected",
         "rule": "neuromancers_network.core.audience.peer_application_rejected",
+        "queryset": (
+            "neuromancers_network.core.audience.peer_application_rejected_users"
+        ),
+    },
+    "no_peer_application": {
+        "label": "Members with no provider application",
+        "rule": "neuromancers_network.core.audience.no_peer_application",
+        "queryset": "neuromancers_network.core.audience.no_peer_application_users",
+    },
+    "peer_application_approved_unacknowledged": {
+        "label": "Approved providers yet to acknowledge approval",
+        "rule": (
+            "neuromancers_network.core.audience."
+            "peer_application_approved_unacknowledged"
+        ),
+        "queryset": (
+            "neuromancers_network.core.audience."
+            "peer_application_approved_unacknowledged_users"
+        ),
     },
     "can_apply_as_peer": {
         "label": "Members who can apply as a care provider",
@@ -1332,6 +1463,10 @@ WAGTAIL_DAISIE_AUDIENCE_RULES = {
         "rule": "neuromancers_network.core.audience.can_request_data_export",
     },
 }
+# Only consulted when a page's audience denial behaviour is "redirect".
+WAGTAIL_DAISIE_AUDIENCE_DENIED_HOOK = (
+    "neuromancers_network.core.audience.audience_denied_url"
+)
 WAGTAIL_DAISIE_FORM_FIELD_TYPES = {
     "document": {
         "label": _("Document upload"),
@@ -1432,6 +1567,10 @@ WAGTAIL_DAISIE_ACTIONS = {
         "label": _("Pay for selected bookings"),
         "handler": "neuromancers_network.meetings.actions.bookings_checkout_many",
     },
+    "bookings.checkout_all": {
+        "label": _("Pay all bookings in this currency"),
+        "handler": "neuromancers_network.meetings.actions.bookings_checkout_all",
+    },
     "bookings.approve": {
         "label": _("Approve booking"),
         "handler": "neuromancers_network.meetings.actions.bookings_approve",
@@ -1476,9 +1615,18 @@ WAGTAIL_DAISIE_ACTIONS = {
         "label": _("Bookmark meeting"),
         "handler": "neuromancers_network.bookmarks.actions.toggle_meeting",
     },
-    "peers.apply": {
-        "label": _("Apply to be a care provider"),
-        "handler": "neuromancers_network.peers.actions.peers_apply",
+    "peers.answer_question": {
+        "label": _("Answer application question"),
+        "handler": "neuromancers_network.peers.actions.peer_answer_question",
+        "fields": [
+            {
+                "type": "textarea",
+                "name": "answer",
+                "label": _("Your answer"),
+                "required": True,
+                "rows": 6,
+            },
+        ],
     },
     "peer.connect_stripe": {
         "label": _("Connect Stripe"),
@@ -1503,22 +1651,6 @@ WAGTAIL_DAISIE_ACTIONS = {
     "peer.stripe_disconnect": {
         "label": _("Disconnect Stripe"),
         "handler": "neuromancers_network.peers.actions.peer_stripe_disconnect",
-    },
-    "profile.edit": {
-        "label": _("Edit profile"),
-        "handler": "neuromancers_network.users.actions.profile_edit",
-    },
-    "profile.save_access_needs": {
-        "label": _("Save access needs"),
-        "handler": "neuromancers_network.users.actions.profile_save_access_needs",
-    },
-    "profile.save_visibility": {
-        "label": _("Save visibility"),
-        "handler": "neuromancers_network.users.actions.profile_save_visibility",
-    },
-    "profile.save_notification_preferences": {
-        "label": _("Save notification preferences"),
-        "handler": "neuromancers_network.users.actions.profile_save_notification_preferences",
     },
     "accept_tos": {
         "label": _("Accept Terms and Conditions"),
@@ -1573,14 +1705,6 @@ WAGTAIL_DAISIE_ACTIONS = {
         "label": _("Account settings"),
         "handler": "neuromancers_network.users.settings.action_handler",
     },
-    "settings.profile": {
-        "label": _("Profile settings"),
-        "handler": "neuromancers_network.users.settings.action_handler",
-    },
-    "settings.privacy": {
-        "label": _("Privacy settings"),
-        "handler": "neuromancers_network.users.settings.action_handler",
-    },
     "settings.notifications": {
         "label": _("Notification settings"),
         "handler": "neuromancers_network.users.settings.action_handler",
@@ -1597,6 +1721,7 @@ WAGTAIL_DAISIE_ACTIONS = {
         "label": _("Delete notification"),
         "handler": "neuromancers_network.inbox.actions.notifications_delete",
     },
+    **PROFILE_ACTION_CONFIG,
 }
 WAGTAIL_DAISIE_DETAIL_PAGES = {
     "meeting": {

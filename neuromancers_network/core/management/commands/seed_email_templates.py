@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from django.core.management.base import BaseCommand
 
-from neuromancers_network.core.email_seed import seed_email_templates
+from neuromancers_network.core.seeds.email.loader import seed_email_templates
 
 
 class Command(BaseCommand):
@@ -22,6 +22,6 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.SUCCESS(
                 f"Email templates seeded: {result['allauth']} allauth, "
-                f"{result['events']} events.",
+                f"{result['events']} events, {result['reusables']} reusable blocks.",
             ),
         )

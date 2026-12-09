@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from typing import Any
 from typing import cast
 
 from django import forms
 from django.utils.translation import gettext_lazy as _
 from wagtail.admin.forms import WagtailAdminModelForm
 
+from neuromancers_network.core.demo_data import DEMO_COUNT_MAX
+from neuromancers_network.core.demo_data import DEMO_COUNT_MIN
 from neuromancers_network.core.models import EmailSettings
 from neuromancers_network.core.models import IntegrationSettings
 from neuromancers_network.core.models import LocalizationSettings
@@ -72,9 +75,11 @@ class SecretFieldsFormMixin:
     """Keep the stored value when a secret input is submitted blank."""
 
     secret_fields: tuple[str, ...] = ()
+    instance: Any
+    fields: dict[str, forms.Field]
 
-    def clean(self):
-        cleaned = super().clean()
+    def clean(self) -> dict[str, Any]:
+        cleaned: dict[str, Any] = super().clean()  # type: ignore[misc]
         if self.instance is None or self.instance.pk is None:
             return cleaned
         for name in self.secret_fields:
@@ -106,6 +111,8 @@ class IntegrationSettingsForm(SecretFieldsFormMixin, WagtailAdminModelForm):
         "daily_api_key",
         "whereby_webhook_secret",
         "daily_webhook_secret",
+        "google_client_secret",
+        "microsoft_client_secret",
     )
 
     class Meta:
@@ -117,7 +124,7 @@ class LocalizationSettingsForm(WagtailAdminModelForm):
     manual_exchange_rates = forms.JSONField(
         widget=KeyValueWidget(),
         required=False,
-        help_text=_("Map a currency code to its rate relative to the base currency."),
+        help_text=_('Map "SOURCE:TARGET" to the exchange rate.'),
     )
 
     class Meta:
@@ -145,6 +152,30 @@ class DemoSeedForm(forms.Form):
         min_length=8,
         help_text=_("Used for every seeded demo account."),
     )
+    peer_count = forms.IntegerField(
+        label=_("Peers"),
+        min_value=DEMO_COUNT_MIN,
+        max_value=DEMO_COUNT_MAX,
+        initial=2,
+        help_text=_("How many demo peer accounts to create."),
+    )
+    seeker_count = forms.IntegerField(
+        label=_("Support seekers"),
+        min_value=DEMO_COUNT_MIN,
+        max_value=DEMO_COUNT_MAX,
+        initial=2,
+        help_text=_("How many demo support-seeker accounts to create."),
+    )
+    meetings_per_peer = forms.IntegerField(
+        label=_("Meetings per peer"),
+        min_value=DEMO_COUNT_MIN,
+        max_value=DEMO_COUNT_MAX,
+        initial=3,
+        help_text=_(
+            "Total meetings per peer, split across 1:1, Group and "
+            "Approval-required meetings. Values above three add extra 1:1 meetings.",
+        ),
+    )
     include_paused_peer = forms.BooleanField(
         required=False,
         initial=True,
@@ -154,6 +185,20 @@ class DemoSeedForm(forms.Form):
         required=True,
         label=_("I understand these are test accounts."),
     )
+
+    def clean(self):
+        cleaned = super().clean()
+        if not cleaned:
+            return cleaned
+        if (
+            cleaned.get("include_paused_peer")
+            and cleaned.get("peer_count") == DEMO_COUNT_MIN
+        ):
+            self.add_error(
+                "include_paused_peer",
+                _("A paused peer requires at least one peer."),
+            )
+        return cleaned
 
 
 class DemoCleanupForm(forms.Form):

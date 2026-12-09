@@ -5,9 +5,27 @@
 - All deployment and runtime secrets are stored in Bitwarden Secrets Manager.
 - GitHub stores only `BWS_ACCESS_TOKEN`.
 - Workflows fetch secret data from Bitwarden during execution.
-- Ansible pushes only `BWS_ACCESS_TOKEN`, `DOCKER_TAG` (deployed commit SHA), `POSTGRES_TAG` (postgres content tag), `TS_APP_DOMAIN`, `TS_PAAS_DOMAIN`, `TAILSCALE_TAG`, `TS_OAUTH_CLIENT_ID`, and `TS_OAUTH_CLIENT_SECRET` to Coolify.
+- Ansible pushes `BWS_ACCESS_TOKEN`, `DOCKER_TAG` (deployed commit SHA), `POSTGRES_TAG` (postgres content tag), `TS_APP_DOMAIN`, `TS_PAAS_DOMAIN`, `TAILSCALE_TAG`, `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_CLIENT_SECRET`, and `CANONICAL_DOMAIN` to Coolify. Production also receives `CLOUDFLARE_TUNNEL_TOKEN`.
+- `CANONICAL_DOMAIN` is the production FQDN in production and `{{ tailscale_app_domain }}` in staging. Do not store `CANONICAL_DOMAIN` in the staging Bitwarden project: `bws run` overrides inherited environment variables with Bitwarden secrets.
+- `CLOUDFLARE_TUNNEL_ID` is setup/verification only and is not pushed to Coolify.
+- `IONOS_API_KEY` is migration-only and has no runtime role.
 - All other secrets must be manually added to the Coolify application by a developer.
-- Application containers receive secrets from Coolify environment variables at startup.
+- Application containers re-exec under `bws run`, so Bitwarden secrets are injected as environment variables at startup. `WAGTAILADMIN_NOTIFICATION_FROM_EMAIL` therefore only needs to exist in Bitwarden; it does not need a Coolify entry.
+- `SERVICE_HEX_64_TAILWINDJIT` is generated and persisted by Coolify for the
+  internal Tailwind compiler; it is not stored in Bitwarden.
+
+## Key rotation
+
+`DJANGO_SECRET_KEY` derives the Fernet key for encrypted integration secrets and
+for member-authored support content (`SupportTicket.message` and
+`SupportMessage.body`). Rotating it makes existing ciphertext unreadable.
+
+- Restore the previous key if encrypted content must remain readable.
+- Integration secrets can be re-entered in the Wagtail admin; support messages
+  cannot.
+- Do not rotate the key without a verified backup and a tested restore.
+- New support content is encrypted with the key that is active when it is saved.
+  Existing plaintext support messages are not backfilled by the field migration.
 
 ## Initial Coolify secret setup
 
@@ -56,11 +74,11 @@ bws run -- 'ansible-playbook infra/playbooks/site.yml --inventory infra/inventor
 
 - `BWS_ACCESS_TOKEN`
 - `TAILSCALE_TAG` (also pushed by Ansible)
+- `CANONICAL_DOMAIN` (pushed by Ansible; staging uses `tailscale_app_domain`)
+- `CLOUDFLARE_TUNNEL_TOKEN` (production only, pushed by Ansible)
 
 ### Bitwarden Secrets Manager
 
-- `CELERY_FLOWER_PASSWORD`
-- `CELERY_FLOWER_USER`
 - `COOLIFY_ADMIN_EMAIL`
 - `COOLIFY_ADMIN_PASSWORD`
 - `COOLIFY_ADMIN_USERNAME`
@@ -79,6 +97,12 @@ bws run -- 'ansible-playbook infra/playbooks/site.yml --inventory infra/inventor
 - `DJANGO_SECURE_SSL_REDIRECT`
 - `DJANGO_SERVER_EMAIL`
 - `DJANGO_SETTINGS_MODULE`
+- `WAGTAILADMIN_NOTIFICATION_FROM_EMAIL` (optional)
+- `CANONICAL_DOMAIN` (production only)
+- `CLOUDFLARE_TUNNEL_TOKEN` (production only)
+- `CLOUDFLARE_TUNNEL_ID` (setup/verification only)
+- `IONOS_API_KEY` (migration-only; no runtime role)
+- `RATELIMIT_TRUSTED_PROXIES` (optional override)
 - `HETZNER_SSH_HOST`
 - `HETZNER_SSH_PRIVATE_KEY`
 - `HETZNER_SSH_USER`

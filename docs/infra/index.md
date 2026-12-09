@@ -14,6 +14,8 @@ storage
 pricing
 deployment-pipeline
 secure-domain-plan
+cloudflare-tunnel
 rollback-plan
 content-security-policy
+release-notes
 ```

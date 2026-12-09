@@ -4,7 +4,7 @@ This file defines the runtime keys that application containers must resolve from
 
 ## Important
 
-After first Coolify application creation, these keys must be **manually added** to the Coolify application via the UI. Ansible only pushes `BWS_ACCESS_TOKEN`, `DOCKER_TAG`, `POSTGRES_TAG`, `TS_APP_DOMAIN`, `TS_PAAS_DOMAIN`, `TAILSCALE_TAG`, `TS_OAUTH_CLIENT_ID` and `TS_OAUTH_CLIENT_SECRET`.
+After first Coolify application creation, these keys must be **manually added** to the Coolify application via the UI. Ansible pushes `BWS_ACCESS_TOKEN`, `DOCKER_TAG`, `POSTGRES_TAG`, `TS_APP_DOMAIN`, `TS_PAAS_DOMAIN`, `TAILSCALE_TAG`, `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_CLIENT_SECRET` and `CANONICAL_DOMAIN`. Production also receives `CLOUDFLARE_TUNNEL_TOKEN`.
 
 See [Operator Guide — First deployment](operator-guide.md#first-deployment) for the manual setup procedure.
 
@@ -18,6 +18,25 @@ See [Operator Guide — First deployment](operator-guide.md#first-deployment) fo
 - `TAILSCALE_TAG`
 - `TS_OAUTH_CLIENT_ID`
 - `TS_OAUTH_CLIENT_SECRET`
+- `CANONICAL_DOMAIN` — production FQDN; `tailscale_app_domain` on staging
+- `CLOUDFLARE_TUNNEL_TOKEN` — production only
+
+## Setup-only variables (not pushed to Coolify)
+
+- `CLOUDFLARE_TUNNEL_ID` — tunnel verification only
+- `IONOS_API_KEY` — migration/export only; no runtime role
+
+## Coolify-generated variables
+
+- `SERVICE_HEX_64_TAILWINDJIT` — 64-character hexadecimal token generated and
+  persisted by Coolify. Both the Go sidecar and Django reference the same
+  variable, so the internal `POST /compile` request is authenticated without a
+  manually managed secret. Do not add this to Bitwarden.
+
+`TAILWIND_CSS_API=http://go:6060/compile` is defined in
+`docker-compose.coolify.yml` on the `django` and `celeryworker` services; it is
+internal-only and is never sent to a browser. The Celery worker joins
+`go_internal` so snapshot freezes can compile CSS.
 
 ## Canonical runtime keys (manually added to Coolify)
 
@@ -44,8 +63,6 @@ See [Operator Guide — First deployment](operator-guide.md#first-deployment) fo
 - `POSTGRES_PORT`
 - `POSTGRES_USER`
 - `REDIS_URL`
-- `CELERY_FLOWER_USER`
-- `CELERY_FLOWER_PASSWORD`
 - `WEB_CONCURRENCY`
 - `GATUS_DISCORD_WEBHOOK_URL`
 - `AWS_ACCESS_KEY_ID`
@@ -67,7 +84,9 @@ application environment:
 
 - Values come from Bitwarden Secrets Manager and are selected by `.key`.
 - Keep key names identical across Bitwarden and application settings where possible.
-- Coolify does not need to store every runtime variable individually if containers resolve them directly from Bitwarden.
+- Coolify does not need to store every runtime variable individually if containers resolve them directly from Bitwarden. The runtime entrypoint re-execs under `bws run`, which injects all Bitwarden secrets and overrides inherited values.
+- `WAGTAILADMIN_NOTIFICATION_FROM_EMAIL` is optional and only needs to exist in Bitwarden; it does not need a Coolify entry.
+- `CANONICAL_DOMAIN` is the exception: it is pushed to Coolify and preserved explicitly by the entrypoint so staging can use `tailscale_app_domain` even if a production value exists in Bitwarden.
 - `GATUS_DISCORD_WEBHOOK_URL` is consumed by the `gatus` service in `docker-compose.coolify.yml` and must be present in Coolify even though it is not pushed by Ansible.
-- The container `AWS_*` keys (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET_NAME`, `AWS_REGION`, `AWS_ENDPOINT_URL_S3`) back the **private** `exports` storage alias for member data exports — not the public media bucket (which uses `DJANGO_AWS_*`). `AWS_REGION` is required for the exports S3 client.
+- The container `AWS_*` keys (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET_NAME`, `AWS_REGION`, `AWS_ENDPOINT_URL_S3`) back the **private** `exports` and `bootstrap` storage aliases — not the public media bucket (which uses `DJANGO_AWS_*`). `AWS_REGION` is required for both clients.
 - If a new runtime variable is introduced in application settings, add it here and update deploy preflight validation and runtime bootstrap logic.
