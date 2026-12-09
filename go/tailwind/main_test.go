@@ -347,6 +347,45 @@ func withPluginDir(t *testing.T, dir string) {
 	t.Cleanup(func() { daisyUIPluginDir = original })
 }
 
+func TestForEachUTF8ChunkKeepsRunesIntact(t *testing.T) {
+	input := strings.Repeat("é", 10)
+	var got strings.Builder
+
+	err := forEachUTF8Chunk(strings.NewReader(input), 3, func(chunk string) error {
+		got.WriteString(chunk)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.String() != input {
+		t.Fatalf("got %q, want %q", got.String(), input)
+	}
+}
+
+func TestWriteCompiledJSONStreamsFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "output.css")
+	payload := strings.Repeat("body{color:red}", 10000)
+	if err := os.WriteFile(path, []byte(payload), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	recorder := httptest.NewRecorder()
+	if err := writeCompiledJSON(recorder, path, int64(len(payload)+1)); err != nil {
+		t.Fatal(err)
+	}
+
+	var response struct {
+		Stylesheet string `json:"stylesheet"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.Stylesheet != payload {
+		t.Fatalf("got %d bytes, want %d", len(response.Stylesheet), len(payload))
+	}
+}
+
 func TestValidateStylesheetLimits(t *testing.T) {
 	if !validateStylesheetLimit("@import 'tailwindcss';\n", 1024) {
 		t.Fatal("valid stylesheet was rejected")

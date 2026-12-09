@@ -6,6 +6,8 @@ import json
 import logging
 import os
 import tempfile
+import threading
+import time
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -15,6 +17,7 @@ from django.conf import settings
 logger = logging.getLogger(__name__)
 
 STATE_FILE_NAME = "state.json"
+CACHE_TTL_SECONDS = 1.0
 
 
 class BootstrapPhase(StrEnum):
@@ -34,6 +37,23 @@ class BootstrapStatus:
     @property
     def serving_allowed(self) -> bool:
         return self.phase is BootstrapPhase.COMPLETE
+
+
+#: In-process cache keyed by ``(state_dir, revision)``. ``COMPLETE`` entries
+#: never expire; every other phase expires after one second so the gate sees
+#: progress without reading the state file on every request.
+_STATUS_CACHE: dict[tuple[str, str], tuple[BootstrapStatus, float | None]] = {}
+_STATUS_CACHE_LOCK = threading.Lock()
+
+
+def _monotonic() -> float:
+    return time.monotonic()
+
+
+def reset_status_cache() -> None:
+    """Drop the in-process bootstrap state cache (used by tests and writes)."""
+    with _STATUS_CACHE_LOCK:
+        _STATUS_CACHE.clear()
 
 
 def _state_path(state_dir: str | Path) -> Path:
@@ -86,6 +106,26 @@ def write_status(state_dir: str | Path, revision: str, phase: BootstrapPhase) ->
         if temporary is not None:
             temporary.unlink(missing_ok=True)
 
+    reset_status_cache()
+
 
 def current_status() -> BootstrapStatus:
-    return read_status(settings.BOOTSTRAP_STATE_DIR, settings.GIT_COMMIT_SHA)
+    key = (str(settings.BOOTSTRAP_STATE_DIR), settings.GIT_COMMIT_SHA)
+    now = _monotonic()
+
+    with _STATUS_CACHE_LOCK:
+        cached = _STATUS_CACHE.get(key)
+        if cached is not None:
+            status, expires_at = cached
+            if expires_at is None or now < expires_at:
+                return status
+
+    status = read_status(*key)
+    expires_at = (
+        None if status.phase is BootstrapPhase.COMPLETE else now + CACHE_TTL_SECONDS
+    )
+
+    with _STATUS_CACHE_LOCK:
+        _STATUS_CACHE[key] = (status, expires_at)
+
+    return status

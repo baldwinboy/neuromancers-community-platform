@@ -2,6 +2,8 @@
 
 import logging
 
+from django.conf import settings
+from django.db import transaction
 from djstripe.exceptions import InvalidStripeAPIKey
 from djstripe.models.api import APIKey
 
@@ -42,3 +44,22 @@ def delete_dj_stripe_keys(sender, instance, **kwargs):
 def bust_localization_cache(sender, instance, **kwargs):
     """Drop the cached localization configuration when settings change."""
     bust()
+
+
+def schedule_service_status_freeze(sender, instance, revision, **kwargs):
+    """Queue a snapshot freeze after the publish transaction commits."""
+    if not getattr(settings, "BOOTSTRAP_FREEZE_ENABLED", True):
+        return
+
+    from neuromancers_network.core.tasks import freeze_service_status_snapshot  # noqa: PLC0415
+
+    page_id = instance.pk
+    revision_id = revision.pk if revision is not None else None
+
+    def enqueue() -> None:
+        try:
+            freeze_service_status_snapshot.delay(page_id, revision_id)
+        except Exception:  # broker boundary: publishing must not fail
+            logger.exception("Could not enqueue bootstrap snapshot freeze")
+
+    transaction.on_commit(enqueue)

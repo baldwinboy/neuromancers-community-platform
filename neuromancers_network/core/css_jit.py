@@ -24,17 +24,21 @@ from __future__ import annotations
 import hashlib
 import logging
 import time
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from django.conf import settings
 from django.core.cache import cache
 from wagtail_daisIE.middleware import TailwindCSSMiddleware
+from wagtail_daisIE.tailwindcss import api as daisie_api
 from wagtail_daisIE.tailwindcss import artifacts
 from wagtail_daisIE.tailwindcss import compiler
 from wagtail_daisIE.tailwindcss import executor
 from wagtail_daisIE.tailwindcss import placeholder
 from wagtail_daisIE.tailwindcss import server as daisie_server
 from wagtail_daisIE.tailwindcss.compiler import TailwindCompilationError
+from wagtail_daisIE.tailwindcss.validators import CssValidationError
+from wagtail_daisIE.tailwindcss.validators import validate_css
 
 if TYPE_CHECKING:
     from django.http import HttpRequest
@@ -198,17 +202,64 @@ def _server_lock_key(token: str, theme: DaisyUITheme | None) -> str:
     )
 
 
+def _compile_with_timeout(
+    html: str,
+    *,
+    theme: DaisyUITheme | None,
+    fragment: bool,
+    timeout: float,
+) -> str:
+    """Compile with an explicit HTTP timeout instead of the shared setting."""
+    api = daisie_api.get_tailwind_api()
+    if api is None:
+        # Local/unsafe compilation uses django-tailwind-cli and its own timeout.
+        return daisie_server.compile_css_for_html(
+            html,
+            theme=theme,
+            fragment=fragment,
+        )
+
+    from wagtail_daisIE.theme_css import all_themes_css  # noqa: PLC0415
+
+    classnames = compiler.extract_class_names(html, fragment=fragment)
+    theme_css = all_themes_css(theme)
+    if not classnames:
+        return theme_css
+
+    input_stylesheet = compiler.build_input_stylesheet(classnames, fragment=fragment)
+    if not input_stylesheet:
+        return theme_css
+
+    try:
+        utilities = daisie_api.compile_via_http(
+            input_stylesheet,
+            replace(api, timeout=timeout),
+        )
+    except daisie_api.TailwindAPIError as exc:
+        raise TailwindCompilationError(str(exc)) from exc
+
+    output = f"{theme_css}\n\n{utilities}" if theme_css else utilities
+    try:
+        validate_css(output)
+    except CssValidationError as exc:
+        message = "Compiled stylesheet is invalid."
+        raise TailwindCompilationError(message) from exc
+    return output
+
+
 def compile_css_for_html(
     html: str,
     *,
     theme: DaisyUITheme | None = None,
     fragment: bool = False,
+    timeout: float | None = None,
 ) -> str:
     """Compile complete CSS for a self-contained page, with a single-flight lock.
 
-    This is the adapter the bootstrap/freeze story will use. It delegates the
+    This is the adapter the bootstrap/freeze story uses. It delegates the
     actual compilation and the versioned theme/input cache to DaisIE, and only
-    adds the lock DaisIE does not provide.
+    adds the lock DaisIE does not provide. An explicit ``timeout`` is used by
+    the freeze path so it can wait longer than a live request.
     """
     token = _input_token(html, fragment=fragment)
     lock_key = _server_lock_key(token, theme) if token else ""
@@ -216,10 +267,17 @@ def compile_css_for_html(
         message = "Tailwind compilation already in progress"
         raise TailwindCompilationError(message)
     try:
-        return daisie_server.compile_css_for_html(
+        if timeout is None:
+            return daisie_server.compile_css_for_html(
+                html,
+                theme=theme,
+                fragment=fragment,
+            )
+        return _compile_with_timeout(
             html,
             theme=theme,
             fragment=fragment,
+            timeout=timeout,
         )
     finally:
         if lock_key:

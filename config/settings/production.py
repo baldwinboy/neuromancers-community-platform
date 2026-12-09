@@ -3,6 +3,7 @@ import logging
 from urllib.parse import urlparse
 
 import sentry_sdk
+from botocore.config import Config as BotoConfig
 from django.core.exceptions import ImproperlyConfigured
 from sentry_sdk.integrations.celery import CeleryIntegration
 from sentry_sdk.integrations.django import DjangoIntegration
@@ -199,6 +200,28 @@ STORAGES = {
             "location": "exports",
             "file_overwrite": False,
             "querystring_auth": True,
+        },
+    },
+    # Private bootstrap snapshot. The gate reads the bytes and never exposes a
+    # URL, so this alias has no public custom domain or public ACL.
+    "bootstrap": {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "bucket_name": env("AWS_S3_BUCKET_NAME", default=None),
+            "access_key": env("AWS_ACCESS_KEY_ID", default=None),
+            "secret_key": env("AWS_SECRET_ACCESS_KEY", default=None),
+            "endpoint_url": env("AWS_ENDPOINT_URL_S3", default=None),
+            "region_name": env("AWS_REGION", default=None),
+            "location": "bootstrap",
+            "file_overwrite": True,
+            "querystring_auth": True,
+            "custom_domain": None,
+            "default_acl": None,
+            "client_config": BotoConfig(
+                connect_timeout=2,
+                read_timeout=2,
+                retries={"max_attempts": 1},
+            ),
         },
     },
 }

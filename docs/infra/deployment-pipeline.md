@@ -293,11 +293,12 @@ accessible). It manages the Docker Compose stack defined in
 | Service | Image | Function |
 |---------|-------|----------|
 | `tsdproxy` | `almeidapaulopt/tsdproxy:dev` | Tailscale proxy/VIP services for the stack |
+| `go` | `ghcr.io/baldwinboy/neuromancers-network-go:${DOCKER_TAG}` | Internal Tailwind CSS compiler; `/healthz` and container healthcheck |
 | `django` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | Gunicorn WSGI server on port 5000 |
 | `django-init` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | One-shot async bootstrap: migrations, superuser, and seeds; excluded from Coolify health |
 | `postgres` | `ghcr.io/baldwinboy/neuromancers-network-postgres:${POSTGRES_TAG}` | PostgreSQL 19 |
 | `redis` | `docker.io/redis:8.12` | Message broker / cache |
-| `celeryworker` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | Celery async task worker |
+| `celeryworker` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | Celery async task worker; joins `go_internal` for snapshot freezes |
 | `celerybeat` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | Celery periodic task scheduler |
 | `gatus` | `ghcr.io/twin/gatus:stable` | Uptime monitoring, status page and alerts |
 | `cloudflared` | `cloudflare/cloudflared:2026.12.0` | Production-only Cloudflare Tunnel connector; no published ports |

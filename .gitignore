@@ -271,6 +271,7 @@ dump.rdb
 
 ### Project template
 neuromancers_network/media/
+neuromancers_network/bootstrap-snapshots/
 
 .pytest_cache/
 .ipython/

@@ -15,6 +15,7 @@ class CoreConfig(AppConfig):
         Override this method in subclasses to run code when Django starts.
         """
         from wagtail.models import Site
+        from wagtail.signals import page_published
         from wagtail_daisIE.assets.models import DaisyUIFavicon
         from wagtail_daisIE.models import DaisyUITheme
         from wagtail_daisIE.models import DaisyUIThemeBackground
@@ -34,6 +35,7 @@ class CoreConfig(AppConfig):
         from neuromancers_network.core.models import LocalizationSettings
         from neuromancers_network.core.models import ModerationSettings
         from neuromancers_network.core.models import NotificationSettings
+        from neuromancers_network.core.models import ServiceStatusPage
         from neuromancers_network.core.models import StripeSettings
         from neuromancers_network.users.validators import bust_blocked_usernames_cache
 
@@ -77,6 +79,11 @@ class CoreConfig(AppConfig):
             signals.bust_localization_cache,
             sender=LocalizationSettings.languages.through,
             dispatch_uid="core.signals.bust_localization_languages",
+        )
+        page_published.connect(
+            signals.schedule_service_status_freeze,
+            sender=ServiceStatusPage,
+            dispatch_uid="core.signals.schedule_service_status_freeze",
         )
         post_save.connect(
             bust_blocked_usernames_cache,

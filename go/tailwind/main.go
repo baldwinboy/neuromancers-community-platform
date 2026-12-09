@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/subtle"
@@ -20,7 +21,6 @@ import (
 	"sync"
 	"syscall"
 	"time"
-	"unicode/utf8"
 
 	"github.com/lxzan/gws"
 	"github.com/tdewolff/parse/css"
@@ -128,7 +128,26 @@ type hub struct {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "-healthcheck" {
+		if err := healthStatus(); err != nil {
+			log.Print(err)
+			os.Exit(1)
+		}
+		return
+	}
 	runServer()
+}
+
+// healthStatus reports whether the sidecar can compile CSS. It is shared by
+// /healthz and the container healthcheck flag so both agree.
+func healthStatus() error {
+	if _, err := exec.LookPath(tailwindBinary); err != nil {
+		return fmt.Errorf("tailwind binary unavailable: %w", err)
+	}
+	if _, err := os.Stat(filepath.Join(daisyUIPluginDir, daisyUIPluginFile)); err != nil {
+		return fmt.Errorf("daisyUI plugin unavailable: %w", err)
+	}
+	return nil
 }
 
 func runServer() {
@@ -431,12 +450,8 @@ func (h *hub) handleHealthz(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, errorResponse{Error: "method not allowed"})
 		return
 	}
-	if _, err := exec.LookPath(tailwindBinary); err != nil {
-		http.Error(w, "tailwind binary unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	if _, err := os.Stat(filepath.Join(daisyUIPluginDir, daisyUIPluginFile)); err != nil {
-		http.Error(w, "daisyUI plugin unavailable", http.StatusServiceUnavailable)
+	if err := healthStatus(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
 	w.WriteHeader(http.StatusOK)
@@ -499,14 +514,9 @@ func (h *hub) handleCompile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer removeFile(outputPath)
 
-	data, err := readLimitedFile(outputPath, maxOutputBytes)
-	if err != nil {
-		log.Printf("read compile output: %v", err)
-		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "compilation failed"})
-		return
+	if err := writeCompiledJSON(w, outputPath, maxOutputBytes); err != nil {
+		log.Printf("stream compile output: %v", err)
 	}
-
-	writeJSON(w, http.StatusOK, map[string]string{"stylesheet": string(data)})
 }
 
 func newRoom(key string) *room {
@@ -665,20 +675,36 @@ func (h *hub) compileRoom(ctx context.Context, room *room, stylesheet string) {
 	}
 	defer removeFile(outputPath)
 
-	data, err := readLimitedFile(outputPath, maxOutputBytes)
+	file, err := os.Open(outputPath)
 	if err != nil {
-		log.Printf("read room output: %v", err)
+		log.Printf("open room output: %v", err)
+		room.broadcastMessage(serverResponse{Type: responseError, Message: "compilation failed"})
+		room.finishCompile()
+		return
+	}
+	defer file.Close()
+
+	if info, statErr := file.Stat(); statErr == nil && info.Size() > maxOutputBytes {
+		log.Printf("room output exceeds %d bytes", maxOutputBytes)
 		room.broadcastMessage(serverResponse{Type: responseError, Message: "compilation failed"})
 		room.finishCompile()
 		return
 	}
 
-	for _, chunk := range chunkUTF8(data, outputChunkSize) {
+	err = forEachUTF8Chunk(file, outputChunkSize, func(chunk string) error {
 		if ctx.Err() != nil {
-			room.finishCompile()
-			return
+			return ctx.Err()
 		}
-		room.appendAndBroadcast(string(chunk))
+		room.appendAndBroadcast(chunk)
+		return nil
+	})
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Printf("stream room output: %v", err)
+			room.broadcastMessage(serverResponse{Type: responseError, Message: "compilation failed"})
+		}
+		room.finishCompile()
+		return
 	}
 
 	if ctx.Err() != nil {
@@ -785,44 +811,79 @@ func compile(ctx context.Context, inputPath, dir string) (string, error) {
 	return outputPath, nil
 }
 
-func readLimitedFile(path string, limit int64) ([]byte, error) {
+// forEachUTF8Chunk streams a reader as chunks of at most size bytes without
+// splitting multi-byte UTF-8 sequences. Every emitted string is therefore safe
+// to JSON-encode or send as a WebSocket text frame.
+func forEachUTF8Chunk(r io.Reader, size int, emit func(string) error) error {
+	reader := bufio.NewReader(r)
+	var chunk bytes.Buffer
+	for {
+		runeValue, _, err := reader.ReadRune()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		chunk.WriteRune(runeValue)
+		if chunk.Len() >= size {
+			if err := emit(chunk.String()); err != nil {
+				return err
+			}
+			chunk.Reset()
+		}
+	}
+	if chunk.Len() > 0 {
+		return emit(chunk.String())
+	}
+	return nil
+}
+
+// writeCompiledJSON streams the compiled stylesheet from disk as a JSON
+// object. It never holds the whole output in memory.
+func writeCompiledJSON(w http.ResponseWriter, path string, limit int64) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "compilation failed"})
+		return fmt.Errorf("stat output: %w", err)
+	}
+	if info.Size() > limit {
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "compilation failed"})
+		return fmt.Errorf("output exceeds %d bytes", limit)
+	}
+
 	file, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "compilation failed"})
+		return fmt.Errorf("open output: %w", err)
 	}
 	defer file.Close()
 
-	data, err := io.ReadAll(io.LimitReader(file, limit+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("output exceeds %d bytes", limit)
-	}
-	return data, nil
-}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
 
-// chunkUTF8 splits data into chunks of at most size bytes without breaking
-// multi-byte UTF-8 sequences, so every chunk remains valid for JSON encoding.
-func chunkUTF8(data []byte, size int) [][]byte {
-	chunks := make([][]byte, 0, (len(data)+size-1)/size)
-	for len(data) > 0 {
-		n := size
-		if n > len(data) {
-			n = len(data)
-		}
-		if n < len(data) {
-			for n > 0 && !utf8.RuneStart(data[n]) {
-				n--
-			}
-			if n == 0 {
-				n = size
-			}
-		}
-		chunks = append(chunks, data[:n])
-		data = data[n:]
+	if _, err := io.WriteString(w, `{"stylesheet":"`); err != nil {
+		return fmt.Errorf("write response prefix: %w", err)
 	}
-	return chunks
+
+	err = forEachUTF8Chunk(file, outputChunkSize, func(chunk string) error {
+		encoded, marshalErr := json.Marshal(chunk)
+		if marshalErr != nil {
+			return fmt.Errorf("encode chunk: %w", marshalErr)
+		}
+		if _, writeErr := w.Write(encoded[1 : len(encoded)-1]); writeErr != nil {
+			return fmt.Errorf("write chunk: %w", writeErr)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	if _, err := io.WriteString(w, `"}`); err != nil {
+		return fmt.Errorf("write response suffix: %w", err)
+	}
+	return nil
 }
 
 func prepareCompileInput(dir, stylesheet string) (string, error) {

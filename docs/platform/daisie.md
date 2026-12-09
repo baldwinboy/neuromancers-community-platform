@@ -67,7 +67,7 @@ certificate or browser-reachable WebSocket endpoint is required.
 
 ## Version and migrations
 
-The project pins `wagtail-daisIE==4.0.0`. That release serialises blocks by
+The project pins `wagtail-daisIE==5.0.0`. That release serialises blocks by
 registry key rather than a frozen tree; existing data is unchanged, but new
 block additions still require `makemigrations` for the affected apps. See the
 [upstream docs](https://github.com/baldwinboy/wagtail-daisIE) for details.

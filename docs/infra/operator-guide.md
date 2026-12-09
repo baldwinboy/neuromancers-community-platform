@@ -251,6 +251,29 @@ Check after every deployment:
    `django` container. The running web gate and Celery wait observe the state
    change without a redeploy.
 
+## Bootstrap snapshot
+
+The public `/status/` page is admin-authored and frozen into the private bucket
+when published. The freeze task runs in Celery; publishing never fails because
+the sidecar or S3 is unavailable.
+
+- `manage.py freeze_bootstrap_page` rebuilds the latest live page.
+- `manage.py freeze_bootstrap_page --page-id <id>` rebuilds a specific page.
+- `manage.py freeze_bootstrap_page --status` prints the page, timestamp and
+  stored object metadata without rebuilding.
+- The renderer keeps only text-safe blocks (`header`, `text`, `rich_text`,
+  `list`, `link_list`, `divider`). Feeds, calendars, actions, reusable content,
+  images, embeds, cards and form inputs are silently omitted.
+- Images, embeds, forms, scripts, buttons or external URLs at the top level are
+  omitted with their block. The same content inside a retained nested block
+  causes validation to fail; the previous snapshot and timestamp stay in place.
+- The Celery worker must be on the `go_internal` network and receive
+  `TAILWIND_CSS_API` so freezes can reach the sidecar.
+
+A running web process caches a `COMPLETE` bootstrap state indefinitely. To
+simulate `MIGRATING` after a completed deployment, write the state and restart
+the web container.
+
 ## Deployment Workflow
 
 The deployment pipeline is a hybrid of automated Ansible provisioning and

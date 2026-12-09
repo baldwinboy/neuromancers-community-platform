@@ -1,9 +1,13 @@
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
+from django.db import models
 from django.http import Http404
+from django.utils.translation import gettext_lazy as _
 from taggit.managers import TaggableManager
 from wagtail.admin.panels import FieldPanel
+from wagtail.admin.panels import HelpPanel
+from wagtail.models import Page
 from wagtail.search import index
 from wagtail_daisIE.detail_pages.models import GeneratedPagesIndexPage
 from wagtail_daisIE.detail_pages.models import GeneratedPagesRouteMixin
@@ -136,6 +140,7 @@ class HomePage(ReservedSlugPage):
         "core.ReviewIndexPage",
         "core.DashboardPage",
         "core.SearchPage",
+        "core.ServiceStatusPage",
         "meetings.MeetingFormPage",
         "meetings.MeetingEditFormPage",
         "meetings.BookingFormPage",
@@ -152,6 +157,56 @@ class HomePage(ReservedSlugPage):
         "core.BookingGeneratedPagesIndexPage",
         "core.RefundRequestGeneratedPagesIndexPage",
     ]
+
+
+class ServiceStatusPage(StyledPageMixin):
+    """Admin-authored `/status/` page frozen into a bootstrap snapshot."""
+
+    template = "core/service_status_page.html"
+    parent_page_types = ["core.HomePage"]
+    subpage_types: list[str] = []
+    max_count = 1
+
+    last_frozen_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        editable=False,
+        serialize=False,
+    )
+
+    content_panels = [
+        *Page.content_panels,
+        FieldPanel("page_theme"),
+        HelpPanel(
+            content=(
+                "This page is frozen into a self-contained HTML snapshot in "
+                "private S3 when published. During deployment, incomplete "
+                "bootstrap serves that snapshot; if it is unavailable, visitors "
+                "receive a plain-text 503. Live and non-text blocks such as "
+                "feeds, calendars, actions, reusable content and images are "
+                "silently omitted from the snapshot. Nested content that emits "
+                "images, forms, scripts or external links causes the freeze to "
+                "fail so the previous snapshot is retained. Set the page slug "
+                "to 'status'."
+            ),
+            heading=_("Bootstrap snapshot"),
+        ),
+        FieldPanel("body"),
+        FieldPanel("last_frozen_at", read_only=True),
+    ]
+
+    def with_content_json(self, content):
+        """Preserve the freeze timestamp when publishing an older revision."""
+        obj = super().with_content_json(content)
+        obj.last_frozen_at = self.last_frozen_at
+        return obj
+
+    def clean(self):
+        super().clean()
+        if self.slug != "status":
+            raise ValidationError(
+                {"slug": _("The service status page slug must be 'status'.")},
+            )
 
 
 class StandardPage(ReservedSlugPage):

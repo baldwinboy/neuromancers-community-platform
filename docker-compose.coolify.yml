@@ -18,6 +18,12 @@ services:
     environment:
       - COMPILE_CONCURRENCY=2
       - TAILWIND_CSS_API_TOKEN=${SERVICE_HEX_64_TAILWINDJIT:?TAILWINDJIT token must be generated}
+    healthcheck:
+      test: ["CMD", "/app", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     read_only: true
     cap_drop:
       - ALL
@@ -146,6 +152,8 @@ services:
         condition: service_healthy
     environment:
       - BWS_ACCESS_TOKEN=${BWS_ACCESS_TOKEN}
+      - TAILWIND_CSS_API=http://go:6060/compile
+      - TAILWIND_CSS_API_TOKEN=${SERVICE_HEX_64_TAILWINDJIT:?TAILWINDJIT token must be generated}
     read_only: true
     cap_drop:
       - ALL
@@ -158,6 +166,9 @@ services:
     mem_limit: 384m
     volumes:
       - bootstrap-state:/var/lib/bootstrap
+    networks:
+      - default
+      - go_internal
 
   celerybeat:
     image: ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG:?DOCKER_TAG must be set to a commit SHA}

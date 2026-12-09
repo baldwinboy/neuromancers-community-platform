@@ -36,6 +36,12 @@ GIT_COMMIT_SHA = env("GIT_COMMIT_SHA", default="unknown")
 # writes it; the web gate, readiness endpoint, and Celery wait read it.
 BOOTSTRAP_STATE_DIR = env("BOOTSTRAP_STATE_DIR", default="/var/lib/bootstrap")
 BOOTSTRAP_GATE_ENABLED = False
+# Freeze /status/ into the private bootstrap snapshot on publish.
+BOOTSTRAP_FREEZE_ENABLED = env.bool("BOOTSTRAP_FREEZE_ENABLED", default=True)
+BOOTSTRAP_SNAPSHOT_MAX_BYTES = env.int(
+    "BOOTSTRAP_SNAPSHOT_MAX_BYTES",
+    default=2_000_000,
+)
 # Local time zone. Choices are
 # http://en.wikipedia.org/wiki/List_of_tz_zones_by_name
 # though not all of them may be available with every OS.
@@ -279,6 +285,15 @@ STORAGES = {
             "base_url": "/exports/",
         },
     },
+    # Private bootstrap snapshot. Served only through the bootstrap gate; never
+    # exposed as a public URL. Production maps this onto the private bucket in
+    # production.py.
+    "bootstrap": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "OPTIONS": {
+            "location": str(APPS_DIR / "bootstrap-snapshots"),
+        },
+    },
 }
 
 # TEMPLATES
@@ -397,6 +412,8 @@ REDIS_SSL = REDIS_URL.startswith("rediss://")
 TAILWIND_CSS_API = env("TAILWIND_CSS_API", default="")
 TAILWIND_CSS_API_TOKEN = env("TAILWIND_CSS_API_TOKEN", default="")
 TAILWIND_CSS_TIMEOUT = env.float("TAILWIND_CSS_TIMEOUT", default=40)
+# Freezing runs in Celery, away from the request path, so it can wait longer.
+TAILWIND_CSS_FREEZE_TIMEOUT = env.float("TAILWIND_CSS_FREEZE_TIMEOUT", default=120)
 
 # Server-side JIT compilation and the waiting-page loader.
 CSS_JIT_ENABLED = env.bool("CSS_JIT_ENABLED", default=True)

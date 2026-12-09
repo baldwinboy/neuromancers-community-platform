@@ -18,6 +18,7 @@ from .help import GlossaryTerm
 from .help import HelpArticle
 from .help import HelpCategory
 from .pages import HomePage
+from .pages import ServiceStatusPage
 from .pages import StandardPage
 from .settings import AccountSettings
 from .settings import ConsentSettings
@@ -55,6 +56,7 @@ __all__ = [
     "ModerationSettings",
     "NotificationSettings",
     "ScriptsSetting",
+    "ServiceStatusPage",
     "StandardPage",
     "StripeSettings",
     "Timestamped",

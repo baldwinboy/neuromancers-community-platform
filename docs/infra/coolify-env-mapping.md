@@ -34,8 +34,9 @@ See [Operator Guide — First deployment](operator-guide.md#first-deployment) fo
   manually managed secret. Do not add this to Bitwarden.
 
 `TAILWIND_CSS_API=http://go:6060/compile` is defined in
-`docker-compose.coolify.yml`; it is internal-only and is never sent to a
-browser.
+`docker-compose.coolify.yml` on the `django` and `celeryworker` services; it is
+internal-only and is never sent to a browser. The Celery worker joins
+`go_internal` so snapshot freezes can compile CSS.
 
 ## Canonical runtime keys (manually added to Coolify)
 
@@ -87,5 +88,5 @@ application environment:
 - `WAGTAILADMIN_NOTIFICATION_FROM_EMAIL` is optional and only needs to exist in Bitwarden; it does not need a Coolify entry.
 - `CANONICAL_DOMAIN` is the exception: it is pushed to Coolify and preserved explicitly by the entrypoint so staging can use `tailscale_app_domain` even if a production value exists in Bitwarden.
 - `GATUS_DISCORD_WEBHOOK_URL` is consumed by the `gatus` service in `docker-compose.coolify.yml` and must be present in Coolify even though it is not pushed by Ansible.
-- The container `AWS_*` keys (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET_NAME`, `AWS_REGION`, `AWS_ENDPOINT_URL_S3`) back the **private** `exports` storage alias for member data exports — not the public media bucket (which uses `DJANGO_AWS_*`). `AWS_REGION` is required for the exports S3 client.
+- The container `AWS_*` keys (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET_NAME`, `AWS_REGION`, `AWS_ENDPOINT_URL_S3`) back the **private** `exports` and `bootstrap` storage aliases — not the public media bucket (which uses `DJANGO_AWS_*`). `AWS_REGION` is required for both clients.
 - If a new runtime variable is introduced in application settings, add it here and update deploy preflight validation and runtime bootstrap logic.
