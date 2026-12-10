@@ -30,7 +30,7 @@ def account_lifecycle_payload(  # noqa: PLR0913
     deletion_scheduled_for=None,
     deletion_cancel_url: str = "",
 ):
-    """Payload for account deactivation/reactivation/deletion events."""
+    """Payload for account (de/re)activation and deletion events."""
     meta = _account_reference(user)
     if reason:
         meta["reason"] = reason
