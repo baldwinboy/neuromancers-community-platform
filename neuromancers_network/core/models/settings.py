@@ -1,3 +1,5 @@
+from typing import TYPE_CHECKING
+
 from django import forms
 from django.conf import settings
 from django.core.validators import MaxValueValidator
@@ -18,6 +20,9 @@ from neuromancers_network.core.fields import EncryptedCharField
 from neuromancers_network.core.panels import CalendarSyncPanel
 from neuromancers_network.core.panels import SendTestEmailPanel
 from neuromancers_network.core.panels import StripeOpsPanel
+
+if TYPE_CHECKING:
+    from neuromancers_network.taxonomy.models import Language
 
 
 def language_choices():
@@ -391,12 +396,14 @@ class LocalizationSettings(BaseGenericSetting):
         choices=language_choices,
         default="en",
     )
-    languages = models.ManyToManyField(
-        "taxonomy.Language",
-        blank=True,
-        related_name="+",
-        verbose_name=_("Offered languages"),
-        help_text=_("The admin-curated subset of languages offered to visitors."),
+    languages: "models.ManyToManyField[Language, Language]" = (  # noqa: UP037
+        models.ManyToManyField(
+            "taxonomy.Language",
+            blank=True,
+            related_name="+",
+            verbose_name=_("Offered languages"),
+            help_text=_("The admin-curated subset of languages offered to visitors."),
+        )
     )
     show_language_switcher = models.BooleanField(
         _("Show language switcher"),

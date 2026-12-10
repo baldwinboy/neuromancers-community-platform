@@ -128,8 +128,8 @@ container therefore does not write `staticfiles` or translation catalogues at
 startup.
 
 Production `django-init` is a one-shot asynchronous Compose service. The web
-health check does not cover migrations or seeds; check the init service after
-deployment. A failed init does not fail the deployment. On a fresh database,
+health check covers liveness only; Ansible polls `/api/ready` after deployment
+and fails the deploy when bootstrap does not complete. On a fresh database,
 run the init synchronously once before the first deployment (see
 [operator guide](../infra/operator-guide.md#fresh-database-exception)).
 

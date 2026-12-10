@@ -23,7 +23,22 @@ if [ -z "${POSTGRES_USER:-}" ]; then
     base_postgres_image_default_user='postgres'
     export POSTGRES_USER="${base_postgres_image_default_user}"
 fi
-export DATABASE_URL="postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}"
+
+# Build the database URL with percent-encoded credentials. Raw interpolation
+# breaks django-environ when a Bitwarden-generated password contains '/', '?',
+# '#', or '%'.
+export DATABASE_URL="$(python - <<'PY'
+import os
+from urllib.parse import quote
+
+user = quote(os.environ["POSTGRES_USER"], safe="")
+password = quote(os.environ["POSTGRES_PASSWORD"], safe="")
+database = quote(os.environ["POSTGRES_DB"], safe="")
+host = os.environ["POSTGRES_HOST"]
+port = os.environ["POSTGRES_PORT"]
+print(f"postgres://{user}:{password}@{host}:{port}/{database}")
+PY
+)"
 
 # Bounded shell wait: 90 attempts at one second. Bash's /dev/tcp avoids
 # shipping wait-for-it in the runtime image.

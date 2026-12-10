@@ -59,7 +59,7 @@ def confirm_upload(*, profile, pending_upload_id: str) -> str:
     """Confirm the upload, replace any previous avatar and return the URL."""
     configure_getpronto()
     result = upload_confirm(
-        data=UploadConfirmApplicationJson(pending_upload_id=pending_upload_id),
+        data=UploadConfirmApplicationJson(pendingUploadId=pending_upload_id),
     )
     file = result.file or {}
     _delete_previous(profile.profile_picture_getpronto_id)

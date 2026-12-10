@@ -58,6 +58,7 @@ def _record_item_ledger(  # noqa: PLR0913
     if not raw_pk.isdigit():
         return
     pk = int(raw_pk)
+    target: MeetingRequest | Booking | None
     if kind == "request":
         target = (
             MeetingRequest.objects.filter(pk=pk)
@@ -107,7 +108,7 @@ def _checkout_fee_minor(payment_intent, amount_total):
     from neuromancers_network.analytics.services import configured_fee_minor  # noqa: PLC0415
 
     if payment_intent is not None:
-        fee = payment_intent.get("application_fee_amount")
+        fee = getattr(payment_intent, "application_fee_amount", None)
         if fee is not None:
             return fee
     return configured_fee_minor(amount_total or 0)
@@ -160,7 +161,7 @@ def handle_checkout_session_completed(sender, event, **kwargs):
     fee_minor = _checkout_fee_minor(payment_intent, amount_total)
     currency = session_data.get("currency")
     currency_conversion = (
-        payment_intent.get("currency_conversion")
+        getattr(payment_intent, "currency_conversion", None)
         if payment_intent is not None
         else None
     )

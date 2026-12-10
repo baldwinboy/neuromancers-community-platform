@@ -84,15 +84,15 @@ CI but cannot reach the Docker or deploy jobs.
 | `changes` | Detects whether application or deployment files changed (`dorny/paths-filter`) |
 | `linter` | Runs pre-commit hooks (ruff, djlint, pyproject-fmt, django-upgrade, and file-integrity hooks) |
 | `compose` | Guards against drift between the staging and production Compose files |
-| `migrations` | Checks for missing migrations, runs `migrate`, and runs the bootstrap, status, and health tests |
-| `docker` | Builds and pushes immutable images from `docker-bake.hcl` to GitHub Container Registry on push when `build_and_deploy` is true; depends on `linter`, `compose`, and `migrations` |
+| `migrations` | Checks for missing migrations, runs `manage.py check`, migrates, and runs the full `pytest` suite |
+| `typing` | Runs `mypy` over the repository |
+| `docker` | Builds and pushes immutable images from `docker-bake.hcl` to GitHub Container Registry on push when `build_and_deploy` is true; depends on `linter`, `compose`, `migrations`, and `typing` |
 
 The bake file defines only the deployed targets: `django`, `postgres` and `go`.
 The legacy `docker-compose.production.yml` ingress stack has been retired.
 
-The full `pytest` suite is not run by CI yet; the health, readiness, bootstrap,
-and status-snapshot contracts are covered by targeted tests in the `migrations`
-job.
+The full `pytest` suite runs in the `migrations` job. The JUnit report is
+uploaded as the `pytest-results` artifact on every run.
 
 ### Image tagging
 
@@ -153,6 +153,7 @@ Pinned production base and sidecar images:
 | Redis | `docker.io/redis:8.12@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96` |
 | tsdproxy | `almeidapaulopt/tsdproxy:3.0.0-beta.4@sha256:2fb5f71a6571395c7bc0ef2d0762d25624d77c3d03c6749aa3b6ee219350eb81` |
 | Gatus | `ghcr.io/twin/gatus:stable@sha256:085ed63da963728965d00a3c78aa6167e3bf135218485b893201758e079e8415` |
+| cloudflared | `cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254` |
 | Red Hat curl | `registry.access.redhat.com/hi/curl:8.23.0@sha256:cc0ede0d605222e7086a8267759246b7c9bdfea0336ea777b7d7faeb43226e8b` |
 | Red Hat Go | `registry.access.redhat.com/hi/go:1.27.4@sha256:a815db8caa85a05693b10f6f0bb16883960fd516074f3c060dde5dde20c92db1` |
 | Red Hat runtime | `registry.access.redhat.com/hi/core-runtime:2.43@sha256:33539044661f70521596967ee6581b12cc49c30c9f93bf5c52b622d2e9aa8b01` |
@@ -223,7 +224,9 @@ on staging after they reach `main`.
 13. **Ansible playbook run** — Executes `infra/playbooks/site.yml` under
     `bws run` with `git_branch`, `git_commit_sha`, `git_repository`,
     `git_environment`, `postgres_tag`, `require_health_revision`, and
-    `verify_source_sha`.
+    `verify_source_sha`. After the Coolify deployment, Ansible polls
+    `/api/ready` for up to ten minutes and fails the deploy unless bootstrap
+    reports `ready`.
 
 A `workflow_dispatch` entry point supports image-only rollback. It validates
 the SHA, branch, and environment; checks the image manifests; and does not
@@ -311,12 +314,14 @@ copies before rendering, because stock Docker Compose rejects that key.
 | `celeryworker` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | Celery async task worker; joins `go_internal` for snapshot freezes |
 | `celerybeat` | `ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG}` | Celery periodic task scheduler |
 | `gatus` | `ghcr.io/twin/gatus:stable` | Uptime monitoring, status page and alerts |
-| `cloudflared` | `cloudflare/cloudflared:2026.12.0` | Production-only Cloudflare Tunnel connector; no published ports |
+| `cloudflared` | `cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254` | Production-only Cloudflare Tunnel connector; no published ports |
 
 `django-init` is a one-time Compose service with `exclude_from_hc: true`. It
-starts alongside `django`, not before it. A slow or failed init does not block
-or fail the Coolify deployment. The web health check is liveness only; check
-the init service logs and readiness after deployment.
+starts alongside `django`, not before it. The service exits 0 even when
+bootstrap fails so the stack remains available for inspection, but the
+deployment is not considered successful until Ansible polls `/api/ready` and
+observes `{"status": "ready"}`. The `django` health check is an HTTP request to
+`/api/health`; readiness is a separate deployment gate.
 
 Docker Compose applications use the service-level `healthcheck` defined in
 `docker-compose.coolify.yml`. The application-level `health_check_*` fields
@@ -374,10 +379,10 @@ Init — `django-init`, command `/start-init`, one-shot:
 2. Writes bootstrap state and exits.
 
 `django-init` is excluded from Coolify health. The web container becomes
-healthy as soon as Gunicorn listens; deployment success does not imply that
-migrations or seeds completed. A failed init does not fail the deployment.
-Non-health traffic is gated until bootstrap completes, and Celery worker/beat
-wait for completion.
+healthy as soon as Gunicorn answers `/api/health`; readiness is checked by the
+deployment gate, which polls `/api/ready` for up to ten minutes and fails the
+deploy if bootstrap does not complete. Non-health traffic is gated until
+bootstrap completes, and Celery worker/beat wait for completion.
 
 The image is built with `GIT_COMMIT_SHA`. `/api/health` reports it and is
 liveness-only:
@@ -387,8 +392,9 @@ liveness-only:
 ```
 
 `/api/ready` reports bootstrap state and returns `200` only when the bootstrap
-is complete. After deployment Ansible still verifies the source SHA, running
-image tags, and `/api/health` revision.
+is complete. After deployment Ansible verifies the source SHA, running image
+tags, `/api/health` revision, and then `/api/ready` status before reporting
+success.
 
 On a fresh or restored-empty database, run the bootstrap synchronously once
 before the first deployment. See

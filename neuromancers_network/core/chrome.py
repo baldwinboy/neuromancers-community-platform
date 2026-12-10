@@ -16,6 +16,8 @@ import uuid
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version
 from typing import TYPE_CHECKING
+from typing import TypedDict
+from typing import cast
 
 from django.conf import settings
 from django.core.cache import cache
@@ -63,6 +65,11 @@ _EMPTY_THEME_PAYLOAD = {
     "background_css": "",
     "primary_content": "",
 }
+
+
+class ThemeIndex(TypedDict):
+    default: str
+    themes: list[str]
 
 
 def _generation() -> str:
@@ -169,12 +176,12 @@ def theme_payload(name: str | None) -> dict[str, str]:
     return payload
 
 
-def theme_index() -> dict[str, object]:
+def theme_index() -> ThemeIndex:
     """Return the cached default theme name and ordered theme names."""
     key = _key("theme-index")
     cached = _cache_get(key)
     if isinstance(cached, dict):
-        return cached
+        return cast("ThemeIndex", cached)
 
     from wagtail_daisIE.models import DaisyUITheme  # noqa: PLC0415
 
@@ -186,7 +193,7 @@ def theme_index() -> dict[str, object]:
         logger.warning("Could not load theme index", exc_info=True)
         return {"default": "", "themes": []}
 
-    payload: dict[str, object] = {
+    payload: ThemeIndex = {
         "default": next((name for name, is_default in rows if is_default), ""),
         "themes": [name for name, _is_default in rows],
     }

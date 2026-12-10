@@ -76,6 +76,7 @@ certs:
 lint-server:
     uv run ruff format --check .
     uv run ruff check .
+    uv run mypy neuromancers_network config tests
     SKIP=ruff-check,ruff-format,lint:css,lint:format uv run prek run --all-files
 
 # Lint the client code with Prettier.

@@ -15,6 +15,9 @@ buckets with different exposure and lifecycles.
   custom domain.
 - Backed by the `default` storage alias (`STORAGES["default"]`, location
   `media`).
+- Wagtail image renditions reuse the same alias
+  (`WAGTAILIMAGES_RENDITION_STORAGE = "default"`), so they inherit
+  `location=media` and `file_overwrite=False`.
 
 ## Private backups bucket
 

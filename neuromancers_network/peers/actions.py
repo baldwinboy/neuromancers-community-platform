@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
@@ -166,6 +167,9 @@ def peer_stripe_disconnect(request, data):
         message = "No connected Stripe account to disconnect"
         raise PermissionDenied(message)
     payment_profile = getattr(user, "payment_profile", None)
+    if payment_profile is None:
+        message = "No connected Stripe account to disconnect"
+        raise PermissionDenied(message)
     try:
         disconnect_stripe_account(payment_profile)
     except StripeBalanceError:
@@ -194,7 +198,7 @@ def _parse_dt(value):
         as_date = parse_date(str(value))
         if as_date is None:
             return None
-        parsed = timezone.datetime.combine(as_date, timezone.datetime.min.time())
+        parsed = datetime.combine(as_date, datetime.min.time())
     if timezone.is_naive(parsed):
         parsed = timezone.make_aware(parsed)
     return parsed

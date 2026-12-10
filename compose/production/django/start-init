@@ -4,9 +4,9 @@ set -o errexit
 set -o pipefail
 set -o nounset
 
-# Bootstrap failures are recorded in state and logged. Exit 0 deliberately:
-# a failed one-shot init must not fail the Coolify deployment. The web gate,
-# readiness endpoint, Celery wait, and operator checks surface the failure.
+# Bootstrap failures are recorded in state and logged. The one-shot service
+# deliberately exits 0 so the stack stays up for inspection; the deployment
+# gate polls /api/ready and fails the deploy when bootstrap does not complete.
 set +o errexit
 python /app/manage.py bootstrap
 status=$?

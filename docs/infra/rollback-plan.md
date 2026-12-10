@@ -57,10 +57,10 @@ the post-deploy assertion is meaningful.
 
 ### Async bootstrap after rollback
 
-After rollback, confirm `django-init` completed. Deployment success does not
-prove migrations/seeds completed, and a failed init does not fail the
-deployment. On a restored or empty database, run the bootstrap synchronously
-before enabling traffic (see
+After rollback, confirm `django-init` completed. The deployment gate polls
+`/api/ready` and fails the deploy when bootstrap does not complete. On a
+restored or empty database, run the bootstrap synchronously before enabling
+traffic (see
 [Operator Guide — Fresh database exception](operator-guide.md#fresh-database-exception)).
 
 Images built before the async bootstrap change have no `/start-init`. On such a
@@ -212,8 +212,7 @@ Is the app completely down?
 
 ## Preventing rollbacks
 
-- Run CI (lint, migration check, and the targeted bootstrap/status tests) before
-  merging.
+- Run CI (lint, full pytest, mypy, migration check) before merging.
 - Use the staging environment to validate changes before production.
 - Ensure `manage.py migrate` runs in the dedicated production bootstrap
   (`django-init` / `manage.py bootstrap`) before traffic is enabled, so schema

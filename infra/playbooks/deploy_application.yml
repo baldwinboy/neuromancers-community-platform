@@ -583,6 +583,25 @@
       until: health_revision.rc == 0
       when: require_health_revision | default(true) | bool
 
+    - name: Assert bootstrap readiness
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - "{{ django_container_id.stdout_lines[0] }}"
+          - python
+          - -c
+          - >-
+            import json,urllib.request;
+            data=json.load(urllib.request.urlopen('http://127.0.0.1:5000/api/ready', timeout=5));
+            assert data.get('status') == 'ready', data
+      register: bootstrap_ready
+      changed_when: false
+      retries: 60
+      delay: 10
+      until: bootstrap_ready.rc == 0
+      when: require_health_revision | default(true) | bool
+
     - name: Find running cloudflared container
       ansible.builtin.command:
         cmd: docker ps -q --filter "label=com.docker.compose.service=cloudflared"
