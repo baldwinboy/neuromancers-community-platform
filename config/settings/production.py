@@ -70,6 +70,9 @@ if _wagtail_notification_from_email:
 # DATABASES
 # ------------------------------------------------------------------------------
 DATABASES["default"]["CONN_MAX_AGE"] = env.int("CONN_MAX_AGE", default=60)
+# Revalidate persistent connections once per request so a database restart does
+# not leave a worker reusing a dead socket.
+DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
 
 # CACHES
 # ------------------------------------------------------------------------------
@@ -226,7 +229,10 @@ STORAGES = {
     },
 }
 MEDIA_URL = f"https://{aws_s3_domain}/media/"
-WAGTAILIMAGES_RENDITION_STORAGE = "storages.backends.s3.S3Storage"
+# Reuse the media alias so renditions inherit location="media" and
+# file_overwrite=False. Instantiating S3Storage here would use django-storages
+# defaults (bucket root, file_overwrite=True).
+WAGTAILIMAGES_RENDITION_STORAGE = "default"
 
 # EMAIL
 # ------------------------------------------------------------------------------
@@ -348,10 +354,10 @@ RATELIMIT_TRUSTED_PROXIES = (
     or _PRIVATE_PROXY_RANGES
 )
 
-RATELIMIT_MIDDLEWARE = {
-    "enabled": True,
-    "excluded_paths": ["/health/"],
-}
+# Rate limits for the calendar views are applied with the library decorator and
+# the RATELIMIT_BACKEND/RATELIMIT_REDIS settings above. The global
+# RateLimitMiddleware is intentionally not installed; do not add an inert
+# RATELIMIT_MIDDLEWARE dict here.
 
 # django-allauth
 # ------------------------------------------------------------------------------

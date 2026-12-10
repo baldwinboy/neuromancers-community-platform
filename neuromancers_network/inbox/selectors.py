@@ -4,7 +4,7 @@ from __future__ import annotations
 
 
 def user_notification_preference(request=None, page=None):
-    """The signed-in member's notification preference, if any."""
+    """The authenticated user's notification preference, if any."""
     user = getattr(request, "user", None)
     if user is None or not getattr(user, "is_authenticated", False):
         return None
@@ -14,7 +14,7 @@ def user_notification_preference(request=None, page=None):
 
 
 def user_notifications(request=None, page=None):
-    """The signed-in member's non-deleted in-app notifications."""
+    """The authenticated user's non-deleted in-app notifications."""
     from neuromancers_network.inbox.models import Notification  # noqa: PLC0415
 
     user = getattr(request, "user", None)

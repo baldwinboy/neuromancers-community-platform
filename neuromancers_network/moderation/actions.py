@@ -16,7 +16,7 @@ from neuromancers_network.moderation.services import request_account_deletion
 
 
 def account_delete_request(request, data):
-    """Request deletion of the signed-in member's own account."""
+    """Request deletion of the authenticated user's own account."""
     from neuromancers_network.core.audience import can_delete_account  # noqa: PLC0415
 
     user = require_authenticated(request)
@@ -58,7 +58,7 @@ def user_unblock(request, data):
 
 
 def data_export_request(request, data):
-    """Queue a copy of the signed-in member's data."""
+    """Queue a copy of the authenticated user's data."""
     from neuromancers_network.core.audience import can_request_data_export  # noqa: PLC0415
 
     user = require_authenticated(request)

@@ -6,6 +6,7 @@ import functools
 import json
 import logging
 from typing import TYPE_CHECKING
+from typing import Any
 from typing import ClassVar
 from typing import cast
 from urllib.error import URLError
@@ -15,9 +16,11 @@ from django import forms
 from django.apps import apps
 from django.core.exceptions import ValidationError
 from django.db.models import Q
+from django.db.models import QuerySet
 from django.forms import modelform_factory
 from django.forms.fields import InvalidJSONInput
 from django.http import Http404
+from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 from wagtail_daisIE.widgets import DaisieAutocompleteSelectMultiple
 
@@ -43,20 +46,24 @@ MAX_TEMPLATE_BODY = 5000
 def validate_named_templates(value: object) -> None:
     """Validate the shape and bounds of a named-template JSON list."""
     if not isinstance(value, list):
-        message = _("Templates must be a JSON list.")
+        message = gettext("Templates must be a JSON list.")
         raise ValidationError(message)
     if len(value) > MAX_NAMED_TEMPLATES:
-        message = _("At most %(count)s templates are allowed.") % {
+        message = gettext("At most %(count)s templates are allowed.") % {
             "count": MAX_NAMED_TEMPLATES,
         }
         raise ValidationError(message)
 
     for index, item in enumerate(value, start=1):
         if not isinstance(item, dict):
-            message = _("Template %(index)s must be an object.") % {"index": index}
+            message = gettext("Template %(index)s must be an object.") % {
+                "index": index,
+            }
             raise ValidationError(message)
         if set(item) - {"name", "body"}:
-            message = _("Template %(index)s may only contain name and body.") % {
+            message = gettext(
+                "Template %(index)s may only contain name and body.",
+            ) % {
                 "index": index,
             }
             raise ValidationError(message)
@@ -64,16 +71,24 @@ def validate_named_templates(value: object) -> None:
         name = item.get("name")
         body = item.get("body")
         if not isinstance(name, str) or not name.strip():
-            message = _("Template %(index)s needs a name.") % {"index": index}
+            message = gettext("Template %(index)s needs a name.") % {
+                "index": index,
+            }
             raise ValidationError(message)
         if not isinstance(body, str):
-            message = _("Template %(index)s needs a body.") % {"index": index}
+            message = gettext("Template %(index)s needs a body.") % {
+                "index": index,
+            }
             raise ValidationError(message)
         if len(name) > MAX_TEMPLATE_NAME:
-            message = _("Template %(index)s name is too long.") % {"index": index}
+            message = gettext("Template %(index)s name is too long.") % {
+                "index": index,
+            }
             raise ValidationError(message)
         if len(body) > MAX_TEMPLATE_BODY:
-            message = _("Template %(index)s body is too long.") % {"index": index}
+            message = gettext("Template %(index)s body is too long.") % {
+                "index": index,
+            }
             raise ValidationError(message)
 
 
@@ -135,6 +150,7 @@ class ProfileFieldForm(forms.ModelForm):
 
         if field_name in {"languages", "countries", "tags"}:
             selected_ids = self._selected_ids(field_name)
+            queryset: QuerySet[Any]
             if field_name == "countries":
                 queryset = Country.objects.all()
             elif field_name == "tags":
@@ -165,10 +181,11 @@ class ProfileFieldForm(forms.ModelForm):
             self._model_field_name,
         )
         if model_field.many_to_many:
+            instance = super().save(commit=False)
             if commit:
-                self.instance.save(update_fields=["updated_at"])
-                self._save_m2m()
-            return self.instance
+                instance.save(update_fields=["updated_at"])
+                self.save_m2m()
+            return instance
 
         instance = super().save(commit=False)
         if commit:
@@ -210,7 +227,7 @@ def build_profile_form(
     data=None,
     files=None,
 ):
-    """Return the single form for *section* bound to the signed-in member."""
+    """Return the single form for *section* bound to the authenticated user."""
     user = require_authenticated(request)
 
     if section.kind == "image":
@@ -228,7 +245,7 @@ def build_profile_form(
 
 
 class ProfilePictureForm(forms.Form):
-    """Upload or replace the signed-in member's avatar."""
+    """Upload or replace the authenticated user's avatar."""
 
     profile_picture = forms.ImageField(
         label=_("Profile picture"),

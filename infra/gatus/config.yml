@@ -29,6 +29,12 @@ endpoints:
     conditions:
       - "[STATUS] == 200"
       - "[BODY].status == ready"
+    alerts:
+      - type: discord
+        failure-threshold: 10
+        success-threshold: 2
+        send-on-resolved: true
+        description: "Django bootstrap is not ready"
 
   - name: postgres
     group: application

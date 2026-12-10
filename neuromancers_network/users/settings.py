@@ -9,6 +9,8 @@ state.
 
 from __future__ import annotations
 
+from typing import cast
+
 from django import forms
 from django.contrib import messages
 from django.contrib.auth import get_user_model
@@ -96,9 +98,16 @@ class NotificationForm(forms.Form):
         self.profile = profile
         policy = notification_policy()
         choices = member_optout_choices(policy=policy)
+        self.event_choices: list[tuple[str, str]] = choices
         super().__init__(*args, **kwargs)
-        website_field = self.fields["website_event_types"]
-        email_field = self.fields["email_event_types"]
+        website_field = cast(
+            "EventTypeMultipleChoiceField",
+            self.fields["website_event_types"],
+        )
+        email_field = cast(
+            "EventTypeMultipleChoiceField",
+            self.fields["email_event_types"],
+        )
         website_field.choices = choices
         email_field.choices = choices
         if not self.is_bound:
@@ -111,9 +120,7 @@ class NotificationForm(forms.Form):
         preference, _created = NotificationPreference.objects.get_or_create(
             user=self.profile.user,
         )
-        offered = [
-            value for value, _label in self.fields["website_event_types"].choices
-        ]
+        offered = [value for value, _label in self.event_choices]
         preference.channel_preferences = merge_channel_preferences(
             preference.channel_preferences,
             offered,

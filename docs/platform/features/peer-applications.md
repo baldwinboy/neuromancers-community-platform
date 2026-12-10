@@ -2,7 +2,7 @@
 
 ## What this feature does
 
-A signed-in member can submit one care provider application through the
+A authenticated user can submit one care provider application through the
 `care-provider-application` page. Answers are stored only in
 `PeerApplicationSubmission` rows. Approval is one-way and creates an immutable
 audit snapshot. Admins can reject, unreject, and request clarification through

@@ -56,7 +56,8 @@ and Wagtail page-tree seeds exist before the asynchronous init path is used.
 Subsequent deployments use the normal async init path.
 
 Use the direct `manage.py bootstrap` command for validation: the
-`django-init` service intentionally exits `0` even when bootstrap fails.
+`django-init` service intentionally exits `0` even when bootstrap fails, and the
+deployment gate's `/api/ready` check is the authoritative success signal.
 
 ## GitHub environments
 
@@ -164,7 +165,7 @@ bws secret list \
 - Uptime monitoring and the health dashboard run as the `gatus` service in the Coolify stack.
 - Gatus is reachable only over the tailnet at `https://<stage>-monitor.<tailnet>.ts.net` (the tsdproxy `-monitor` VIP); it is never exposed publicly.
 - Checks cover the Django health endpoint, PostgreSQL, the Django app over the tailnet VIP (including certificate expiry) and the Coolify API.
-- A dashboard-only `django-ready` check reflects bootstrap readiness. It is not alert-configured, so a failed init is visible on the dashboard but does not page.
+- The `django-ready` check reflects bootstrap readiness and alerts Discord after ten consecutive failures.
 - Alerts are delivered to Discord via `GATUS_DISCORD_WEBHOOK_URL`, which must be manually added to the Coolify application environment.
 - Uptime history is persisted in the `gatus-data` volume.
 
@@ -215,11 +216,11 @@ Complete the following instance hardening once, in the Coolify UI:
 4. Confirm Ansible converge succeeds.
 5. Confirm the Coolify application has the secrets needed for runtime (added manually after first deploy).
 6. Confirm the Coolify deployment finishes successfully. This proves the web
-   container is running, not that migrations and seeds completed.
+   container started, not that migrations and seeds completed.
 7. Confirm the app health endpoint (`/api/health`) returns `200`.
-8. Check the `django-init` service: confirm it exited `0` and the seed commands
-   completed. Confirm `/api/ready` returns `{"status": "ready"}` before treating
-   the release as live.
+8. Confirm the deploy job reached the readiness gate. It fails unless
+   `/api/ready` returns `{"status": "ready"}`; if it failed, inspect the
+   `django-init` logs and bootstrap state.
 
 ## Async bootstrap (migrations and seeds)
 
@@ -233,18 +234,18 @@ Consequences:
 
 - `/api/health` and the Compose health check prove only that Gunicorn is up.
   They do **not** prove that migrations or seeds completed.
-- A deployment can finish while `django-init` is still running.
-- A failed `django-init` does not fail the deployment. The init service records
-  the failure in bootstrap state, logs it, and exits `0` so Coolify keeps the
-  deployment up for inspection.
+- A deployment can finish while `django-init` is still running, but the deploy
+  job does not report success until `/api/ready` returns `ready`.
+- A failed `django-init` records the failure in bootstrap state and logs it.
+  The one-shot service exits 0 so the stack remains available for inspection;
+  the Ansible readiness gate then fails the deployment.
 - Non-health traffic is gated with `503` until the full bootstrap completes, so
   users do not see partially migrated or partially seeded content.
 - Celery worker and beat wait for bootstrap completion before starting. They
   remain blocked and log while bootstrap is incomplete; they do not start
   against a partial schema.
 - Container-level failures such as an image pull failure, OOM kill, or secret
-  injection failure can still fail the deployment; the exit-`0` policy applies
-  to the bootstrap command itself.
+  injection failure can also fail the deployment.
 
 Check after every deployment:
 
@@ -355,5 +356,5 @@ definitions; `seed_email_templates` overwrites the code-owned email snippets and
 templates. `seed_pages` is non-force and only creates missing pages, menus, and
 feeds. Admin edits to overwritten content are lost on deploy; author lasting
 changes in the YAML/code and merge via the normal review process. A failed init
-does not fail the deployment; confirm the init logs and readiness before
+fails the deployment at the readiness gate; confirm the init logs before
 assuming content was refreshed.

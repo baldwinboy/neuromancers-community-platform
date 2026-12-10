@@ -24,7 +24,7 @@ def approved_peers(request=None, page=None):
 
 
 def bookmarked_peers(request=None, page=None):
-    """Peer profiles bookmarked by the signed-in member."""
+    """Peer profiles bookmarked by the authenticated user."""
     from neuromancers_network.peers.models import PeerProfile  # noqa: PLC0415
 
     user = getattr(request, "user", None)
@@ -109,7 +109,7 @@ def peer_calendar_events(request=None, page=None):
 
 
 def user_peer_application(request=None, page=None):
-    """The signed-in member's own peer application, if any."""
+    """The authenticated user's own peer application, if any."""
     from neuromancers_network.peers.models import PeerApplication  # noqa: PLC0415
 
     user = getattr(request, "user", None)
@@ -119,7 +119,7 @@ def user_peer_application(request=None, page=None):
 
 
 def user_peer_application_questions(request=None, page=None):
-    """The signed-in member's clarification question chain."""
+    """The authenticated user's clarification question chain."""
     from neuromancers_network.peers.models import PeerApplicationQuestion  # noqa: PLC0415
 
     user = getattr(request, "user", None)

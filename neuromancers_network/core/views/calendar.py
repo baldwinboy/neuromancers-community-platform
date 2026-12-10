@@ -338,7 +338,7 @@ class OAuthCallbackView(LoginRequiredMixin, View):
 
 
 class CalendarDisconnectView(LoginRequiredMixin, View):
-    """Disconnect one provider for the signed-in member."""
+    """Disconnect one provider for the authenticated user."""
 
     def post(self, request, provider):
         if provider not in CalendarProvider.values:
