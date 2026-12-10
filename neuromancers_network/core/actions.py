@@ -60,7 +60,7 @@ def redirect_back(request) -> HttpResponseRedirect:
 
 
 def calendar_revoke_token(request, data):
-    """Deactivate the signed-in member's read-only calendar feed token."""
+    """Deactivate the authenticated user's read-only calendar feed token."""
     from neuromancers_network.core.models import CalendarFeedToken  # noqa: PLC0415
 
     user = require_authenticated(request)
@@ -80,7 +80,7 @@ def calendar_revoke_token(request, data):
 
 
 def calendar_rotate_token(request, data):
-    """Issue a fresh calendar feed token for the signed-in member."""
+    """Issue a fresh calendar feed token for the authenticated user."""
     import uuid  # noqa: PLC0415
 
     from neuromancers_network.core.models import CalendarFeedToken  # noqa: PLC0415

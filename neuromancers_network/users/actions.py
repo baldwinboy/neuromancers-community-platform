@@ -9,7 +9,7 @@ from neuromancers_network.core.actions import require_authenticated
 
 
 def accept_tos(request, data):
-    """Record that the signed-in member has accepted the Terms and Conditions."""
+    """Record that the authenticated user has accepted the Terms and Conditions."""
     user = require_authenticated(request)
     if not user.accepted_tos:
         user.accepted_tos = True

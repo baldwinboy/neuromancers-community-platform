@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 @method_decorator(login_required, name="dispatch")
 @method_decorator(csrf_protect, name="dispatch")
 class RevokeAllSessionsView(View):
-    """End every session belonging to the signed-in member."""
+    """End every session belonging to the authenticated user."""
 
     http_method_names = ["post"]
 

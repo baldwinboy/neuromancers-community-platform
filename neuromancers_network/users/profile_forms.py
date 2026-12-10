@@ -210,7 +210,7 @@ def build_profile_form(
     data=None,
     files=None,
 ):
-    """Return the single form for *section* bound to the signed-in member."""
+    """Return the single form for *section* bound to the authenticated user."""
     user = require_authenticated(request)
 
     if section.kind == "image":
@@ -228,7 +228,7 @@ def build_profile_form(
 
 
 class ProfilePictureForm(forms.Form):
-    """Upload or replace the signed-in member's avatar."""
+    """Upload or replace the authenticated user's avatar."""
 
     profile_picture = forms.ImageField(
         label=_("Profile picture"),

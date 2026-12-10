@@ -55,7 +55,7 @@ def my_meetings(request=None, page=None):
 
 
 def bookmarked_meetings(request=None, page=None):
-    """Meetings bookmarked by the signed-in member."""
+    """Meetings bookmarked by the authenticated user."""
     user = _viewer(request)
     if user is None:
         return Meeting.objects.none()
@@ -117,7 +117,7 @@ def viewable_bookings(  # noqa: PLR0913
     session_after=None,
     session_before=None,
 ):
-    """Bookings where the signed-in member is the seeker or the host."""
+    """Bookings where the authenticated user is the seeker or the host."""
     user = _viewer(request)
     if user is None:
         return Booking.objects.none()
@@ -187,7 +187,7 @@ def viewable_refunds(  # noqa: PLR0913
     session_after=None,
     session_before=None,
 ):
-    """Refund requests where the signed-in member is the seeker or the host."""
+    """Refund requests where the authenticated user is the seeker or the host."""
     user = _viewer(request)
     if user is None:
         return RefundRequest.objects.none()
@@ -277,7 +277,7 @@ def meeting_requests_for_context(request=None, page=None):
 
 
 def user_bookings(request=None, page=None):
-    """Bookings belonging to the signed-in member."""
+    """Bookings belonging to the authenticated user."""
     user = _viewer(request)
     if user is None:
         return Booking.objects.none()
@@ -299,7 +299,7 @@ def unpaid_booking_queryset(user):
 
 
 def unpaid_bookings(request=None, page=None):
-    """The signed-in member's unpaid bookings (the cart feed)."""
+    """The authenticated user's unpaid bookings (the cart feed)."""
     return unpaid_booking_queryset(getattr(request, "user", None))
 
 
@@ -363,7 +363,7 @@ def my_reviews(request=None, page=None):
 
 
 def my_authored_reviews(request=None, page=None, *, status=None):
-    """Reviews written by the signed-in member."""
+    """Reviews written by the authenticated user."""
     user = _viewer(request)
     if user is None:
         return Review.objects.none()

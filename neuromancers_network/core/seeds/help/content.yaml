@@ -393,7 +393,7 @@ articles:
           <p>Each event type has a <strong>bridge</strong> that renders it with an email template. Bridges and templates are chosen in the admin.</p>
       - type: rich_text
         text: |-
-          <p>You can group members into <strong>audiences</strong> and send <strong>campaigns</strong> to them. Some audiences are lists you build by hand; others follow a rule, such as signed-in members.</p>
+          <p>You can group members into <strong>audiences</strong> and send <strong>campaigns</strong> to them. Some audiences are lists you build by hand; others follow a rule, such as authenticated users.</p>
     steps:
       - text: Choose which event types are off by default.
       - text: Mark the transactional event types.
@@ -541,7 +541,7 @@ articles:
     body:
       - type: rich_text
         text: |-
-          <p>A <strong>Peer application form page</strong> is an admin-authored form for people who want to become care providers. A signed-in member submits it once; the platform creates a <strong>PeerApplication</strong> for them. You can add, remove and reorder questions later without changing the database.</p>
+          <p>A <strong>Peer application form page</strong> is an admin-authored form for people who want to become care providers. A authenticated user submits it once; the platform creates a <strong>PeerApplication</strong> for them. You can add, remove and reorder questions later without changing the database.</p>
       - type: header
         text: Before you start
       - type: rich_text
@@ -1685,7 +1685,7 @@ articles:
         text: Read-only API
       - type: rich_text
         text: |-
-          <p><code>/api/analytics/platform</code> returns platform metrics to staff. <code>/api/analytics/me</code> returns the signed-in member's own spend/refund totals (and a peer view for providers). Both accept <code>?period=</code> with the same period names.</p>
+          <p><code>/api/analytics/platform</code> returns platform metrics to staff. <code>/api/analytics/me</code> returns the authenticated user's own spend/refund totals (and a peer view for providers). Both accept <code>?period=</code> with the same period names.</p>
     steps:
       - text: Open Analytics from the admin menu.
       - text: Choose a period to change every figure on the page.
