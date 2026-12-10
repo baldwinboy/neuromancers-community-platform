@@ -179,8 +179,9 @@ where Bitwarden runs). Postgres, Redis and tsdproxy are intentionally left
 writable where their entrypoints require it.
 
 Supply-chain gate (BLD-7): bake publishes provenance and SBOM attestations;
-CI records build time, image size and layer count; Trivy scans django/postgres/go;
-and `workflow_run` deploys verify registry manifest digests against
+CI records build time, image size and layer count; Trivy reports HIGH/CRITICAL
+findings for django, postgres and go but does not block the build; and
+`workflow_run` deploys verify registry manifest digests against
 `image-digests.json` before Ansible.
 
 ## Stage 2 — Continuous Deployment (CD)
