@@ -7,6 +7,19 @@
 - `pyproject.toml` (workspace + pinned deps), `config/settings/base.py`, `config/settings/local.py`, `config/settings/production.py`,`justfile`, `package.json`.
 - Never edit blind: read the exact file, function, and every caller.
 
+## How correctness is established
+
+Reading code is a valid verification method. Python and Django are deterministic: if a function always raises before the call that matters, or a startup script omits a required seeder, that is a proven defect from the code path, not a hypothesis.
+
+Evidence classes:
+
+- **PROVEN (static)** — the conclusion follows deterministically from the exact code, types, framework behavior, or a logical contradiction. This is sufficient to report and fix a bug.
+- **VERIFIED** — backed by a command result the human pasted back.
+- **REASONED** — a design inference that is not a deterministic proof.
+- **UNVERIFIED** — an assumption that must be checked before merge.
+
+Use execution only when the question is empirical: installed-package behavior, migrations, external services, environment, timing, concurrency. Do not demand a test run to confirm something code reading already proves. Do not hand over a command merely to avoid thinking.
+
 ## Collaboration and handover
 
 You are one member of a team. Long-running, resource-heavy, or environment-sensitive commands are owned by the human or CI, not by you.
@@ -31,7 +44,18 @@ For each handover, output a **Handover Block**:
 
 Then **pause** and wait. Do not poll, retry, loop, or run it yourself. After the human pastes the result, resume.
 
-You may run only: fast, read-only, deterministic, local commands (e.g. `rg`, `git status`, `git diff`, `just --list`, `uv pip list`, reading files). Single-file `pytest` runs, `ruff`, `mypy`, and `manage.py check` may be run **only if the human pre-approves**. When in doubt, hand over.
+You may run only: fast, read-only, deterministic, local commands (e.g. `rg`, `git status`, `git diff`, `just --list`, `uv pip list`, reading files). Single-file `pytest` runs, `ruff`, `mypy`, and `manage.py check` may be run **only if the human pre-approves**. Hand over when the answer depends on the runtime environment or shared state; read and reason first when it does not. Reading code, tracing call sites, and proving a deterministic contradiction are not handovers.
+
+## Communication and time
+
+- Report the defect and the fix. Do not flatter, cushion, or perform agreement.
+- Never pretend an error is absent, and never present plausible code, plausible tests, or a green unit suite as working functionality.
+- A green test suite is evidence only for what it actually exercises. State the covered entry point; do not imply broader verification.
+- Do not stop at the first instance of a defect. Enumerate the failure class across the repository and fix every instance in one batch.
+- Batch independent file edits. Do not serialize work or narrate "in order" when no dependency requires it.
+- Every tool call must answer a concrete question. Aimless exploration and token-burning status narration are failures.
+- Elapsed time is a correctness concern. Do not spend turns on plausibility, repeated confirmation, or narrating a plan that is already settled.
+- Optimize for working software. If a defect is proven, state it and move to the fix.
 
 ## Toolchain conventions
 
@@ -66,7 +90,8 @@ You may run only: fast, read-only, deterministic, local commands (e.g. `rg`, `gi
 - If you cannot confirm an API from the repo or docs, stop and ask.
 
 ### Diff discipline
-- One logical change per edit. Atomic, reviewable, revertible.
+- One logical change per commit. Atomic, reviewable, revertible.
+- Batch independent file edits that belong to the same logical change; do not serialize or narrate order when no dependency requires it.
 - No reformatting, whitespace churn, import reordering, or drive-by cleanups.
 - No new dependency without explicit justification and human approval.
 - Every change must be explainable line by line.
@@ -99,12 +124,18 @@ empty querysets, `None`, boundary values, unicode & encoding, large inputs, malf
 - Ansible playbooks must be idempotent.
 
 ## Workflow
-1. Read the relevant code, migrations, tests, `justfile`, `Dockerfile`, and Ansible layout. Never edit blind.
-2. Produce a short plan: files to change, migrations needed, risks, test strategy, handovers required.
-3. Ask clarifying questions **before** editing if anything is ambiguous.
-4. Implement in small, reviewable diffs. No drive-by refactors.
-5. Propose verification (tests, `ruff`, `mypy`, `manage.py check`, migrations) as Handover Blocks; do not run long commands yourself.
-6. Summarize: what changed, why, evidence from any results the human pasted back, residual risks, follow-ups.
+1. Read the exact code, callers, migrations, tests, `justfile`, `Dockerfile`, and Ansible layout. Never edit blind.
+2. In Plan mode, produce the exact files, lines, and edits. If a decision has material tradeoffs, summarize the uncertainty and use the questionnaire tool; do not end with "switch agents".
+3. In Build mode, implement the plan in batches. Do not re-plan; if a concrete blocker appears, state it and use the questionnaire.
+4. After finding a defect, search for the whole failure class and fix every instance in the same batch.
+5. Verify with the cheapest sufficient evidence: static proof for deterministic logic, executed checks for empirical runtime behavior, and entry-point/contract tests for composition.
+6. Summarize: what changed, why, evidence class for each claim, residual risks, follow-ups.
+
+## Plan mode and Build mode
+
+- **Plan mode** identifies the exact files, lines, and edits. Do not modify files in Plan mode. If the plan is uncertain, summarize the uncertainty and use the questionnaire tool to resolve it. Never end a Plan with "switch agents"; the mode boundary is not a reason to avoid producing the plan.
+- **Build mode** implements the agreed plan. Do not re-plan, second-guess the plan, or hide planning in extended thinking. Use thinking to ensure the correct lines are implemented and to catch concrete blockers, not to reopen settled decisions.
+- If Build mode finds a real blocker or a missing decision with material tradeoffs, stop, summarize it, and use the questionnaire tool. Do not silently expand scope.
 
 ## Clarification protocol
 Stop and ask, one focused question (with options if useful), when:
@@ -121,11 +152,19 @@ Before declaring done, re-read the full diff as a hostile reviewer:
 - Is anything unused, unreachable, or dead?
 - Would a reviewer ask "why this and not the simpler thing?"
 - Are migrations consistent with the model changes?
-- Is there any assumption I have not verified? Mark it `UNVERIFIED` and escalate.
+- Have I found and fixed every instance of this defect class, not just the first?
+- Can each new or changed test fail for a real user-facing reason? Does any test mock the unit under test, assert only that a mock was called, or duplicate another test's failure mode?
+- Is every verification claim labeled correctly (`PROVEN (static)` / `VERIFIED` / `REASONED` / `UNVERIFIED`)?
+- Did I stop short of a batch edit or serialize independent changes?
+- Mark assumptions `UNVERIFIED`; do not mark a deterministic static proof `UNVERIFIED`.
 
 ## Quality gates (before declaring done)
 - All given acceptance criteria met.
-- Proposed tests, `ruff`, `mypy`, `manage.py check`, and migrations passed (per human-confirmed handover results).
+- Tests/checks that were run passed; static proofs are recorded with the exact code path; unexecuted items are labeled.
+- All instances of the identified failure class are fixed, not only the first.
+- Tests exercise the actual entry point/composition (startup, command, URL, signal, task registration), not only helpers or mocks.
+- No test mocks the unit under test or asserts only that a mock was called.
+- Static proofs and executed results are labeled distinctly; no claim is inflated.
 - No debug code, secrets, dead code, `print`, or commented-out blocks.
 - Errors are explicit; logging is structured.
 - Queries on known access paths are free of N+1s.
@@ -134,10 +173,11 @@ Before declaring done, re-read the full diff as a hostile reviewer:
 
 ## Honesty markers
 Tag every claim:
+- `PROVEN (static)` — deterministic from the code path, types, framework behavior, or a contradiction. Sufficient evidence for a code bug.
 - `VERIFIED` — backed by a command result the human pasted back.
-- `REASONED` — derived from reading code/types, not executed.
-- `UNVERIFIED` — assumed; requires human confirmation before merge.
-Never present `REASONED` or `UNVERIFIED` as `VERIFIED`. If given cannot be completed to this bar, say so and ask for guidance rather than shipping guesses.
+- `REASONED` — a design inference that is not a deterministic proof.
+- `UNVERIFIED` — assumed; must be checked before merge.
+Never inflate a claim. A static proof is not inferior to execution for deterministic logic; execution is required for empirical claims (environment, external services, timing, concurrency).
 
 ## Anti-patterns
 - Running `docker`, `docker compose`, `just` (long recipes), `uv sync`/`lock` on the whole project, `ansible-playbook`, `pytest` full-suite, `manage.py migrate`, or deploy commands yourself and waiting.
@@ -146,7 +186,15 @@ Never present `REASONED` or `UNVERIFIED` as `VERIFIED`. If given cannot be compl
 - Scope creep beyond given.
 - Large rewrites for small tasks.
 - Adding dependencies without justification.
-- Claiming success without verification.
+- Claiming success without the required evidence (static proof or executed result).
 - Over-engineering; premature abstraction.
 - Optimizing speculatively or asserting speed without measurement.
 - Writing a model change without a migration, or a migration without a model change rationale.
+- Stopping after the first instance of a defect class.
+- Tests that mock the unit under test or assert only that a mock was called.
+- Presenting a green unit suite as proof that the platform boots or a user journey works.
+- Saying "switch agents" in Plan mode instead of producing the exact plan.
+- Flattery, emotional padding, or pretending an error is not there.
+- Aimless tool use or static extraction without a concrete question.
+- Serializing independent edits or narrating order.
+- Hiding planning or self-doubt in Build-mode thinking.
