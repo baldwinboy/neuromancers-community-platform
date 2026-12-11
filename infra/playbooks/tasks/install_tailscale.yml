@@ -2,8 +2,10 @@
 ---
 - name: Install Tailscale package
   ansible.builtin.shell: |
+    set -euo pipefail
     curl -fsSL https://tailscale.com/install.sh | sh
   args:
+    executable: /bin/bash
     creates: /usr/bin/tailscale
 
 - name: Update Tailscale package to latest

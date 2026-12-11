@@ -7,7 +7,10 @@
 
 - name: Install Coolify if missing
   ansible.builtin.shell: |
+    set -euo pipefail
     curl -fsSL https://cdn.coollabs.io/coolify/install.sh | bash
+  args:
+    executable: /bin/bash
   environment:
     ROOT_USERNAME: "{{ coolify_admin_username }}"
     ROOT_USER_EMAIL: "{{ coolify_admin_email }}"
@@ -59,7 +62,10 @@
 # the existing volumes and .env.
 - name: Re-install Coolify when data exists but containers are missing
   ansible.builtin.shell: |
+    set -euo pipefail
     curl -fsSL https://cdn.coollabs.io/coolify/install.sh | bash
+  args:
+    executable: /bin/bash
   environment:
     ROOT_USERNAME: "{{ coolify_admin_username }}"
     ROOT_USER_EMAIL: "{{ coolify_admin_email }}"
@@ -117,9 +123,10 @@
     else
       printf 'behind:%s:%s\n' "$running" "$latest"
     fi
+  args:
+    executable: /bin/bash
   register: coolify_release_state
   changed_when: false
-  failed_when: false
 
 - name: Report when Coolify is behind the latest stable release
   ansible.builtin.debug:

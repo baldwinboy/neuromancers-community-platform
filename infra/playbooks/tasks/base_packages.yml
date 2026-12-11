@@ -23,8 +23,10 @@
 
 - name: Add CrowdSec package repository
   ansible.builtin.shell: |
-    curl -s https://install.crowdsec.net | sh
+    set -euo pipefail
+    curl -fsSL https://install.crowdsec.net | sh
   args:
+    executable: /bin/bash
     creates: /etc/apt/sources.list.d/crowdsec_crowdsec.list
 
 - name: Install CrowdSec package

@@ -83,6 +83,7 @@ jobs:
           HETZNER_SSH_PUBLIC_KEY: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISyntaxCheckOnly"
         run: |
           set -euo pipefail
+          bash -n infra/scripts/install-bws.sh
           pip install 'ansible==15.1.*'
           ansible-galaxy collection install -r infra/galaxy/requirements.yml
           for play in \
