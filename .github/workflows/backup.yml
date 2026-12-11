@@ -29,18 +29,9 @@ jobs:
           ref: ${{ matrix.branch }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-      - run: pip install ansible==14.5.*
+      - run: pip install ansible==15.1.*
       - name: Install latest Bitwarden Secrets Manager CLI
-        run: |
-          LATEST_TAG=$(curl -s https://api.github.com/repos/bitwarden/sdk-sm/releases/latest \
-          | jq -r '.tag_name')
-          VERSION=${LATEST_TAG#*-v}
-          TAG="bws-v${VERSION}"
-          ASSET_NAME="bws-x86_64-unknown-linux-gnu-${VERSION}.zip"
-          DOWNLOAD_URL="https://github.com/bitwarden/sdk-sm/releases/download/${TAG}/${ASSET_NAME}"
-          curl -L -o bws.zip "$DOWNLOAD_URL"
-          unzip bws.zip -d /usr/local/bin
-          rm bws.zip
+        uses: ./.github/actions/install-bws
       - id: inject-secrets
         name: Inject secrets from Bitwarden Secrets Manager
         run: |

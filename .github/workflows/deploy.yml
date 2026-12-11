@@ -29,6 +29,11 @@ on:
         required: false
         default: true
         type: boolean
+      post_reboot:
+        description: Internal marker for the run re-dispatched after a host restart
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   actions: read
@@ -63,6 +68,7 @@ jobs:
           INPUT_BRANCH: ${{ inputs.branch }}
           INPUT_ENVIRONMENT: ${{ inputs.environment }}
           INPUT_REQUIRE_HEALTH_REVISION: ${{ inputs.require_health_revision }}
+          INPUT_POST_REBOOT: ${{ inputs.post_reboot }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
@@ -75,7 +81,7 @@ jobs:
               echo "::error::workflow_dispatch must run from main or staging"
               exit 1
             fi
-            if [[ "$REF_NAME" != "$INPUT_BRANCH" ]]; then
+            if [[ "$INPUT_POST_REBOOT" != "true" && "$REF_NAME" != "$INPUT_BRANCH" ]]; then
               echo "::error::workflow ref must match the selected branch"
               exit 1
             fi
@@ -102,7 +108,13 @@ jobs:
             branch="$INPUT_BRANCH"
             environment="$INPUT_ENVIRONMENT"
             require_health_revision="${INPUT_REQUIRE_HEALTH_REVISION:-true}"
-            verify_source_sha=false
+            # A re-dispatch after a restart is a continuation of an already
+            # validated deployment, so keep the source assertions enabled.
+            if [[ "$INPUT_POST_REBOOT" == "true" ]]; then
+              verify_source_sha=true
+            else
+              verify_source_sha=false
+            fi
           else
             docker_conclusion="$(
               gh api \
@@ -136,7 +148,7 @@ jobs:
     if: needs.gate.outputs.build_and_deploy == 'true'
     runs-on: ubuntu-latest
     permissions:
-      actions: read
+      actions: write
       contents: read
       packages: read
     environment: ${{ needs.gate.outputs.environment }}
@@ -150,7 +162,7 @@ jobs:
       - name: Checkout deployment revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref || needs.gate.outputs.sha }}
+          ref: ${{ (github.event_name == 'workflow_run' || inputs.post_reboot) && needs.gate.outputs.sha || github.ref }}
           persist-credentials: false
           fetch-depth: 0
 
@@ -245,25 +257,9 @@ jobs:
             echo "Verified ${name}: ${actual}"
           done
 
-      - run: pip install ansible==14.5.*
+      - run: pip install ansible==15.1.*
       - name: Install latest Bitwarden Secrets Manager CLI
-        run: |
-          # Fetch the latest release tag from GitHub API
-          LATEST_TAG=$(curl -s https://api.github.com/repos/bitwarden/sdk-sm/releases/latest \
-          | jq -r '.tag_name')
-
-          # Get only the version number ('xxx-v1.2.3' -> '1.2.3')
-          VERSION=${LATEST_TAG#*-v}
-
-          # Construct the download URL for the Linux AMD64 binary
-          TAG="bws-v${VERSION}"
-          ASSET_NAME="bws-x86_64-unknown-linux-gnu-${VERSION}.zip"
-          DOWNLOAD_URL="https://github.com/bitwarden/sdk-sm/releases/download/${TAG}/${ASSET_NAME}"
-
-          # Download and unzip the binary
-          curl -L -o bws.zip "$DOWNLOAD_URL"
-          unzip bws.zip -d /usr/local/bin
-          rm bws.zip
+        uses: ./.github/actions/install-bws
       - name: Validate BWS_ACCESS_TOKEN is set
         run: |
           if [[ -z "$BWS_ACCESS_TOKEN" ]]; then
@@ -362,7 +358,40 @@ jobs:
           chmod 600 infra/inventory/ssh_key
       - name: Install Ansible Galaxy requirements
         run: ansible-galaxy collection install -r infra/galaxy/requirements.yml --force
+      - name: Converge host before deployment
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.post_reboot) }}
+        shell: bash
+        env:
+          ANSIBLE_HOST_KEY_CHECKING: "false"
+          BWS_ACCESS_TOKEN: ${{ secrets.BWS_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          EXTRA="BWS_ACCESS_TOKEN=$BWS_ACCESS_TOKEN"
+          if [[ "$DEPLOY_BRANCH" == "main" ]]; then
+            EXTRA="$EXTRA git_environment=production"
+          else
+            EXTRA="$EXTRA git_environment=staging"
+          fi
+          bws run -- "ansible-playbook infra/playbooks/update.yml --inventory infra/inventory/hosts.yml --private-key infra/inventory/ssh_key --extra-vars \"$EXTRA\"" 2>&1 | \
+            sed -E 's/[a-zA-Z0-9._%+-]+@[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}/[REDACTED]/g; s/[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}/[REDACTED]/g'
+      - name: Re-dispatch deployment after restart
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.post_reboot) && hashFiles('.reboot-done') != '' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh workflow run deploy.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            --ref "$GITHUB_REF_NAME" \
+            -f sha="$DEPLOY_SHA" \
+            -f branch="$DEPLOY_BRANCH" \
+            -f environment="${{ needs.gate.outputs.environment }}" \
+            -f require_health_revision="$REQUIRE_HEALTH_REVISION" \
+            -f post_reboot=true
+          echo "::notice::Host restarted; deployment re-dispatched with post_reboot=true"
       - name: Play Ansible Playbook
+        if: ${{ hashFiles('.reboot-done') == '' }}
         shell: bash
         env:
           ANSIBLE_HOST_KEY_CHECKING: "false"

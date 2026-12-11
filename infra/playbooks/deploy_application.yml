@@ -433,6 +433,96 @@
         - env_items | default([]) | length > 0
       no_log: true
 
+    # A PostgreSQL major release is not an in-place upgrade: the cluster on
+    # disk is not binary compatible, and the image keeps each major under
+    # <volume>/<major>/docker while declaring VOLUME /var/lib/postgresql.
+    # Refuse to deploy when the data volume was created by another major,
+    # otherwise the container starts an empty cluster and the old data is
+    # silently orphaned. See docs/infra/rollback-plan.md.
+    - name: Resolve the PostgreSQL data volume name
+      ansible.builtin.shell: |
+        set -euo pipefail
+        name="$(docker volume ls -q \
+          --filter "label=com.docker.compose.project=${PROJECT_UUID}" \
+          --filter 'label=com.docker.compose.volume=postgres-data' | sed -n '1p')"
+        echo "${name:-${PROJECT_UUID}_postgres-data}"
+      environment:
+        PROJECT_UUID: "{{ coolify_application_uuid }}"
+      register: postgres_volume_name
+      changed_when: false
+
+    - name: Resolve the PostgreSQL major required by the deployment revision
+      ansible.builtin.shell: |
+        set -euo pipefail
+        git show "${GIT_SHA}:compose/production/postgres/Dockerfile" \
+          | sed -n 's|^FROM docker.io/postgres:\([0-9][0-9]*\).*|\1|p' \
+          | sed -n '1p'
+      args:
+        chdir: "{{ playbook_dir }}/../.."
+      environment:
+        GIT_SHA: "{{ git_commit_sha }}"
+      delegate_to: localhost
+      become: false
+      register: postgres_target_major
+      changed_when: false
+
+    - name: Assert the deployment revision pins a PostgreSQL major
+      ansible.builtin.assert:
+        that:
+          - (postgres_target_major.stdout | trim) is match('^[0-9]+$')
+        fail_msg: >-
+          Could not read the PostgreSQL major from
+          compose/production/postgres/Dockerfile at {{ git_commit_sha }}.
+
+    - name: Compare the PostgreSQL data volume with the required major
+      # argv form: free-form `shell:` is parsed by Ansible's argument splitter,
+      # which rejects this script's quoting on ansible-core 2.22.
+      ansible.builtin.command:
+        argv:
+          - /bin/bash
+          - -c
+          - |
+            set -euo pipefail
+            vol="$PG_VOLUME_NAME"
+            target="$PG_TARGET_MAJOR"
+            if ! docker volume inspect "$vol" >/dev/null 2>&1; then
+              echo absent
+              exit 0
+            fi
+            root="$(docker volume inspect "$vol" | jq -r '.[0].Mountpoint')"
+            if [[ -f "$root/PG_VERSION" ]]; then
+              echo "mismatch:$(cat "$root/PG_VERSION")"
+              exit 0
+            fi
+            majors=()
+            for file in "$root"/*/docker/PG_VERSION; do
+              [[ -f "$file" ]] || continue
+              majors+=("$(cat "$file")")
+            done
+            if (( ${#majors[@]} == 0 )); then
+              echo empty
+            elif (( ${#majors[@]} == 1 )) && [[ "${majors[0]}" == "$target" ]]; then
+              echo compatible
+            else
+              echo "mismatch:${majors[*]}"
+            fi
+      environment:
+        PG_VOLUME_NAME: "{{ postgres_volume_name.stdout }}"
+        PG_TARGET_MAJOR: "{{ postgres_target_major.stdout | trim }}"
+      register: postgres_volume_state
+      changed_when: false
+
+    - name: Refuse to deploy across a PostgreSQL major boundary
+      ansible.builtin.fail:
+        msg: >-
+          The PostgreSQL data volume '{{ postgres_volume_name.stdout }}' holds a
+          cluster from another major ({{ postgres_volume_state.stdout
+          | regex_replace('^mismatch:', '') }}); this revision requires
+          {{ postgres_target_major.stdout | trim }}. Upgrade with pg_upgrade
+          (the volume is mounted at /var/lib/postgresql so --link works) or
+          restore a dump into a fresh volume, then redeploy.
+      when: (postgres_volume_state.stdout | trim) is match('^mismatch:')
+
     # Deploy application
     - name: Deploy application
       ansible.builtin.uri:

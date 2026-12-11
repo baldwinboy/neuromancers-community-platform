@@ -31,10 +31,9 @@
     env: yes
     job: "{{ tailscale_paas_domain }}"
 
-- name: Schedule refresh-tailscale-certs cron job (monthly)
+- name: Schedule refresh-tailscale-certs cron job (every six hours)
   ansible.builtin.cron:
     name: "refresh-tailscale-certs"
     job: "/opt/scripts/refresh-tailscale-certs.sh"
-    day: "1"
-    hour: "3"
+    hour: "*/6"
     minute: "0"

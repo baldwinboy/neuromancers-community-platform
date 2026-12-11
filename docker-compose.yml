@@ -51,7 +51,7 @@ services:
     image: neuromancers_network_local_postgres
     container_name: neuromancers_network_local_postgres
     volumes:
-      - neuromancers_network_local_postgres_data:/var/lib/postgresql/19/docker
+      - neuromancers_network_local_postgres_data:/var/lib/postgresql
       - neuromancers_network_local_postgres_data_backups:/backups
     env_file:
       - ./.envs/.local/.postgres
@@ -63,7 +63,7 @@ services:
       - "8025:8025"
 
   redis:
-    image: docker.io/redis:8.12
+    image: docker.io/redis:8.12.2@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
     container_name: neuromancers_network_local_redis
     volumes:
       - neuromancers_network_local_redis_data:/data

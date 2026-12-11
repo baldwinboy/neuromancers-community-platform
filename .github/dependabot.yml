@@ -42,6 +42,13 @@ updates:
     # Every weekday
     schedule:
       interval: "daily"
+    # A PostgreSQL major release is not a drop-in upgrade: the data directory
+    # is not binary compatible and the mount layout changes. Majors are bumped
+    # deliberately, with a pg_upgrade run (see docs/infra/rollback-plan.md).
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
 
   # Enable version updates for Docker Compose files
   - package-ecosystem: "docker-compose"
@@ -50,6 +57,11 @@ updates:
     # Every weekday
     schedule:
       interval: "daily"
+    # Keep service images on their current major; majors need a migration plan.
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
 
   # Enable version updates for Python/uv
   - package-ecosystem: "uv"

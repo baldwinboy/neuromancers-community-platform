@@ -1,9 +1,9 @@
 # Preliminary play: configure passwordless sudo if missing
 #
-# The deploy user is created with --disabled-password and added to the
-# docker group by bootstrap.sh.  While it has no sudo password, it *can*
-# run docker without privileges, so we use a throwaway alpine container to
-# write the NOPASSWD sudoers drop-in when it is absent.
+# The deploy user is provisioned outside this playbook with a disabled
+# password and is a member of the docker group. While it has no sudo password,
+# it *can* run docker without privileges, so we use a throwaway alpine
+# container to write the NOPASSWD sudoers drop-in when it is absent.
 #
 # Once this play succeeds, the main play below can safely use become: true.
 - name: Bootstrap passwordless sudo

@@ -12,6 +12,22 @@
 - Developers manually add all other secrets from Bitwarden to the Coolify application after first creation.
 - Coolify generates and persists `SERVICE_HEX_64_TAILWINDJIT`; it is not a Bitwarden secret.
 
+## Updates
+
+- Every deployment first runs `infra/playbooks/update.yml`: `apt` dist-upgrade
+  (including the Docker Engine), CrowdSec hub and collections, Tailscale, and
+  the Bitwarden CLI. Coolify itself is not updated from Ansible.
+- When the update requires a reboot, the host is restarted before any
+  application change and the workflow re-dispatches itself with
+  `post_reboot=true`, so the deployment always lands on the updated host.
+- Coolify updates itself from **Settings > Updates**. Enable
+  **Automatic updates** and leave **Backup before update > Database backup**
+  enabled; Coolify then pulls the release, backs up its instance database, and
+  restarts. Ansible only reports when the running release is behind the latest
+  stable release.
+- PostgreSQL majors are excluded from Dependabot and refused by the deploy
+  guard; see [Rollback Plan — PostgreSQL major upgrade](rollback-plan.md#postgresql-major-upgrade).
+
 ## Secret model
 
 - Source of truth for infrastructure and runtime secrets is Bitwarden Secrets Manager.
@@ -151,7 +167,6 @@ bws secret list \
 - Do not make ad hoc host changes over SSH as the normal path.
 - Do not edit live application secrets manually in Coolify unless handling an incident.
 - Do not expose Coolify publicly.
-- Do not use `bootstrap.sh` as the standard deployment path.
 - Do not store live credentials in tracked `.env` files.
 
 ## How to reach Coolify
