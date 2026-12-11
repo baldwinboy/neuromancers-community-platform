@@ -21,7 +21,7 @@
     append: true
   when: not coolify_env.stat.exists
 
-- name: Check whether Coolify is already installed
+- name: Re-check Coolify install state after installation
   ansible.builtin.stat:
     path: /data/coolify/source/.env
   register: coolify_env
