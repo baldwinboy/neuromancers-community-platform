@@ -7,11 +7,6 @@
     dest: /usr/local/bin/ufw-docker
     mode: "0755"
 
-- name: Load UFW Docker script
-  ansible.builtin.command: ufw-docker install
-  args:
-    creates: /etc/systemd/system/ufw-docker.service
-
 # Set UFW rules
 - name: Set logging
   community.general.ufw:
@@ -49,7 +44,6 @@
     proto: tcp
   loop:
     - "80" # HTTP
-    - "8080" # HTTP
     - "443" # HTTPS
   when: git_environment | default('staging') != 'production'
   notify: reload ufw
@@ -143,6 +137,20 @@
     state: enabled
   notify: reload ufw
 
+# ufw-docker refuses to run until UFW is active, and its install command
+# writes UFW rules rather than the systemd unit. Install the rules, then the
+# reload service that keeps container IP rules current after restarts.
+- name: Install UFW Docker rules
+  ansible.builtin.command: ufw-docker install
+  register: ufw_docker_install
+  changed_when: "'Please restart UFW' in ufw_docker_install.stderr"
+  notify: reload ufw
+
+- name: Install UFW Docker reload service
+  ansible.builtin.command: ufw-docker install-service
+  args:
+    creates: /etc/systemd/system/ufw-docker.service
+
 - name: Create Django group
   ansible.builtin.group:
     name: django
@@ -166,13 +174,6 @@
     owner: django
     group: django
     mode: "0775"
-  become: true
-
-- name: Copy Fail2Ban django-disallowedhost filter
-  ansible.builtin.copy:
-    src: ../security/django-disallowedhost.conf
-    dest: /etc/fail2ban/filter.d/django-disallowedhost.conf
-    mode: "0644"
   become: true
 
 - name: Deploy Fail2Ban jail config
