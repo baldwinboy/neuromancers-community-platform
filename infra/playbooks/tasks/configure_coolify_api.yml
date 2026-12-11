@@ -30,18 +30,6 @@
   when: coolify_server_list is defined
 
 # Configure SSH for Coolify
-- name: Install / Update openssh-server (Debian-based systems)
-  ansible.builtin.package:
-    name: openssh-server
-    state: latest
-  when: coolify_server != ''
-
-- name: Check SSH configuration syntax
-  command: sshd -t
-  register: sshd_config_check
-  ignore_errors: true
-  when: coolify_server != ''
-
 - name: Ensure SSH service is running
   ansible.builtin.service:
     name: ssh
@@ -102,17 +90,15 @@
   when: coolify_server != ''
   become: true
 
-- name: Check SSH configuration syntax
-  command: sshd -t
-  register: sshd_config_check_before_restart
-  ignore_errors: true
+- name: Validate SSH configuration
+  ansible.builtin.command: sshd -t
+  changed_when: false
   when: coolify_server != ''
 
 - name: Restart SSH service to apply changes
   ansible.builtin.service:
     name: ssh
     state: restarted
-  notify: restart ssh
   when: coolify_server != ''
 
 # Create a new private key if host server is unreachable
@@ -123,13 +109,12 @@
     owner: 9999
     comment: root@host.docker.internal
     regenerate: full_idempotence
-    force: true
   register: coolify_ssh_key
   when: coolify_server != ''
 
 - name: Authorize SSH public key for root login
   ansible.posix.authorized_key:
-    user: "{{ ansible_user }}"
+    user: root
     state: present
     key: "{{ coolify_ssh_key.public_key }}"
   when: coolify_server != ''
@@ -138,6 +123,27 @@
   ansible.builtin.slurp:
     src: "{{ coolify_ssh_key.filename }}"
   register: coolify_private_key
+  when: coolify_server != ''
+
+- name: List Coolify private keys
+  ansible.builtin.uri:
+    url: "{{ coolify_api_url }}/security/keys"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ coolify_api_token }}"
+    status_code: 200
+    return_content: true
+  register: coolify_key_list
+  when: coolify_server != ''
+
+- name: Find the existing Coolify host key
+  ansible.builtin.set_fact:
+    coolify_existing_key: >-
+      {{
+        coolify_key_list.json
+        | selectattr('name', 'equalto', coolify_ssh_key.comment)
+        | list | first | default('')
+      }}
   when: coolify_server != ''
 
 - name: Create Coolify host private key
@@ -154,6 +160,18 @@
     status_code: 201
     return_content: true
   register: coolify_key_created
+  when:
+    - coolify_server != ''
+    - coolify_existing_key == ''
+
+- name: Set Coolify host private key UUID
+  ansible.builtin.set_fact:
+    coolify_key_uuid: >-
+      {{
+        coolify_existing_key.uuid
+        if coolify_existing_key != ''
+        else coolify_key_created.json.uuid
+      }}
   when: coolify_server != ''
 
 - name: Update Coolify host server
@@ -164,7 +182,7 @@
       Authorization: "Bearer {{ coolify_api_token }}"
     body_format: json
     body:
-      private_key_uuid: "{{ coolify_key_created.json.uuid }}"
+      private_key_uuid: "{{ coolify_key_uuid }}"
       instant_validate: true
     status_code: 201
   when: coolify_server != ''
