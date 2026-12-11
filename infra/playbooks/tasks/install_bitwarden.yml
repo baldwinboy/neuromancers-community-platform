@@ -36,5 +36,5 @@
     BWS_TAG: "{{ bitwarden_latest_tag.stdout | trim }}"
   when: >-
     bitwarden_installed.rc != 0
-    or (bitwarden_installed.stdout | trim) is not
-    search(bitwarden_latest_tag.stdout | trim | regex_escape)
+    or ((bitwarden_latest_tag.stdout | trim | regex_replace('^bws-v', ''))
+        not in (bitwarden_installed.stdout | trim))
