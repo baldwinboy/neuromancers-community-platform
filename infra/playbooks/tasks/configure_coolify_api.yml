@@ -146,6 +146,22 @@
       }}
   when: coolify_server != ''
 
+- name: Update the existing Coolify host private key
+  ansible.builtin.uri:
+    url: "{{ coolify_api_url }}/security/keys/{{ coolify_existing_key.uuid }}"
+    method: PATCH
+    headers:
+      Authorization: "Bearer {{ coolify_api_token }}"
+    body_format: json
+    body:
+      name: "{{ coolify_ssh_key.comment }}"
+      description: "Coolify localhost SSH key"
+      private_key: "{{ coolify_private_key.content | b64decode }}"
+    status_code: 201
+  when:
+    - coolify_server != ''
+    - coolify_existing_key != ''
+
 - name: Create Coolify host private key
   ansible.builtin.uri:
     url: "{{ coolify_api_url }}/security/keys"

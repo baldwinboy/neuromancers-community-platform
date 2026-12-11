@@ -17,11 +17,6 @@ if [ -z "${django_container}" ]; then
     exit 0
 fi
 
-if [ -z "${BWS_ACCESS_TOKEN:-}" ]; then
-    echo "BWS_ACCESS_TOKEN is not set; cannot load production Django settings." >&2
-    exit 1
-fi
-
 session_engine="$(${docker_bin} exec "${django_container}" bws run -- python manage.py shell -c "from django.conf import settings; print(settings.SESSION_ENGINE)")"
 
 case "${session_engine}" in

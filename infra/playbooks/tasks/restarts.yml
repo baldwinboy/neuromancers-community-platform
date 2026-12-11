@@ -4,11 +4,6 @@
   community.general.ufw:
     state: reloaded
 
-- name: restart ssh
-  ansible.builtin.service:
-    name: ssh
-    state: restarted
-
 - name: restart fail2ban
   ansible.builtin.service:
     name: fail2ban
