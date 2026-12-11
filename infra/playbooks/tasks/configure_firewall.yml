@@ -209,6 +209,16 @@
   become: true
   notify: restart crowdsec
 
+- name: Configure CrowdSec firewall bouncer port
+  lineinfile:
+    path: /etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml
+    regexp: '^api_url: http://127\.0\.0\.1:'
+    line: "api_url: http://127.0.0.1:{{ crowdsec_port }}/"
+    state: present
+    backup: yes
+  become: true
+  notify: restart crowdsec-firewall-bouncer
+
 - name: Fix CrowdSec config file permissions
   ansible.builtin.file:
     path: /etc/crowdsec
@@ -274,7 +284,9 @@
 - name: Install CrowdSec collections for Coolify
   ansible.builtin.command: cscli collections install crowdsecurity/traefik crowdsecurity/caddy
   register: crowdsec_collections
-  changed_when: "'already installed' not in (crowdsec_collections.stderr | default(''))"
+  changed_when: >-
+    'Nothing to install or remove.' not in crowdsec_collections.stdout
+    and 'already installed' not in (crowdsec_collections.stderr | default(''))
   notify: restart crowdsec
 
 - name: Ensure CrowdSec is enabled and running

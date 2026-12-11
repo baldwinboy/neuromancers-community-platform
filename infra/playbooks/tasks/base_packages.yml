@@ -39,7 +39,13 @@
   ansible.builtin.command: cscli hub update
   changed_when: false
 
-- name: Upgrade CrowdSec collections
-  ansible.builtin.command: cscli collections upgrade
-  register: crowdsec_collections
-  changed_when: crowdsec_collections.stdout is search('upgraded')
+- name: Upgrade CrowdSec hub items
+  ansible.builtin.command: cscli hub upgrade
+  register: crowdsec_hub_upgrade
+  changed_when: crowdsec_hub_upgrade.stdout is search('downloading ')
+
+- name: Restart CrowdSec after hub content changes
+  ansible.builtin.systemd:
+    name: crowdsec
+    state: restarted
+  when: crowdsec_hub_upgrade is changed
