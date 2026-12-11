@@ -568,7 +568,7 @@
       delay: 60
       until: >-
         ((coolify_deployment_result.json | default({})).status | default('unknown'))
-        in ['failed', 'finished', 'cancelled-by-user']
+        in ['failed', 'finished', 'cancelled-by-user', 'skipped']
       failed_when: false
       when: coolify_deployment_uuid | default('') != ''
 

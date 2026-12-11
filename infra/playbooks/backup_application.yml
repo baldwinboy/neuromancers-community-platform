@@ -146,12 +146,23 @@
           docker logs backup-verify --tail 30 >&2 || true
           exit 1
         fi
-        gzip -dc "$dump" | docker exec -i backup-verify psql -U postgres -d verify --quiet >/dev/null
-        tables="$(docker exec backup-verify psql -U postgres -d verify -tAc \
-          "select count(*) from information_schema.tables where table_schema = 'public'")"
-        tables="${tables//[[:space:]]/}"
-        if [[ ! "$tables" =~ ^[0-9]+$ ]] || (( tables == 0 )); then
-          echo "ERROR: restore produced no tables (${tables})" >&2
+        gzip -dc "$dump" | docker exec -i backup-verify psql -U postgres -d postgres --quiet >/dev/null
+        databases="$(docker exec backup-verify psql -U postgres -d postgres -tAc \
+          "select datname from pg_database where not datistemplate and datname <> 'postgres'")"
+        tables=0
+        while IFS= read -r database; do
+          [[ -z "$database" ]] && continue
+          count="$(docker exec backup-verify psql -U postgres -d "$database" -tAc \
+            "select count(*) from information_schema.tables where table_schema = 'public'")"
+          count="${count//[[:space:]]/}"
+          if [[ ! "$count" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: could not count tables in ${database} (${count})" >&2
+            exit 1
+          fi
+          tables=$((tables + count))
+        done <<< "$databases"
+        if (( tables == 0 )); then
+          echo "ERROR: restore produced no public tables across restored databases" >&2
           exit 1
         fi
         echo "Restored ${tables} public tables from ${dump}"
