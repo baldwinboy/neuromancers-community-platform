@@ -176,6 +176,12 @@
     mode: "0775"
   become: true
 
+- name: Remove legacy Fail2Ban django-disallowedhost filter
+  ansible.builtin.file:
+    path: /etc/fail2ban/filter.d/django-disallowedhost.conf
+    state: absent
+  become: true
+
 - name: Deploy Fail2Ban jail config
   ansible.builtin.copy:
     src: ../security/fail2ban-jail.local
