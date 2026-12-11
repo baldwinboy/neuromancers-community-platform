@@ -210,6 +210,52 @@ Is the app completely down?
 
 ---
 
+## PostgreSQL major upgrade
+
+PostgreSQL major releases are not binary compatible. The image keeps each
+cluster at `<volume>/<major>/docker` and declares `VOLUME /var/lib/postgresql`,
+so the compose files mount the data volume at `/var/lib/postgresql` and never at
+a versioned subdirectory. Dependabot ignores PostgreSQL majors for that reason.
+
+`deploy_application.yml` compares the cluster in the data volume with the major
+required by `compose/production/postgres/Dockerfile` and refuses to deploy when
+they differ, because the container would otherwise initialise an empty cluster
+and orphan the existing data.
+
+### Dump and restore (default)
+
+```bash
+# 1. Dump from the existing cluster. The old data sits at the volume root when
+#    it was created before the /var/lib/postgresql mount was adopted.
+docker run -d --name pg-preupgrade \
+  -v <project>_postgres-data:/var/lib/postgresql/18/docker postgres:18
+docker exec pg-preupgrade pg_dumpall -U postgres > /opt/backups/pre-upgrade.sql
+docker rm -f pg-preupgrade
+
+# 2. Remove the volume so the new major initialises a clean cluster in it.
+docker volume rm <project>_postgres-data
+
+# 3. Deploy the new major, then restore. Role-exists errors from pg_dumpall are
+#    expected against a freshly initialised cluster and do not stop the restore.
+docker exec -i "$(docker ps --filter name=postgres --format '{{.Names}}' | head -n1)" \
+  psql -U postgres -d postgres < /opt/backups/pre-upgrade.sql
+```
+
+Confirm `/api/ready` and the application's own health check afterwards.
+
+### pg_upgrade with --link
+
+The parent mount exists so `pg_upgrade --link` works across majors: both
+clusters live in the same volume and the new one does not need a full copy. It
+requires the previous major's binaries, which the current image does not carry,
+so run it from a tool image that ships both majors (or install the previous
+major's binaries in a one-off container). Do not run `pg_upgrade` against a
+live stack. Remove the previous major's directory once the upgrade is verified,
+so the volume contains exactly one cluster and the deploy-time check is
+unambiguous.
+
+---
+
 ## Preventing rollbacks
 
 - Run CI (lint, full pytest, mypy, migration check) before merging.

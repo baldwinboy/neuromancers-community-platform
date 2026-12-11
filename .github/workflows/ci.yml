@@ -73,6 +73,25 @@ jobs:
       - name: Run pre-commit
         uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
 
+      # Ansible loads every task before running any of them. A playbook that
+      # cannot be parsed (or a free-form `shell:` the argument splitter
+      # rejects) must fail here, not in the deploy job.
+      - name: Ansible syntax check
+        env:
+          HETZNER_SSH_HOST: 192.0.2.10
+          HETZNER_SSH_USER: deploy
+          HETZNER_SSH_PUBLIC_KEY: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISyntaxCheckOnly"
+        run: |
+          set -euo pipefail
+          pip install 'ansible==15.1.*'
+          ansible-galaxy collection install -r infra/galaxy/requirements.yml
+          for play in \
+            infra/playbooks/site.yml \
+            infra/playbooks/update.yml \
+            infra/playbooks/backup_application.yml; do
+            ansible-playbook --syntax-check "$play" --inventory infra/inventory/hosts.yml
+          done
+
   compose:
     runs-on: ubuntu-latest
     steps:
@@ -298,7 +317,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Report image vulnerabilities with Trivy
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ghcr.io/${{ github.repository_owner }}/neuromancers-network:${{ github.sha }}
           severity: HIGH,CRITICAL
@@ -306,7 +325,7 @@ jobs:
           ignore-unfixed: false
 
       - name: Report postgres image vulnerabilities with Trivy
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ghcr.io/${{ github.repository_owner }}/neuromancers-network-postgres:${{ steps.image-meta.outputs.postgres_tag }}
           severity: HIGH,CRITICAL
@@ -314,7 +333,7 @@ jobs:
           ignore-unfixed: false
 
       - name: Report go image vulnerabilities with Trivy
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ghcr.io/${{ github.repository_owner }}/neuromancers-network-go:${{ github.sha }}
           severity: HIGH,CRITICAL

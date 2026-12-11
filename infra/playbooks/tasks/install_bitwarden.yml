@@ -1,30 +1,40 @@
-# Install Bitwarden Secrets Manager CLI
+# Install or update the Bitwarden Secrets Manager CLI
 ---
-- name: Check if Bitwarden is already installed
+- name: Read the installed Bitwarden CLI version
   ansible.builtin.command: bws --version
   register: bitwarden_installed
   failed_when: false
   changed_when: false
 
-- name: Install Bitwarden package
+# The sdk-sm repository publishes SDK releases with other prefixes
+# (for example python-v*), so select the newest bws-v* release explicitly.
+- name: Resolve the latest Bitwarden CLI release
   ansible.builtin.shell: |
-    # Fetch the latest release tag from GitHub API
-    LATEST_TAG=$(curl -s https://api.github.com/repos/bitwarden/sdk-sm/releases/latest \
-    | jq -r '.tag_name')
+    set -euo pipefail
+    curl -fsSL 'https://api.github.com/repos/bitwarden/sdk-sm/releases?per_page=30' \
+      | jq -r '[.[] | select(.tag_name | startswith("bws-v"))][0].tag_name // empty'
+  register: bitwarden_latest_tag
+  changed_when: false
 
-    # Get only the version number ('xxx-v1.2.3' -> '1.2.3')
-    VERSION=${LATEST_TAG#*-v}
+- name: Assert the latest Bitwarden CLI release resolved
+  ansible.builtin.assert:
+    that:
+      - (bitwarden_latest_tag.stdout | trim) is match('^bws-v[0-9]+\.[0-9]+\.[0-9]+$')
+    fail_msg: "Could not resolve the latest bws-v* release from bitwarden/sdk-sm."
 
-    # Construct the download URL for the Linux AMD64 binary
-    TAG="bws-v${VERSION}"
-    ASSET_NAME="bws-x86_64-unknown-linux-gnu-${VERSION}.zip"
-    DOWNLOAD_URL="https://github.com/bitwarden/sdk-sm/releases/download/${TAG}/${ASSET_NAME}"
-
-    # Download and unzip the binary
-    curl -L -o bws.zip "$DOWNLOAD_URL"
-    unzip bws.zip -d /usr/local/bin
-    rm bws.zip
-
-    # Make the binary executable
+- name: Install Bitwarden CLI when missing or outdated
+  ansible.builtin.shell: |
+    set -euo pipefail
+    tag="$BWS_TAG"
+    version="${tag#bws-v}"
+    url="https://github.com/bitwarden/sdk-sm/releases/download/${tag}/bws-x86_64-unknown-linux-gnu-${version}.zip"
+    curl -fsSL -o /tmp/bws.zip "$url"
+    unzip -o /tmp/bws.zip -d /usr/local/bin
+    rm -f /tmp/bws.zip
     chmod +x /usr/local/bin/bws
-  when: bitwarden_installed.rc != 0
+  environment:
+    BWS_TAG: "{{ bitwarden_latest_tag.stdout | trim }}"
+  when: >-
+    bitwarden_installed.rc != 0
+    or (bitwarden_installed.stdout | trim) is not
+    search(bitwarden_latest_tag.stdout | trim | regex_escape)

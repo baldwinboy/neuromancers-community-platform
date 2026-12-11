@@ -1,8 +1,11 @@
 # Update the system and install basic dependencies
 ---
-- name: Update apt cache
+- name: Upgrade installed packages
   ansible.builtin.apt:
-    upgrade: safe
+    upgrade: dist
+    autoremove: true
+    autoclean: true
+    dpkg_options: force-confdef,force-confold
     update_cache: true
     cache_valid_time: 3600
 
@@ -31,3 +34,12 @@
       - crowdsec-firewall-bouncer-iptables
     state: present
     update_cache: true
+
+- name: Refresh CrowdSec hub
+  ansible.builtin.command: cscli hub update
+  changed_when: false
+
+- name: Upgrade CrowdSec collections
+  ansible.builtin.command: cscli collections upgrade
+  register: crowdsec_collections
+  changed_when: crowdsec_collections.stdout is search('upgraded')

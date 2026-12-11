@@ -13,6 +13,7 @@ services:
       TSDPROXY_TAILSCALE_DEFAULT_CLIENTSECRET: ${TS_OAUTH_CLIENT_SECRET}
   go:
     image: ghcr.io/baldwinboy/neuromancers-network-go:${DOCKER_TAG:?DOCKER_TAG must be set to a commit SHA}
+    restart: unless-stopped
     expose:
       - "6060"
     environment:
@@ -35,6 +36,7 @@ services:
       - go_internal
   django:
     image: ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG:?DOCKER_TAG must be set to a commit SHA}
+    restart: unless-stopped
     depends_on:
       tsdproxy:
         condition: service_started
@@ -105,8 +107,11 @@ services:
   # hardening exceptions are documented in docs/infra/deployment-pipeline.md.
   postgres:
     image: ghcr.io/baldwinboy/neuromancers-network-postgres:${POSTGRES_TAG:?POSTGRES_TAG must be set}
+    restart: unless-stopped
     volumes:
-      - postgres-data:/var/lib/postgresql/19/docker
+      # The image declares VOLUME /var/lib/postgresql and keeps each major in
+      # <volume>/<major>/docker. Mount the parent so pg_upgrade can use --link.
+      - postgres-data:/var/lib/postgresql
       - postgres-backups:/backups
     environment:
       - POSTGRES_DB=${POSTGRES_DB}
@@ -123,7 +128,8 @@ services:
   # Redis needs a writable root filesystem for its entrypoint/capabilities;
   # hardening exceptions are documented in docs/infra/deployment-pipeline.md.
   redis:
-    image: docker.io/redis:8.12@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96
+    image: docker.io/redis:8.12.2@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
+    restart: unless-stopped
     volumes:
       - redis-data:/data
     healthcheck:
@@ -136,6 +142,7 @@ services:
 
   celeryworker:
     image: ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG:?DOCKER_TAG must be set to a commit SHA}
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
@@ -165,6 +172,7 @@ services:
 
   celerybeat:
     image: ghcr.io/baldwinboy/neuromancers-network:${DOCKER_TAG:?DOCKER_TAG must be set to a commit SHA}
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy

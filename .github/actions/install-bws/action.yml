@@ -1,0 +1,23 @@
+name: Install Bitwarden Secrets Manager CLI
+description: Install the newest bws-v* release from bitwarden/sdk-sm
+
+runs:
+  using: composite
+  steps:
+    - name: Install bws
+      shell: bash
+      run: |
+        set -euo pipefail
+        tag="$(curl -fsSL 'https://api.github.com/repos/bitwarden/sdk-sm/releases?per_page=30' \
+          | jq -r '[.[] | select(.tag_name | startswith("bws-v"))][0].tag_name // empty')"
+        if [[ ! "$tag" =~ ^bws-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::Could not resolve the latest bws-v* release from bitwarden/sdk-sm"
+          exit 1
+        fi
+        version="${tag#bws-v}"
+        url="https://github.com/bitwarden/sdk-sm/releases/download/${tag}/bws-x86_64-unknown-linux-gnu-${version}.zip"
+        curl -fsSL -o /tmp/bws.zip "$url"
+        sudo unzip -o /tmp/bws.zip -d /usr/local/bin
+        rm -f /tmp/bws.zip
+        sudo chmod +x /usr/local/bin/bws
+        bws --version

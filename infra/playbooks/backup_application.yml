@@ -1,9 +1,9 @@
 # Preliminary play: configure passwordless sudo if missing
 #
-# The deploy user is created with --disabled-password and added to the
-# docker group by bootstrap.sh.  While it has no sudo password, it *can*
-# run docker without privileges, so we use a throwaway alpine container to
-# write the NOPASSWD sudoers drop-in when it is absent.
+# The deploy user is provisioned outside this playbook with a disabled
+# password and is a member of the docker group. While it has no sudo password,
+# it *can* run docker without privileges, so we use a throwaway alpine
+# container to write the NOPASSWD sudoers drop-in when it is absent.
 #
 # Once this play succeeds, the main play below can safely use become: true.
 - name: Bootstrap passwordless sudo
@@ -88,3 +88,75 @@
         bws run -- /opt/scripts/backup.sh
       environment:
         BWS_ACCESS_TOKEN: "{{ bws_access_token }}"
+
+    # A dump that cannot be restored is not a backup. Restore the newest dump
+    # into a throwaway cluster and require the public schema to appear.
+    - name: Find the newest database dump
+      ansible.builtin.shell: |
+        set -euo pipefail
+        find /opt/backups -maxdepth 1 -type f -name 'postgres-*.sql.gz' \
+          -printf '%T@ %p\n' | sort -nr | sed -n '1p' | cut -d' ' -f2-
+      register: backup_dump
+      changed_when: false
+
+    - name: Assert the backup produced a dump
+      ansible.builtin.assert:
+        that:
+          - (backup_dump.stdout | trim) is match('^/opt/backups/postgres-.*\.sql\.gz$')
+        fail_msg: "No database dump found in /opt/backups after the backup run."
+
+    - name: Verify the dump is a valid gzip archive
+      ansible.builtin.command:
+        argv:
+          - gzip
+          - -t
+          - "{{ backup_dump.stdout | trim }}"
+      changed_when: false
+
+    - name: Read the running PostgreSQL image
+      ansible.builtin.shell: |
+        set -euo pipefail
+        docker ps --filter 'label=com.docker.compose.service=postgres' --format json \
+          | jq -r '.Image' | sed -n '1p'
+      register: postgres_image
+      changed_when: false
+
+    - name: Restore the dump into a scratch cluster
+      ansible.builtin.shell: |
+        set -euo pipefail
+        dump="$DUMP_FILE"
+        image="$PG_IMAGE"
+        cleanup() { docker rm -f backup-verify >/dev/null 2>&1 || true; }
+        trap cleanup EXIT
+        docker rm -f backup-verify >/dev/null 2>&1 || true
+        docker run -d --name backup-verify \
+          -e POSTGRES_HOST_AUTH_METHOD=trust \
+          -e POSTGRES_DB=verify \
+          "$image" >/dev/null
+        ready=0
+        for _ in $(seq 1 60); do
+          if docker exec backup-verify pg_isready -U postgres -d verify >/dev/null 2>&1; then
+            ready=1
+            break
+          fi
+          sleep 1
+        done
+        if (( ready == 0 )); then
+          echo "ERROR: scratch cluster did not become ready" >&2
+          docker logs backup-verify --tail 30 >&2 || true
+          exit 1
+        fi
+        gzip -dc "$dump" | docker exec -i backup-verify psql -U postgres -d verify --quiet >/dev/null
+        tables="$(docker exec backup-verify psql -U postgres -d verify -tAc \
+          "select count(*) from information_schema.tables where table_schema = 'public'")"
+        tables="${tables//[[:space:]]/}"
+        if [[ ! "$tables" =~ ^[0-9]+$ ]] || (( tables == 0 )); then
+          echo "ERROR: restore produced no tables (${tables})" >&2
+          exit 1
+        fi
+        echo "Restored ${tables} public tables from ${dump}"
+      environment:
+        DUMP_FILE: "{{ backup_dump.stdout | trim }}"
+        PG_IMAGE: "{{ postgres_image.stdout | trim }}"
+      register: backup_restore
+      changed_when: false

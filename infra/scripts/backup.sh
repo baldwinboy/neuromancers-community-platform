@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 # ----------------------------------------------------------------------------
-# Neuromancers Network — Database & Volume Backup Script
+# Neuromancers Network — Database backup
 #
-# Scheduled via GitHub Actions (daily at 02:00 UTC) or cron on the host:
-#   0 2 * * * /opt/scripts/backup.sh
-#
-# Backs up PostgreSQL dumps to an S3-compatible bucket.
+# Scheduled by .github/workflows/backup.yml, which runs it through `bws run` so
+# the AWS_* variables come from Bitwarden Secrets Manager.
 # ----------------------------------------------------------------------------
 set -euo pipefail
 
@@ -27,22 +25,28 @@ if ! command -v aws >/dev/null 2>&1; then
     exit 1
 fi
 
-# ── Ensure backup directory exists ───────────────────────────────────────
-mkdir -p "$BACKUP_DIR"
-
-# ── Backup PostgreSQL via Coolify-managed container ──────────────────────
-DB_CONTAINER="$(docker ps --filter 'name=postgres' --format '{{.Names}}' | head -1)"
-if [[ -z "$DB_CONTAINER" ]]; then
+# ── Locate the application database ──────────────────────────────────────
+mapfile -t db_containers < <(
+    docker ps --filter 'label=com.docker.compose.service=postgres' --format '{{.Names}}'
+)
+if (( ${#db_containers[@]} == 0 )); then
     echo "[$(date)] ERROR: no PostgreSQL container found." >&2
     exit 1
 fi
+if (( ${#db_containers[@]} > 1 )); then
+    echo "[$(date)] ERROR: several PostgreSQL containers found: ${db_containers[*]}" >&2
+    exit 1
+fi
+DB_CONTAINER="${db_containers[0]}"
 
-echo "[$(date)] Dumping database from container: $DB_CONTAINER"
+mkdir -p "$BACKUP_DIR"
 DUMP_TMP="$BACKUP_DIR/postgres-$TIMESTAMP.sql.partial"
 DUMP_FILE="$BACKUP_DIR/postgres-$TIMESTAMP.sql"
 trap 'rm -f "$DUMP_TMP"' EXIT
 
-if ! docker exec "$DB_CONTAINER" pg_dumpall -U postgres > "$DUMP_TMP"; then
+echo "[$(date)] Dumping database from container: $DB_CONTAINER"
+# The role comes from the container's own POSTGRES_USER; the image creates it.
+if ! docker exec "$DB_CONTAINER" sh -c 'test -n "$POSTGRES_USER" && pg_dumpall -U "$POSTGRES_USER"' > "$DUMP_TMP"; then
     echo "[$(date)] ERROR: pg_dumpall failed." >&2
     exit 1
 fi
@@ -54,26 +58,30 @@ fi
 
 mv "$DUMP_TMP" "$DUMP_FILE"
 gzip -f "$DUMP_FILE"
-echo "[$(date)] Database dump complete."
-
-# ── Backup Docker volumes (optional — Coolify handles its own) ───────────
-# Uncomment to capture named volumes:
-# for vol in $(docker volume ls -q); do
-#     docker run --rm -v "$vol":/data -v "$BACKUP_DIR":/out alpine \
-#         tar czf "/out/$vol-$TIMESTAMP.tar.gz" -C /data .
-# done
+echo "[$(date)] Database dump complete: ${DUMP_FILE}.gz"
 
 # ── Upload to S3 ─────────────────────────────────────────────────────────
 echo "[$(date)] Uploading backups to s3://$AWS_S3_BUCKET_NAME/"
-for file in "$BACKUP_DIR"/*"$TIMESTAMP"*; do
+for file in "$BACKUP_DIR"/*"$TIMESTAMP"*.gz; do
     [[ -f "$file" ]] || continue
     aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 cp "$file" "s3://$AWS_S3_BUCKET_NAME/" \
         --only-show-errors
 done
-echo "[$(date)] Upload complete."
 
-# ── Cleanup old backups ──────────────────────────────────────────────────
-echo "[$(date)] Removing backups older than $RETENTION_DAYS days..."
+# ── Retention ────────────────────────────────────────────────────────────
+echo "[$(date)] Removing local backups older than $RETENTION_DAYS days..."
 find "$BACKUP_DIR" -type f -mtime "+$RETENTION_DAYS" -delete
+
+echo "[$(date)] Removing remote backups older than $RETENTION_DAYS days..."
+cutoff="$(date -u -d "-${RETENTION_DAYS} days" +%Y-%m-%d)"
+aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3api list-objects-v2 \
+    --bucket "$AWS_S3_BUCKET_NAME" \
+    --query "Contents[?LastModified<='${cutoff}'].Key" \
+    --output json |
+    jq -r '.[]? // empty' |
+    while IFS= read -r key; do
+        [[ -n "$key" ]] || continue
+        aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 rm "s3://$AWS_S3_BUCKET_NAME/$key" --only-show-errors
+    done
 
 echo "[$(date)] Backup job finished."

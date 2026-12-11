@@ -147,17 +147,3 @@
   args:
     creates: /certs/paas/cert.pem
   become: true
-
-- name: Check if cert-refreshed-at file exists
-  ansible.builtin.stat:
-    path: /etc/tailscale/cert-refreshed-at.txt
-  register: cert_refreshed_at_stat
-  become: true
-
-- name: Write current date to file
-  ansible.builtin.copy:
-    content: "{{ ansible_date_time.epoch }}"
-    dest: /etc/tailscale/cert-refreshed-at.txt
-    mode: "0644"
-  when: not cert_refreshed_at_stat.stat.exists
-  become: true
