@@ -239,6 +239,8 @@ class Meeting(FSMModelMixin, index.Indexed, ClusterableModel, Timestamped):  # t
         super().__init__(*args, **kwargs)
         self._original_scheduled_at = self.scheduled_at
         self._original_status = self.status
+        if self.meeting_type == MeetingType.GROUP and not self.max_participants:
+            self.max_participants = 200
 
     def save(self, *args, **kwargs):
         validate = kwargs.pop("validate", True)
@@ -340,7 +342,7 @@ class Meeting(FSMModelMixin, index.Indexed, ClusterableModel, Timestamped):  # t
     def restore(self):
         """Move an archived meeting back to draft so it can be published again."""
 
-    def clean(self):
+    def clean(self):  # noqa: C901
         super().clean()
         from django.core.exceptions import ValidationError  # noqa: PLC0415
 
@@ -351,14 +353,18 @@ class Meeting(FSMModelMixin, index.Indexed, ClusterableModel, Timestamped):  # t
                 errors["scheduled_at"] = _("Group meetings must have a start time.")
             if not self.duration_minutes:
                 errors["duration_minutes"] = _("Group meetings must have a duration.")
+            if not self.max_participants:
+                errors["max_participants"] = _(
+                    "Group meetings must have a participant limit.",
+                )
             schedule_changed = self._state.adding or self.scheduled_at != getattr(
                 self,
                 "_original_scheduled_at",
                 self.scheduled_at,
             )
-            publishing = (
-                self.status == MeetingStatus.PUBLISHED
-                and self.status != getattr(self, "_original_status", self.status)
+            publishing = self.status == MeetingStatus.PUBLISHED and (
+                self._state.adding
+                or self.status != getattr(self, "_original_status", self.status)
             )
             if (
                 self.scheduled_at

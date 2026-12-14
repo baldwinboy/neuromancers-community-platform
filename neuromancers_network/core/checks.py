@@ -21,6 +21,8 @@ SECRET_FIELDS = {
         "microsoft_client_secret",
     ),
     "CalendarConnection": ("access_token", "refresh_token", "public_feed_url"),
+    "SupportTicket": ("message",),
+    "SupportMessage": ("body",),
 }
 
 
@@ -32,12 +34,16 @@ def check_secret_decryption(app_configs, **kwargs):
     from neuromancers_network.core.models import EmailSettings  # noqa: PLC0415
     from neuromancers_network.core.models import IntegrationSettings  # noqa: PLC0415
     from neuromancers_network.core.models import StripeSettings  # noqa: PLC0415
+    from neuromancers_network.moderation.models import SupportMessage  # noqa: PLC0415
+    from neuromancers_network.moderation.models import SupportTicket  # noqa: PLC0415
 
     models = (
         StripeSettings,
         EmailSettings,
         IntegrationSettings,
         CalendarConnection,
+        SupportTicket,
+        SupportMessage,
     )
     errors = []
     for model in models:

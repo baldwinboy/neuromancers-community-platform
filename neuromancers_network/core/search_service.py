@@ -81,8 +81,14 @@ def _peer_results(query, request):
     ]
 
 
-def _page_results(query):
-    pages = list(StandardPage.objects.live().public().search(query))
+def _page_results(query, request=None):
+    from wagtail_daisIE.base_blocks.audience import evaluate_audience  # noqa: PLC0415
+
+    pages = [
+        page
+        for page in StandardPage.objects.live().public().search(query)
+        if evaluate_audience(page.get_audience_keys(), request)
+    ]
     pages.sort(key=lambda page: (page.title.casefold(), page.pk))
     return [
         SearchResult(
@@ -104,7 +110,7 @@ def search_site(query, *, request=None, page_number=1):
     results = [
         *_meeting_results(query, request),
         *_peer_results(query, request),
-        *_page_results(query),
+        *_page_results(query, request=request),
     ]
     page_obj = Paginator(results, SEARCH_RESULTS_PER_PAGE).get_page(page_number)
     return {"query": query, "page_obj": page_obj, "results": page_obj.object_list}

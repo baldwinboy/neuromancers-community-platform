@@ -148,7 +148,7 @@ def test_reset_content_seeds_the_full_page_tree(home):
     from neuromancers_network.core.models import GlossaryTerm  # noqa: PLC0415
     from neuromancers_network.core.models import HelpArticle  # noqa: PLC0415
     from neuromancers_network.core.models import HelpCategory  # noqa: PLC0415
-    from neuromancers_network.core.seeds.cookies import SEED_COOKIES  # noqa: PLC0415
+    from neuromancers_network.core.seeds.cookies import cookie_specs  # noqa: PLC0415
     from neuromancers_network.core.seeds.pages import PAGE_SPECS  # noqa: PLC0415
     from neuromancers_network.core.seeds.periodic_tasks import TASKS  # noqa: PLC0415
 
@@ -173,11 +173,107 @@ def test_reset_content_seeds_the_full_page_tree(home):
     assert ErrorPage.objects.count() == 6  # noqa: PLR2004
     assert not ErrorPage.objects.exclude(page_theme=theme).exists()
 
+    specs = cookie_specs()
     assert Cookie.objects.filter(
-        name__in=[row[0] for row in SEED_COOKIES],
-    ).count() == len(SEED_COOKIES)
+        name__in=[row[0] for row in specs],
+    ).count() == len(specs)
     assert PeriodicTask.objects.filter(
         name__in=[spec.name for spec in TASKS],
     ).count() == len(TASKS)
 
     assert not EmailTemplate.objects.filter(email_theme__isnull=True).exists()
+
+
+def test_seed_app_removes_rows_it_no_longer_owns(home):
+    from wagtail_daisIE.allauth_ui.models import AllauthPageOverride  # noqa: PLC0415
+    from wagtail_daisIE.errors.models import ErrorPage  # noqa: PLC0415
+
+    from neuromancers_network.core.seeds.auth_pages import AUTH_PAGE_SPECS  # noqa: PLC0415
+
+    call_command("seed_app")
+    stale_error = ErrorPage.objects.create(status_code=418, title="Teapot")
+    owned_views = [spec[0] for spec in AUTH_PAGE_SPECS]
+    override = (
+        AllauthPageOverride.objects.exclude(view__in=owned_views).order_by("pk").first()
+    )
+    assert override is not None
+    override.is_active = True
+    override.save(update_fields=["is_active"])
+
+    call_command("seed_app")
+
+    assert not ErrorPage.objects.filter(pk=stale_error.pk).exists()
+    override.refresh_from_db()
+    assert override.is_active is False
+
+
+def test_seed_app_provisions_the_application_content(home):
+    from django.conf import settings  # noqa: PLC0415
+    from django_celery_beat.models import PeriodicTask  # noqa: PLC0415
+    from wagtail_daisIE.allauth_ui.models import AllauthPageOverride  # noqa: PLC0415
+    from wagtail_daisIE.errors.models import ErrorPage  # noqa: PLC0415
+    from wagtail_daisIE.models import DaisyUITheme  # noqa: PLC0415
+    from wagtail_daisIE.notifications.models import EmailTemplate  # noqa: PLC0415
+
+    from neuromancers_network.core.models import Cookie  # noqa: PLC0415
+    from neuromancers_network.core.seeds.cookies import cookie_specs  # noqa: PLC0415
+    from neuromancers_network.core.seeds.pages import PAGE_SPECS  # noqa: PLC0415
+    from neuromancers_network.core.seeds.periodic_tasks import TASKS  # noqa: PLC0415
+
+    call_command("seed_app")
+
+    assert DaisyUITheme.objects.filter(name="neuromancers").exists()
+    slugs = set(home.get_children().values_list("slug", flat=True))
+    assert {spec.slug for spec in PAGE_SPECS} <= slugs
+    assert ErrorPage.objects.count() == 6  # noqa: PLR2004
+    assert Cookie.objects.filter(
+        name__in=[row[0] for row in cookie_specs()],
+    ).count() == len(cookie_specs())
+    assert PeriodicTask.objects.filter(
+        name__in=[spec.name for spec in TASKS],
+    ).count() == len(TASKS)
+    assert AllauthPageOverride.objects.filter(is_active=True).exists()
+    assert EmailTemplate.objects.exists()
+    assert settings.SESSION_COOKIE_NAME in set(
+        Cookie.objects.values_list("name", flat=True),
+    )
+
+
+def test_seed_app_converges_admin_edits(home):
+    from django.conf import settings  # noqa: PLC0415
+    from wagtail_daisIE.models import DaisyUITheme  # noqa: PLC0415
+
+    from neuromancers_network.core.models import Cookie  # noqa: PLC0415
+    from neuromancers_network.core.seeds.themes import load_fixture  # noqa: PLC0415
+
+    call_command("seed_app")
+
+    page = home.get_children().get(slug="search").specific
+    page.title = "Admin edit"
+    page.save(update_fields=["title"])
+    theme = DaisyUITheme.objects.get(name="neuromancers")
+    spec = next(
+        item for item in load_fixture()["themes"] if item["name"] == "neuromancers"
+    )
+    expected_scheme = spec["color_scheme"]
+    theme.color_scheme = "dark" if expected_scheme != "dark" else "light"
+    theme.save(update_fields=["color_scheme"])
+    cookie = Cookie.objects.get(name=settings.LANGUAGE_COOKIE_NAME)
+    cookie.purpose = "Admin edit"
+    cookie.save(update_fields=["purpose"])
+    application = home.get_children().get(slug="care-provider-application").specific
+    field = application.form_fields.order_by("sort_order").first()
+    field_name = field.clean_name
+    field.label = "Admin edit"
+    field.save(update_fields=["label"])
+
+    call_command("seed_app")
+
+    page.refresh_from_db()
+    theme.refresh_from_db()
+    cookie.refresh_from_db()
+    field = application.form_fields.get(clean_name=field_name)
+    assert page.title == "Search"
+    assert theme.color_scheme == expected_scheme
+    assert cookie.purpose != "Admin edit"
+    assert field.label != "Admin edit"

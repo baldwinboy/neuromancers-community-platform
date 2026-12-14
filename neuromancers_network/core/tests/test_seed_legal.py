@@ -46,7 +46,12 @@ def _page(home, slug):
 
 
 def test_legal_pages_are_live_public_and_content_backed(seeded):
-    for slug in ("privacy-policy", "safeguarding", "terms"):
+    for slug in (
+        "care-provider-agreement",
+        "privacy-policy",
+        "safeguarding",
+        "terms",
+    ):
         page = _page(seeded, slug)
         assert page.live, slug
         assert page.get_audience_keys() == [], slug

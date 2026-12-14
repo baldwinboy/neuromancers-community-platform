@@ -201,6 +201,12 @@ ini_options.python_files = [
   "tests.py",
 ]
 ini_options.addopts = "--ds=config.settings.test --reuse-db --import-mode=importlib"
+ini_options.markers = [
+  "django: hermetic Django database/client test run by pytest-django",
+  "e2e: requires Compose, a browser, or a deployed host; must not be collected by pytest",
+  "external: requires a live external service; must not be collected by pytest",
+  "unit: no database, network, subprocess, or storage mutation",
+]
 
 [tool.coverage]
 # ==== Coverage ====

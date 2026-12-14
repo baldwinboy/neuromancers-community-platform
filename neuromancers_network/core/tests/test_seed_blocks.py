@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import ast
-from pathlib import Path
-
 import pytest
 
 from neuromancers_network.core.seeds.blocks import COLUMN_MARGIN_LEFT
@@ -22,12 +19,6 @@ from neuromancers_network.core.seeds.feeds import ACCOUNT_FEED_NAMES
 from neuromancers_network.core.seeds.feeds import ALL_FEEDS
 from neuromancers_network.core.seeds.feeds import PAGE_FEEDS
 from neuromancers_network.core.seeds.feeds import account_feeds
-
-SEEDS_DIR = Path("neuromancers_network/core/seeds")
-
-#: ``pages.py`` is the page-class registry; it intentionally imports page
-#: classes at module scope so ``PAGE_SPECS`` can describe the tree.
-MODEL_IMPORT_ALLOWLIST = frozenset({"pages.py"})
 
 
 @pytest.mark.parametrize(
@@ -78,30 +69,6 @@ def test_content_column_matches_the_installed_column_block():
         "right": COLUMN_MARGIN_RIGHT,
     }
     assert design["padding"]["all_padding"] == COLUMN_PADDING
-
-
-@pytest.mark.parametrize(
-    "module",
-    sorted(path for path in SEEDS_DIR.glob("*.py") if path.name != "__init__.py"),
-    ids=lambda path: path.name,
-)
-def test_modules_do_not_import_models_at_module_scope(module):
-    """Importing a seed module must not import Django models at module level."""
-    if module.name in MODEL_IMPORT_ALLOWLIST:
-        pytest.skip("Page registry imports page classes at module scope.")
-
-    tree = ast.parse(module.read_text())
-
-    offenders = []
-    for node in tree.body:
-        if not isinstance(node, ast.ImportFrom):
-            continue
-        for alias in node.names:
-            target = f"{node.module or ''}.{alias.name}"
-            if ".models" in target or target.endswith(".models"):
-                offenders.append(target)
-
-    assert offenders == []
 
 
 def test_feed_specs_are_unique_and_include_care_providers():

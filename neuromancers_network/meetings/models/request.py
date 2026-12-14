@@ -281,6 +281,8 @@ class MeetingRequest(FSMModelMixin, Timestamped):
         session_id: str,
         payment_intent_id: str | None,
         amount_total: int | None,
+        *,
+        currency: str | None = None,
         currency_conversion=None,
     ) -> None:
         """Synchronize local payment fields after checkout completion."""
@@ -293,13 +295,13 @@ class MeetingRequest(FSMModelMixin, Timestamped):
             self.receipt_url = receipt_url_for(payment_intent_id) or self.receipt_url
         if amount_total is not None:
             self.price_paid = Decimal(amount_total) / Decimal(100)
-            currency = self.meeting.currency.upper()
+            paid_currency = (currency or self.meeting.currency).upper()
             _base_currency, base_amount, rate = base_conversion(
                 self.price_paid,
-                currency,
+                paid_currency,
                 stripe_conversion=currency_conversion,
             )
-            self.price_paid_currency = currency
+            self.price_paid_currency = paid_currency
             self.price_paid_base = base_amount
             self.price_paid_rate = rate
         if can_proceed(self.mark_paid):

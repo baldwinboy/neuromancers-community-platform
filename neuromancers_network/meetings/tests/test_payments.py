@@ -303,7 +303,12 @@ class TestConnectedWebhooks:
         booking.save(update_fields=["stripe_checkout_session_id"])
         event = self._event(
             "checkout.session.completed",
-            {"id": "cs_paid", "payment_intent": None, "amount_total": 2000},
+            {
+                "id": "cs_paid",
+                "payment_intent": None,
+                "amount_total": 2000,
+                "payment_status": "paid",
+            },
         )
 
         from neuromancers_network.meetings.signals import (  # noqa: PLC0415
@@ -318,12 +323,36 @@ class TestConnectedWebhooks:
         booking.refresh_from_db()
         assert booking.status == BookingStatus.PAID
 
+    def test_unpaid_checkout_waits_for_async_success(self):
+        configure_stripe()
+        booking = make_booking()
+        booking.stripe_checkout_session_id = "cs_delayed"
+        booking.save(update_fields=["stripe_checkout_session_id"])
+        event = self._event(
+            "checkout.session.completed",
+            {
+                "id": "cs_delayed",
+                "payment_intent": "pi_delayed",
+                "amount_total": 2000,
+                "payment_status": "unpaid",
+            },
+        )
+
+        from neuromancers_network.meetings.signals import (  # noqa: PLC0415
+            handle_checkout_session_completed,
+        )
+
+        handle_checkout_session_completed(sender=None, event=event)
+
+        booking.refresh_from_db()
+        assert booking.status == BookingStatus.PENDING
+
 
 class TestPerItemStripeAmounts:
     def _event(self, object_data, *, account=None):
         return SimpleNamespace(
             type="checkout.session.completed",
-            data={"object": object_data},
+            data={"object": {"payment_status": "paid", **object_data}},
             default_api_key="sk_test",
             djstripe_owner_account=account,
         )
@@ -530,6 +559,70 @@ class TestPerItemStripeAmounts:
         assert meeting_request.price_paid == Decimal("11.00")
         assert booking.status == BookingStatus.PAID
         assert booking.total_amount == Decimal("11.00")
+
+    def test_booking_stays_open_while_another_session_awaits_approval(self):
+        configure_stripe()
+        peer = make_connected_peer()
+        booking = create_booking(
+            meeting=create_meeting(peer=peer),
+            seeker=UserFactory(),
+            sessions=[
+                {"requested_duration_minutes": SESSION_DURATION},
+                {"requested_duration_minutes": SESSION_DURATION},
+            ],
+        )
+        paid, awaiting = list(booking.sessions.order_by("pk"))
+        awaiting.status = MeetingRequestStatus.PENDING_APPROVAL
+        awaiting.save(update_fields=["status"])
+        session_kwargs = self._session_kwargs([booking])
+        booking.stripe_checkout_session_id = "cs_partial"
+        booking.save(update_fields=["stripe_checkout_session_id"])
+        event = self._event(
+            {
+                "id": "cs_partial",
+                "payment_intent": "pi_partial",
+                "amount_total": 1100,
+                "metadata": session_kwargs["metadata"],
+            },
+        )
+
+        self._dispatch(event, self._line_items(1100))
+
+        paid.refresh_from_db()
+        booking.refresh_from_db()
+        assert paid.status == MeetingRequestStatus.PAID
+        assert booking.status == BookingStatus.PENDING
+
+    def test_line_item_failure_leaves_the_request_unpaid(self):
+        from neuromancers_network.meetings.signals import CheckoutReconciliationError  # noqa: PLC0415
+
+        configure_stripe()
+        peer = make_connected_peer()
+        booking = create_booking(
+            meeting=create_meeting(peer=peer),
+            seeker=UserFactory(),
+            sessions=[{"requested_duration_minutes": SESSION_DURATION}],
+        )
+        meeting_request = booking.sessions.get()
+        session_kwargs = self._session_kwargs([booking])
+        booking.stripe_checkout_session_id = "cs_fail"
+        booking.save(update_fields=["stripe_checkout_session_id"])
+        event = self._event(
+            {
+                "id": "cs_fail",
+                "payment_intent": "pi_fail",
+                "amount_total": 1100,
+                "metadata": session_kwargs["metadata"],
+            },
+        )
+
+        with pytest.raises(CheckoutReconciliationError):
+            self._dispatch(event, self._line_items())
+
+        meeting_request.refresh_from_db()
+        booking.refresh_from_db()
+        assert meeting_request.status != MeetingRequestStatus.PAID
+        assert booking.status != BookingStatus.PAID
 
 
 class TestMultiPeerCart:

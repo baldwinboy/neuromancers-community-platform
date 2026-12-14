@@ -2,9 +2,14 @@ import json
 import logging
 
 from django import forms
+from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.shortcuts import redirect
+from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import ngettext
 from wagtail import hooks
 from wagtail.admin.filters import WagtailFilterSet
 from wagtail.admin.panels import FieldPanel
@@ -325,11 +330,19 @@ class DeleteMeetingBulkAction(ConfirmBulkAction):
 
     @classmethod
     def execute_action(cls, objects, **kwargs):
+        from neuromancers_network.meetings.services import MeetingDeletionError  # noqa: PLC0415
+        from neuromancers_network.meetings.services import delete_meeting  # noqa: PLC0415
+
         deleted = 0
+        blocked = 0
         for meeting in objects:
-            meeting.delete()
+            try:
+                delete_meeting(meeting)
+            except MeetingDeletionError:
+                blocked += 1
+                continue
             deleted += 1
-        return deleted, 0
+        return deleted, blocked
 
 
 class ArchiveMeetingBulkAction(ConfirmBulkAction):
@@ -366,16 +379,33 @@ class ApproveRefundBulkAction(ConfirmBulkAction):
     @classmethod
     def execute_action(cls, objects, **kwargs):
         approved = 0
+        failed = 0
         for refund in objects:
             if refund.status == RefundStatus.PENDING:
                 try:
-                    refund.approve()
+                    with transaction.atomic():
+                        refund.approve()
+                        refund.save()
                 except Exception:
                     logger.exception("Failed to approve refund request %s", refund.pk)
+                    failed += 1
                     continue
-                refund.save()
                 approved += 1
-        return approved, 0
+        return approved, failed
+
+    def get_success_message(self, num_parent_objects, num_child_objects):
+        total = num_parent_objects + num_child_objects
+        if num_child_objects:
+            return ngettext(
+                "%(approved)d refund approved. %(failed)d failed; check the logs.",
+                "%(approved)d refunds approved. %(failed)d failed; check the logs.",
+                total,
+            ) % {"approved": num_parent_objects, "failed": num_child_objects}
+        return ngettext(
+            "%(approved)d refund approved",
+            "%(approved)d refunds approved",
+            total,
+        ) % {"approved": num_parent_objects}
 
 
 class RejectRefundBulkAction(ConfirmBulkAction):
@@ -449,6 +479,25 @@ class UnpublishReviewBulkAction(ConfirmBulkAction):
                 )
                 hidden += 1
         return hidden, 0
+
+
+@hooks.register("before_delete_snippet")
+def protect_meetings_with_financial_records(request, instances):
+    """Block the single-snippet delete view for meetings with history."""
+    from neuromancers_network.meetings.services import meeting_has_financial_records  # noqa: PLC0415
+
+    blocked = [
+        meeting
+        for meeting in instances
+        if isinstance(meeting, Meeting) and meeting_has_financial_records(meeting)
+    ]
+    if not blocked:
+        return None
+    messages.error(
+        request,
+        _("Meetings with bookings or refund history cannot be deleted. Archive them."),
+    )
+    return redirect(reverse("wagtailsnippets_meetings_meeting:list"))
 
 
 for action_class in [

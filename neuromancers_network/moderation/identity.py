@@ -3,12 +3,28 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 from datetime import timedelta
 
+from django.conf import settings
 from django.utils import timezone
 
 
 def _hash(value: str) -> str:
+    key = (getattr(settings, "SECRET_KEY", "") or "").encode("utf-8")
+    return hmac.new(
+        key,
+        value.strip().lower().encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _legacy_hash(value: str) -> str:
+    """The unkeyed digest written before the HMAC migration.
+
+    Existing cooldown rows must keep blocking re-registration until they
+    expire; new rows are always written with :func:`_hash`.
+    """
     return hashlib.sha256(value.strip().lower().encode("utf-8")).hexdigest()
 
 
@@ -57,9 +73,13 @@ def is_identity_blocked(
 
     query = Q()
     if email:
-        query |= Q(email_hash=email_hash(email))
+        query |= Q(email_hash=email_hash(email)) | Q(
+            email_hash=_legacy_hash(email),
+        )
     if username:
-        query |= Q(username_hash=username_hash(username))
+        query |= Q(username_hash=username_hash(username)) | Q(
+            username_hash=_legacy_hash(username),
+        )
     if not query:
         return False
     return DeletedIdentity.objects.filter(

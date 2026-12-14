@@ -13,6 +13,7 @@ from neuromancers_network.core.seeds.markdown import string_tuple
 DEFAULT_DIR = Path(__file__).parent
 
 LEGAL_FILES: dict[str, str] = {
+    "care-provider-agreement": "care-provider-agreement.md",
     "privacy-policy": "privacy-policy.md",
     "safeguarding": "safeguarding.md",
     "terms": "terms.md",

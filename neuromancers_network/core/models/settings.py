@@ -513,6 +513,32 @@ class ModerationSettings(BaseGenericSetting):
     class Meta:
         verbose_name = _("Moderation Settings")
 
+    def clean(self):
+        import re  # noqa: PLC0415
+
+        from django.core.exceptions import ValidationError  # noqa: PLC0415
+
+        super().clean()
+        if not self.username_blocklist_use_regex:
+            return
+        for line_number, entry in enumerate(
+            (self.username_blocklist or "").splitlines(),
+            start=1,
+        ):
+            if not entry.strip():
+                continue
+            try:
+                re.compile(entry.strip())
+            except re.error as exc:
+                raise ValidationError(
+                    {
+                        "username_blocklist": _(
+                            "Invalid regular expression on line %(line)s: %(error)s",
+                        )
+                        % {"line": line_number, "error": exc},
+                    },
+                ) from exc
+
 
 @register_setting(icon="mail")
 class NotificationSettings(BaseGenericSetting):

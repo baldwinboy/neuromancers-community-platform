@@ -30,12 +30,14 @@ def bookmarked_peers(request=None, page=None):
     user = getattr(request, "user", None)
     if user is None or not getattr(user, "is_authenticated", False):
         return PeerProfile.objects.none()
-    return (
-        PeerProfile.objects.filter(bookmarks__user=user)
+    queryset = (
+        PeerProfile.objects.filter(bookmarks__user=user, is_approved=True)
         .select_related("user")
         .prefetch_related("languages", "countries", "tags")  # type: ignore[misc]
+        .filter(eligible_peer_q(prefix="user__"))
         .distinct()
     )
+    return exclude_hidden(queryset, user, owner_field="user")
 
 
 def my_availability(request=None, page=None):

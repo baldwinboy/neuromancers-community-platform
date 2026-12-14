@@ -3,14 +3,18 @@ from unittest.mock import patch
 
 import pytest
 import stripe
+from django.core.cache import cache
+from django.test import RequestFactory
 from djstripe.enums import SubscriptionStatus
 
 from neuromancers_network.core.models import StripeSettings
 from neuromancers_network.payments.services import StripeBalanceError
 from neuromancers_network.payments.services import create_express_dashboard_link
+from neuromancers_network.payments.services import create_subscription_checkout
 from neuromancers_network.payments.services import disconnect_stripe_account
 from neuromancers_network.payments.services import ensure_payment_profile
 from neuromancers_network.payments.services import ensure_stripe_account
+from neuromancers_network.peers.models import PeerRequirementsSettings
 from neuromancers_network.users.tests.factories import AccountFactory
 from neuromancers_network.users.tests.factories import CustomerFactory
 from neuromancers_network.users.tests.factories import PaymentProfileFactory
@@ -45,6 +49,43 @@ def make_payment_profile(
             subscription__status=subscription_status,
         )
     return payment_profile
+
+
+class TestSubscriptionCheckout:
+    def test_second_checkout_is_refused_while_one_is_in_progress(self):
+        configure_stripe()
+        requirements = PeerRequirementsSettings.load()
+        requirements.peer_plan_price_ids = ["price_plan"]
+        requirements.save()
+        profile = PaymentProfileFactory()
+        request = RequestFactory().get("/subscribe/")
+        session = SimpleNamespace(
+            id="cs_subscription",
+            url="https://checkout.example/subscription",
+        )
+        lock_key = f"subscription.checkout:{profile.pk}"
+        cache.delete(lock_key)
+
+        with (
+            patch(
+                "neuromancers_network.payments.services.stripe.checkout.Session.create",
+                return_value=session,
+            ) as create_session,
+            patch(
+                "neuromancers_network.payments.services."
+                "StripeSession.sync_from_stripe_data",
+            ),
+        ):
+            url = create_subscription_checkout(profile, request)
+
+            with pytest.raises(ValueError, match="already in progress"):
+                create_subscription_checkout(profile, request)
+
+        cache.delete(lock_key)
+        assert url == session.url
+        assert create_session.call_args.kwargs["idempotency_key"].startswith(
+            f"subscription-checkout:{profile.pk}:",
+        )
 
 
 class TestEnsureStripeAccount:

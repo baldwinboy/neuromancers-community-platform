@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% load i18n wagtailcore_tags %}
+
+{% block title %}
+  {{ page.title }}
+{% endblock title %}
+{% block content_shell_class %}mx-auto w-full max-w-7xl px-4 py-8{% endblock content_shell_class %}
+{% block content %}
+  <div class="alert alert-success" role="status">{% trans "Thank you — your submission was received." %}</div>
+  {% for block in page.success_body %}
+    {% include_block block %}
+  {% endfor %}
+  {% for block in page.body %}
+    {% include_block block %}
+  {% endfor %}
+{% endblock content %}

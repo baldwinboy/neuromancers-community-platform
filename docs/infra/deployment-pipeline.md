@@ -317,10 +317,11 @@ copies before rendering, because stock Docker Compose rejects that key.
 | `cloudflared` | `cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254` | Production-only Cloudflare Tunnel connector; no published ports |
 
 `django-init` is a one-time Compose service with `exclude_from_hc: true`. It
-starts alongside `django`, not before it. The service exits 0 even when
-bootstrap fails so the stack remains available for inspection, but the
-deployment is not considered successful until Ansible polls `/api/ready` and
-observes `{"status": "ready"}`. The `django` health check is an HTTP request to
+starts alongside `django`, not before it. The service exits with the bootstrap
+status so a failed run is visible, and because it has no restart policy the
+stack remains available for inspection. The deployment is not considered
+successful until Ansible polls `/api/ready` and observes
+`{"status": "ready"}`. The `django` health check is an HTTP request to
 `/api/health`; readiness is a separate deployment gate.
 
 Docker Compose applications use the service-level `healthcheck` defined in
@@ -366,17 +367,10 @@ Init — `django-init`, command `/start-init`, one-shot:
 
 1. `manage.py bootstrap`, which runs:
    - `migrate` (non-interactive)
-   - `seed_themes`
-   - `seed_pages`
-   - `seed_error_pages`
-   - `seed_cookies`
-   - `seed_periodic_tasks`
-   - `ensure_superuser`
-   - `seed_help_guide --force`
-   - `seed_dashboard --force`
-   - `seed_email_templates --force`
-   - `validate_detail_pages(records=True)`
-2. Writes bootstrap state and exits.
+   - `seed_app` (all code-owned content, force-converged)
+   - `ensure_superuser --require`
+   - `validate_detail_pages(records=True)` (inside `seed_app`)
+2. Writes bootstrap state and exits with the bootstrap exit status.
 
 `django-init` is excluded from Coolify health. The web container becomes
 healthy as soon as Gunicorn answers `/api/health`; readiness is checked by the

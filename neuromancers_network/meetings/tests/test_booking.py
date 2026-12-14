@@ -9,6 +9,7 @@ from neuromancers_network.meetings.models import Booking
 from neuromancers_network.meetings.models import Meeting
 from neuromancers_network.meetings.models import MeetingRequest
 from neuromancers_network.meetings.models import MeetingRequestStatus
+from neuromancers_network.meetings.models import MeetingStatus
 from neuromancers_network.meetings.models import MeetingType
 from neuromancers_network.meetings.models import PricingType
 from neuromancers_network.meetings.services import create_booking
@@ -60,6 +61,13 @@ class TestCreateBooking:
         assert booking.support_seeker == seeker
         assert booking.currency == meeting.currency
         assert booking.access_needs == ACCESS_NEEDS
+
+    @pytest.mark.parametrize("status", [MeetingStatus.DRAFT, MeetingStatus.ARCHIVED])
+    def test_non_published_meeting_cannot_be_booked(self, status):
+        meeting = create_meeting(peer=make_peer(), status=status)
+
+        with pytest.raises(ValidationError, match="not open for bookings"):
+            create_booking(meeting=meeting, seeker=UserFactory())
 
     def test_ineligible_peer_cannot_be_booked(self):
         meeting = create_meeting(peer=make_peer(is_approved=False))
@@ -272,6 +280,7 @@ class TestBookingAvailability:
             price=5,
             approval_policy=ApprovalPolicy.PAY_AFTER_JOIN,
             currency="GBP",
+            status=MeetingStatus.PUBLISHED,
             scheduled_at=timezone.now() + timedelta(days=3),
             duration_minutes=60,
         )
@@ -475,6 +484,7 @@ class TestGroupCapacity:
             price=5,
             approval_policy=ApprovalPolicy.PAY_AFTER_JOIN,
             currency="GBP",
+            status=MeetingStatus.PUBLISHED,
             scheduled_at=timezone.now() + timedelta(days=3),
             duration_minutes=60,
             max_participants=max_participants,

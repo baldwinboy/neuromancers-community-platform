@@ -44,12 +44,11 @@ class TestRecordAudit:
         assert log.changes == {"is_active": [True, False]}
         assert log.reason == "requested"
 
-    def test_anonymous_actor_is_ignored(self):
-        log = record_audit(action="system.tick", actor=None)
+        anonymous = record_audit(action="system.tick", actor=None)
 
-        assert log.actor is None
-        assert log.user is None
-        assert log.ip_address is None
+        assert anonymous.actor is None
+        assert anonymous.user is None
+        assert anonymous.ip_address is None
 
     def test_update_is_blocked(self):
         log = record_audit(action="account.deactivate")

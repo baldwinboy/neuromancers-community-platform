@@ -103,6 +103,7 @@ def content_column(
                     "right": COLUMN_MARGIN_RIGHT,
                 },
                 "padding": {"all_padding": COLUMN_PADDING},
+                "spacing": {"all": "gap-4"},
             },
             "alignment": alignment or {},
             "audience": audience(audience_keys),

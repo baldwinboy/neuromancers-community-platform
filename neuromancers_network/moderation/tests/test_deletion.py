@@ -1,6 +1,7 @@
 import logging
 from datetime import timedelta
 from http import HTTPStatus
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -10,15 +11,25 @@ from djstripe.enums import SubscriptionStatus
 from neuromancers_network.core.models import CalendarConnection
 from neuromancers_network.core.models import StripeSettings
 from neuromancers_network.core.tests.calendar_factories import make_connection
+from neuromancers_network.meetings.models import Booking
+from neuromancers_network.meetings.models import BookingStatus
+from neuromancers_network.meetings.models import MeetingRequest
+from neuromancers_network.meetings.models import MeetingRequestStatus
+from neuromancers_network.meetings.models import Review
+from neuromancers_network.meetings.models import ReviewStatus
+from neuromancers_network.meetings.tests.factories import create_meeting
 from neuromancers_network.moderation.identity import is_identity_blocked
 from neuromancers_network.moderation.identity import sweep_deleted_identities
 from neuromancers_network.moderation.models import AccountDeletionRequest
 from neuromancers_network.moderation.models import DeletedIdentity
 from neuromancers_network.moderation.models import DeletionStatus
+from neuromancers_network.moderation.models import SupportMessage
+from neuromancers_network.moderation.models import SupportTicket
 from neuromancers_network.moderation.services import cancel_account_deletion
 from neuromancers_network.moderation.services import purge_account
 from neuromancers_network.moderation.services import purge_due_accounts
 from neuromancers_network.moderation.services import request_account_deletion
+from neuromancers_network.peers.tests.factories import make_peer
 from neuromancers_network.users.models import UserProfile
 from neuromancers_network.users.models.choices import StaffState
 from neuromancers_network.users.tests.factories import PaymentProfileFactory
@@ -99,12 +110,45 @@ class TestPurge:
         )
         request_account_deletion(user)
 
-        with patch(
-            "neuromancers_network.payments.services.stripe.Subscription.cancel",
-        ) as cancel:
+        with (
+            patch(
+                "neuromancers_network.payments.services.stripe.Subscription.retrieve",
+                return_value=SimpleNamespace(status="active"),
+            ),
+            patch(
+                "neuromancers_network.payments.services.stripe.Subscription.cancel",
+            ) as cancel,
+            patch("stripe.Customer.modify"),
+        ):
             purge_account(user)
 
         cancel.assert_called_once_with(peer_subscription.subscription_id)
+
+    def test_stripe_failure_leaves_the_deletion_pending(self):
+        user = UserFactory()
+        profile = PaymentProfileFactory(
+            user=user,
+            stripe_connect_account_id=None,
+        )
+        PeerSubscriptionFactory(
+            payment_profile=profile,
+            subscription__status=SubscriptionStatus.active,
+        )
+        request_account_deletion(user)
+
+        with (
+            patch(
+                "neuromancers_network.payments.services._cancel_active_subscription",
+                side_effect=RuntimeError("stripe unavailable"),
+            ),
+            pytest.raises(RuntimeError, match="stripe unavailable"),
+        ):
+            purge_account(user)
+
+        user.refresh_from_db()
+        deletion = AccountDeletionRequest.objects.get(user=user)
+        assert deletion.status == DeletionStatus.PENDING
+        assert user.username != f"deleted-{user.pk}"
 
     def test_keeps_row_for_financial_records(self):
         user = UserFactory()
@@ -113,6 +157,99 @@ class TestPurge:
         purge_account(user)
 
         assert type(user).objects.filter(pk=user_pk).exists()
+
+    def test_redacts_seeker_free_text_and_keeps_the_rows(self):
+        peer = make_peer()
+        user = UserFactory()
+        meeting = create_meeting(peer=peer)
+        request_row = MeetingRequest.objects.create(
+            meeting=meeting,
+            support_seeker=user,
+            status=MeetingRequestStatus.PAID,
+            seeker_terms="Private needs",
+            access_needs="Private access",
+        )
+        Review.objects.create(
+            meeting_request=request_row,
+            reviewer=user,
+            peer=peer,
+            rating=5,
+            comment="Private review",
+        )
+        booking = Booking.objects.create(
+            meeting=meeting,
+            support_seeker=user,
+            status=BookingStatus.PAID,
+            access_needs="Private booking access",
+        )
+        ticket = SupportTicket.objects.create(
+            reporter=user,
+            subject="Private subject",
+            message="Private message",
+            submitter_name="Private name",
+            submitter_email="private@example.com",
+        )
+        SupportMessage.objects.create(
+            ticket=ticket,
+            author=user,
+            body="Private thread message",
+        )
+        request_account_deletion(user)
+
+        purge_account(user)
+
+        request_row.refresh_from_db()
+        review = Review.objects.get(meeting_request=request_row)
+        booking.refresh_from_db()
+        ticket.refresh_from_db()
+        message = SupportMessage.objects.get(ticket=ticket)
+        assert request_row.seeker_terms == ""
+        assert request_row.access_needs == ""
+        assert review.comment == ""
+        assert booking.access_needs == ""
+        assert ticket.subject == ""
+        assert ticket.message == ""
+        assert ticket.submitter_name == ""
+        assert ticket.submitter_email == ""
+        assert message.body == ""
+        assert MeetingRequest.objects.filter(pk=request_row.pk).exists()
+        assert Booking.objects.filter(pk=booking.pk).exists()
+
+    def test_redacts_provider_content_and_hides_received_reviews(self):
+
+        provider = UserFactory()
+        PeerProfileFactory(user=provider)
+        seeker = UserFactory()
+        meeting = create_meeting(peer=provider)
+        meeting.description = "Private description"
+        meeting.terms = "Private terms"
+        meeting.save(validate=False)
+        request_row = MeetingRequest.objects.create(
+            meeting=meeting,
+            support_seeker=seeker,
+            status=MeetingRequestStatus.PAID,
+            peer_terms="Private peer terms",
+        )
+        Review.objects.create(
+            meeting_request=request_row,
+            reviewer=seeker,
+            peer=provider,
+            rating=4,
+            comment="Visible review",
+            status=ReviewStatus.PUBLISHED,
+        )
+        request_account_deletion(provider)
+
+        purge_account(provider)
+
+        meeting.refresh_from_db()
+        request_row.refresh_from_db()
+        review = Review.objects.get(meeting_request=request_row)
+        assert meeting.description == ""
+        assert meeting.terms == ""
+        assert request_row.peer_terms == ""
+        assert review.status == ReviewStatus.HIDDEN
+        assert Review.objects.filter(pk=review.pk).exists()
 
     def test_scrubs_residual_identity_and_privilege(self):
         moderator = UserFactory(staff_state=StaffState.ACTIVE)

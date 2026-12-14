@@ -24,8 +24,17 @@ BAN_ENFORCEMENT_CACHE_TTL = 60
 _MISSING = object()
 
 
-def _load_ip_enforcement_flag(request: HttpRequest | None) -> bool:
-    """Read the flag from the database, returning ``False`` on failure."""
+class _EnforcementState:
+    """Last successfully read IP-enforcement flag, shared across requests."""
+
+    value: bool | None = None
+
+
+_enforcement_state = _EnforcementState()
+
+
+def _load_ip_enforcement_flag(request: HttpRequest | None) -> bool | None:
+    """Read the flag from the database, or return ``None`` on failure."""
     from .models import BanSettings  # noqa: PLC0415
 
     try:
@@ -33,13 +42,19 @@ def _load_ip_enforcement_flag(request: HttpRequest | None) -> bool:
             BanSettings.load(request) if request is not None else BanSettings.load()
         )
     except DatabaseError:
-        logger.debug("Could not load BanSettings", exc_info=True)
-        return False
-    return bool(getattr(settings_obj, "ip_enforcement_enabled", False))
+        logger.warning("Could not load BanSettings", exc_info=True)
+        return None
+    value = bool(getattr(settings_obj, "ip_enforcement_enabled", False))
+    _enforcement_state.value = value
+    return value
 
 
 def ip_enforcement_enabled(request: HttpRequest | None = None) -> bool:
-    """Return the cached enforcement flag, falling back to the database."""
+    """Return the cached enforcement flag, falling back to the database.
+
+    A settings read failure never disables enforcement: the last value read is
+    reused, and with no known value the middleware fails closed.
+    """
     redis_errors: tuple[type[BaseException], ...] = (OSError,)
     try:
         import redis.exceptions  # noqa: PLC0415
@@ -54,9 +69,22 @@ def ip_enforcement_enabled(request: HttpRequest | None = None) -> bool:
         logger.warning("Ban enforcement cache read failed", exc_info=True)
         cached = _MISSING
     if cached is not _MISSING:
-        return bool(cached)
+        cached_value = bool(cached)
+        _enforcement_state.value = cached_value
+        return cached_value
 
     value = _load_ip_enforcement_flag(request)
+    if value is None:
+        last_known = _enforcement_state.value
+        if last_known is not None:
+            logger.warning(
+                "BanSettings unavailable; using last known enforcement=%s",
+                last_known,
+            )
+            return last_known
+        logger.warning("BanSettings unavailable; failing closed")
+        return True
+
     try:
         cache.set(BAN_ENFORCEMENT_CACHE_KEY, value, BAN_ENFORCEMENT_CACHE_TTL)
     except redis_errors:

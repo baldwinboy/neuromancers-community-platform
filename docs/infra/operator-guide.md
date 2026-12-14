@@ -101,6 +101,7 @@ Bitwarden must include at least:
 - `TS_OAUTH_CLIENT_SECRET`
 - `TAILSCALE_TAG`
 - `HETZNER_SSH_HOST`
+- `HETZNER_SSH_KNOWN_HOSTS` (pinned `known_hosts` line; see below)
 - `HETZNER_SSH_PRIVATE_KEY`
 - `HETZNER_SSH_USER`
 - `HETZNER_SSH_PUBLIC_KEY`
@@ -116,6 +117,13 @@ Bitwarden must include at least:
 `HETZNER_SSH_PUBLIC_KEY` is used during first-time host setup and when Coolify's
 host server is unreachable; it is not part of the deploy preflight key list in
 `deploy.yml`.
+
+`HETZNER_SSH_KNOWN_HOSTS` is the pinned host key used by Ansible. It must be the
+`known_hosts` line for the exact `HETZNER_SSH_HOST` value, for example the output
+of `ssh-keyscan -t ed25519 <host>`. Both `deploy.yml` and `backup.yml` write it
+to `~/.ssh/known_hosts` and leave host key checking enabled; a missing or stale
+line fails the run instead of silently trusting a new key. After an intentional
+host rebuild, update the secret from the new host's console.
 
 Coolify must receive:
 
@@ -241,8 +249,8 @@ Complete the following instance hardening once, in the Coolify UI:
 
 Production bootstrap runs in the one-shot `django-init` Compose service, not in
 the web container. Static assets are collected during the image build, so the
-`django` service starts Gunicorn directly; migrations, `ensure_superuser`, and
-the seed commands run concurrently in `django-init`. The init service is
+`django` service starts Gunicorn directly; migrations, `seed_app`, and
+`ensure_superuser --require` run concurrently in `django-init`. The init service is
 excluded from Coolify health.
 
 Consequences:
@@ -252,8 +260,9 @@ Consequences:
 - A deployment can finish while `django-init` is still running, but the deploy
   job does not report success until `/api/ready` returns `ready`.
 - A failed `django-init` records the failure in bootstrap state and logs it.
-  The one-shot service exits 0 so the stack remains available for inspection;
-  the Ansible readiness gate then fails the deployment.
+  The one-shot service exits non-zero so the failure is visible; because it has
+  no restart policy, the stack remains available for inspection and the Ansible
+  readiness gate fails the deployment.
 - Non-health traffic is gated with `503` until the full bootstrap completes, so
   users do not see partially migrated or partially seeded content.
 - Celery worker and beat wait for bootstrap completion before starting. They
@@ -362,14 +371,11 @@ not in the production web `/start`. Local development seeds remain in
 `compose/local/django/start`.
 
 Every production deploy runs `manage.py bootstrap`, which applies migrations
-and runs `seed_themes`, `seed_pages`, `seed_error_pages`, `seed_cookies`,
-`seed_periodic_tasks`, `seed_help_guide --force`, `seed_dashboard --force`,
-`seed_email_templates --force` and `validate_detail_pages`. `seed_help_guide`
-overwrites the seeded Admin Guide rows from `core/seeds/help/content.yaml`;
-`seed_dashboard` overwrites the seeded Dashboard body and account feed
-definitions; `seed_email_templates` overwrites the code-owned email snippets and
-templates. `seed_pages` is non-force and only creates missing pages, menus, and
-feeds. Admin edits to overwritten content are lost on deploy; author lasting
+and runs `seed_app` before `ensure_superuser --require`. `seed_app` converges
+the code-owned themes, pages, forms, feeds, menus, error pages, cookies, auth
+pages, help rows, Dashboard body and email templates, then validates detail
+pages. Admin edits to overwritten content are lost on deploy; author lasting
 changes in the YAML/code and merge via the normal review process. A failed init
-fails the deployment at the readiness gate; confirm the init logs before
-assuming content was refreshed.
+exits non-zero, records the failure in bootstrap state, and fails the
+deployment at the readiness gate; confirm the init logs before assuming content
+was refreshed.

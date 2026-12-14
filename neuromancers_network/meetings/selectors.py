@@ -9,6 +9,7 @@ from neuromancers_network.meetings.models import BookingStatus
 from neuromancers_network.meetings.models import Meeting
 from neuromancers_network.meetings.models import MeetingRequest
 from neuromancers_network.meetings.models import MeetingRequestStatus
+from neuromancers_network.meetings.models import MeetingStatus
 from neuromancers_network.meetings.models import RefundRequest
 from neuromancers_network.meetings.models import Review
 from neuromancers_network.meetings.models import ReviewStatus
@@ -16,6 +17,21 @@ from neuromancers_network.meetings.search import search_meetings
 from neuromancers_network.moderation.visibility import exclude_hidden
 from neuromancers_network.moderation.visibility import hidden_user_ids
 from neuromancers_network.peers.services import eligible_peer_q
+
+
+def editable_meetings(request=None, page=None):
+    """Meetings the signed-in member may edit through the edit form."""
+    user = getattr(request, "user", None)
+    if user is None or not getattr(user, "is_authenticated", False):
+        return Meeting.objects.none()
+    queryset = Meeting.objects.all()
+    if not (getattr(user, "is_moderator", False) or getattr(user, "is_staff", False)):
+        queryset = queryset.filter(peer=user)
+    return queryset.select_related("peer").prefetch_related(  # type: ignore[misc]
+        "languages",
+        "countries",
+        "tags",
+    )
 
 
 def _page_peer_user(page):
@@ -59,12 +75,17 @@ def bookmarked_meetings(request=None, page=None):
     user = _viewer(request)
     if user is None:
         return Meeting.objects.none()
-    return (
-        Meeting.objects.filter(bookmarks__user=user)
+    queryset = (
+        Meeting.objects.filter(
+            bookmarks__user=user,
+            status=MeetingStatus.PUBLISHED,
+        )
         .select_related("peer")
         .prefetch_related("languages", "countries", "tags")  # type: ignore[misc]
+        .filter(eligible_peer_q(prefix="peer__"))
         .distinct()
     )
+    return exclude_hidden(queryset, user, owner_field="peer")
 
 
 def published_reviews(request=None, page=None):
@@ -292,10 +313,23 @@ def unpaid_booking_queryset(user):
     """Return the pending bookings owned by *user*, or an empty queryset."""
     if user is None or not getattr(user, "is_authenticated", False):
         return Booking.objects.none()
-    return Booking.objects.filter(
-        support_seeker=user,
-        status=BookingStatus.PENDING,
-    ).select_related("meeting", "meeting__peer")
+    return (
+        Booking.objects.filter(
+            support_seeker=user,
+            status=BookingStatus.PENDING,
+        )
+        .filter(
+            Q(sessions__isnull=True)
+            | Q(
+                sessions__status__in=[
+                    MeetingRequestStatus.APPROVED,
+                    MeetingRequestStatus.PENDING_PAYMENT,
+                ],
+            ),
+        )
+        .select_related("meeting", "meeting__peer")
+        .distinct()
+    )
 
 
 def unpaid_bookings(request=None, page=None):

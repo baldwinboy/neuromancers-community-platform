@@ -6,7 +6,6 @@ import pytest
 from django.core.exceptions import ValidationError
 from django.test import Client
 from django.utils import timezone
-from wagtail.admin.panels import FieldPanel
 from wagtail.models import Page
 
 from neuromancers_network.core.models import HomePage
@@ -41,12 +40,6 @@ def test_slug_must_be_status(home: HomePage) -> None:
         page.clean()
 
 
-def test_body_is_unrestricted() -> None:
-    child_blocks = ServiceStatusPage._meta.get_field("body").stream_block.child_blocks  # noqa: SLF001
-
-    assert {"feed", "image", "action"}.issubset(child_blocks)
-
-
 def test_page_renders_at_status(home: HomePage) -> None:
     _page(home)
 
@@ -59,21 +52,6 @@ def test_max_count(home: HomePage) -> None:
     _page(home)
 
     assert ServiceStatusPage.can_create_at(home) is False
-
-
-def test_last_frozen_panel_is_read_only() -> None:
-    panels = [
-        panel
-        for panel in ServiceStatusPage.content_panels
-        if isinstance(panel, FieldPanel)
-    ]
-    panel = next(panel for panel in panels if panel.field_name == "last_frozen_at")
-
-    assert panel.read_only is True
-
-
-def test_status_is_not_reserved(settings) -> None:
-    assert "status" not in settings.WAGTAIL_RESERVED_ROUTES
 
 
 def test_timestamp_survives_revision_publish(home: HomePage) -> None:

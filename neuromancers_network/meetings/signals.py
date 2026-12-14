@@ -15,6 +15,14 @@ from neuromancers_network.payments.webhooks import sync_from_event
 logger = logging.getLogger(__name__)
 
 
+class CheckoutReconciliationError(RuntimeError):
+    """A paid checkout could not be reconciled to its local records.
+
+    Raising makes dj-stripe retry the event instead of acknowledging a payment
+    whose booking records were left unpaid or incomplete.
+    """
+
+
 def _participants_for_payment_intent(payment_intent_id):
     from neuromancers_network.meetings.models import Booking  # noqa: PLC0415
     from neuromancers_network.meetings.models import MeetingRequest  # noqa: PLC0415
@@ -143,6 +151,15 @@ def handle_checkout_session_completed(sender, event, **kwargs):
     if not session_id:
         logger.warning("Ignoring checkout.session.completed without session id")
         return
+    if session_data.get("payment_status") != "paid":
+        # Delayed payment methods complete before funds settle. The async
+        # success event performs the reconciliation once payment_status is paid.
+        logger.info(
+            "Checkout session %s is not paid yet (payment_status=%s); waiting",
+            session_id,
+            session_data.get("payment_status"),
+        )
+        return
 
     sync_from_event(StripeSession, session_data, event)
 
@@ -167,33 +184,9 @@ def handle_checkout_session_completed(sender, event, **kwargs):
     )
     fee_key = payment_intent_id or session_id
 
-    meeting_request = MeetingRequest.objects.filter(
-        stripe_checkout_session_id=session_id,
-    ).first()
-    if meeting_request is not None:
-        meeting_request.sync_payment_from_checkout(
-            session_id,
-            payment_intent_id,
-            amount_total,
-            currency_conversion=currency_conversion,
-        )
-        _record_item_ledger(
-            session_id=session_id,
-            ref=f"request:{meeting_request.pk}",
-            amount_minor=amount_total,
-            currency=currency,
-            occurred_at=occurred_at,
-            provider_object_id=payment_intent_id or "",
-            currency_conversion=currency_conversion,
-        )
-        _record_session_fee(
-            provider_key=fee_key,
-            fee_minor=fee_minor,
-            currency=currency,
-            occurred_at=occurred_at,
-        )
-        return
-
+    # Reconcile through the booking/line-item graph first. A retried multi-item
+    # event must not fall back to the first MeetingRequest that already carries
+    # the session id.
     booking = Booking.objects.filter(stripe_checkout_session_id=session_id).first()
     if booking is not None:
         refs = _line_item_refs(session_data)
@@ -234,6 +227,50 @@ def handle_checkout_session_completed(sender, event, **kwargs):
             currency=currency,
             occurred_at=occurred_at,
         )
+        return
+
+    meeting_request = MeetingRequest.objects.filter(
+        stripe_checkout_session_id=session_id,
+    ).first()
+    if meeting_request is not None:
+        meeting_request.sync_payment_from_checkout(
+            session_id,
+            payment_intent_id,
+            amount_total,
+            currency=currency,
+            currency_conversion=currency_conversion,
+        )
+        _record_item_ledger(
+            session_id=session_id,
+            ref=f"request:{meeting_request.pk}",
+            amount_minor=amount_total,
+            currency=currency,
+            occurred_at=occurred_at,
+            provider_object_id=payment_intent_id or "",
+            currency_conversion=currency_conversion,
+        )
+        _record_session_fee(
+            provider_key=fee_key,
+            fee_minor=fee_minor,
+            currency=currency,
+            occurred_at=occurred_at,
+        )
+
+
+@djstripe_receiver("checkout.session.async_payment_succeeded")
+def handle_checkout_session_async_succeeded(sender, event, **kwargs):
+    """Reconcile a delayed-notification payment once it actually succeeds."""
+    return handle_checkout_session_completed(sender, event, **kwargs)
+
+
+@djstripe_receiver("checkout.session.async_payment_failed")
+def handle_checkout_session_async_failed(sender, event, **kwargs):
+    """Record a delayed payment failure without marking the booking paid."""
+    data = event.data.get("object", {})
+    logger.warning(
+        "Checkout session %s failed asynchronously",
+        data.get("id"),
+    )
 
 
 def _line_item_refs(session_data) -> list[str]:
@@ -285,38 +322,27 @@ def _apply_line_item_amounts(
     payment_intent_id = session_data.get("payment_intent") or ""
     receipt_url = receipt_url_for(payment_intent_id) if payment_intent_id else ""
 
-    try:
-        items = _retrieve_line_items(session_id, event)
-    except Exception:
-        logger.exception(
-            "Could not retrieve line items for checkout session %s",
-            session_id,
-        )
-        return
+    items = _retrieve_line_items(session_id, event)
 
     if len(items) != len(refs):
-        logger.error(
-            "Line item/ref mismatch for checkout session %s: %d items, %d refs",
-            session_id,
-            len(items),
-            len(refs),
+        message = (
+            f"Line item/ref mismatch for checkout session {session_id}: "
+            f"{len(items)} items, {len(refs)} refs"
         )
-        return
+        raise CheckoutReconciliationError(message)
 
     affected_bookings: set[int] = set()
     for ref, item in zip(refs, items, strict=True):
         amount_total = item.amount_total
         if amount_total is None:
-            logger.error(
-                "Line item %s for checkout session %s has no amount",
-                item.id,
-                session_id,
+            message = (
+                f"Line item {item.id} for checkout session {session_id} has no amount"
             )
-            continue
+            raise CheckoutReconciliationError(message)
         kind, _, raw_pk = ref.partition(":")
         if not raw_pk.isdigit():
-            logger.error("Invalid line item ref %r for session %s", ref, session_id)
-            continue
+            message = f"Invalid line item ref {ref!r} for session {session_id}"
+            raise CheckoutReconciliationError(message)
         pk = int(raw_pk)
         amount = Decimal(amount_total) / 100
         if kind == "request":
@@ -326,6 +352,9 @@ def _apply_line_item_amounts(
                 payment_intent_id,
                 amount,
                 receipt_url,
+                currency=getattr(item, "currency", None)
+                or session_data.get("currency"),
+                currency_conversion=currency_conversion,
             )
             if booking_id is not None:
                 affected_bookings.add(booking_id)
@@ -338,14 +367,15 @@ def _apply_line_item_amounts(
                 receipt_url,
             )
         else:
-            logger.error("Unknown line item ref %r for session %s", ref, session_id)
+            message = f"Unknown line item ref {ref!r} for session {session_id}"
+            raise CheckoutReconciliationError(message)
         _record_item_ledger(
             session_id=session_id,
             ref=ref,
             amount_minor=amount_total,
             currency=getattr(item, "currency", None) or session_data.get("currency"),
             occurred_at=occurred_at,
-            provider_object_id=getattr(item, "id", ""),
+            provider_object_id=payment_intent_id or getattr(item, "id", ""),
             currency_conversion=currency_conversion,
         )
 
@@ -353,29 +383,49 @@ def _apply_line_item_amounts(
         _finalize_booking(booking_id, session_id, payment_intent_id, receipt_url)
 
 
-def _apply_request_payment(
+def _apply_request_payment(  # noqa: PLR0913
     pk,
     session_id,
     payment_intent_id,
     amount,
     receipt_url,
+    *,
+    currency=None,
+    currency_conversion=None,
 ) -> int | None:
+    from neuromancers_network.core.currency import base_conversion  # noqa: PLC0415
     from neuromancers_network.meetings.models import MeetingRequest  # noqa: PLC0415
+    from neuromancers_network.meetings.models import MeetingRequestStatus  # noqa: PLC0415
 
     meeting_request = MeetingRequest.objects.filter(pk=pk).first()
     if meeting_request is None:
-        logger.error(
-            "Checkout session %s references missing request %s",
+        message = f"Checkout session {session_id} references missing request {pk}"
+        raise CheckoutReconciliationError(message)
+    if meeting_request.status in {
+        MeetingRequestStatus.CANCELLED,
+        MeetingRequestStatus.REJECTED,
+    }:
+        logger.warning(
+            "Paid checkout %s arrived for %s request %s",
             session_id,
-            pk,
+            meeting_request.status,
+            meeting_request.pk,
         )
-        return None
     meeting_request.stripe_checkout_session_id = session_id
     if payment_intent_id:
         meeting_request.stripe_payment_intent_id = payment_intent_id
     if receipt_url:
         meeting_request.receipt_url = receipt_url
     meeting_request.price_paid = amount
+    paid_currency = (currency or meeting_request.meeting.currency).upper()
+    _base_currency, base_amount, rate = base_conversion(
+        amount,
+        paid_currency,
+        stripe_conversion=currency_conversion,
+    )
+    meeting_request.price_paid_currency = paid_currency
+    meeting_request.price_paid_base = base_amount
+    meeting_request.price_paid_rate = rate
     if can_proceed(meeting_request.mark_paid):
         meeting_request.mark_paid()
     meeting_request.save(
@@ -386,6 +436,9 @@ def _apply_request_payment(
             "stripe_payment_intent_id",
             "receipt_url",
             "price_paid",
+            "price_paid_currency",
+            "price_paid_base",
+            "price_paid_rate",
             "updated_at",
         ],
     )
@@ -400,15 +453,21 @@ def _finalize_booking(
 ) -> None:
     """Mark the parent booking paid and total it from its request amounts."""
     from neuromancers_network.meetings.models import Booking  # noqa: PLC0415
+    from neuromancers_network.meetings.models import BookingStatus  # noqa: PLC0415
+    from neuromancers_network.meetings.models import MeetingRequestStatus  # noqa: PLC0415
 
     booking = Booking.objects.filter(pk=booking_id).first()
     if booking is None:
-        logger.error(
-            "Checkout session %s references missing booking %s",
-            session_id,
-            booking_id,
+        message = (
+            f"Checkout session {session_id} references missing booking {booking_id}"
         )
-        return
+        raise CheckoutReconciliationError(message)
+    if booking.status == BookingStatus.CANCELLED:
+        logger.warning(
+            "Paid checkout %s arrived for cancelled booking %s",
+            session_id,
+            booking.pk,
+        )
     booking.stripe_checkout_session_id = session_id
     if payment_intent_id:
         booking.stripe_payment_intent_id = payment_intent_id
@@ -419,7 +478,18 @@ def _finalize_booking(
     )
     if total:
         booking.total_amount = total
-    if can_proceed(booking.mark_paid):
+    # A cart can pay only the sessions approved at checkout time. Leave the
+    # booking open while another session is still awaiting approval or
+    # payment, otherwise that session could never be charged.
+    awaiting = booking.sessions.exclude(
+        status__in=[
+            MeetingRequestStatus.PAID,
+            MeetingRequestStatus.CANCELLED,
+            MeetingRequestStatus.REJECTED,
+            MeetingRequestStatus.COMPLETED,
+        ],
+    ).exists()
+    if total and not awaiting and can_proceed(booking.mark_paid):
         booking.mark_paid()
     booking.save(
         update_fields=[
@@ -444,12 +514,8 @@ def _apply_booking_payment(
 
     booking = Booking.objects.filter(pk=pk).first()
     if booking is None:
-        logger.error(
-            "Checkout session %s references missing booking %s",
-            session_id,
-            pk,
-        )
-        return
+        message = f"Checkout session {session_id} references missing booking {pk}"
+        raise CheckoutReconciliationError(message)
     booking.stripe_checkout_session_id = session_id
     if payment_intent_id:
         booking.stripe_payment_intent_id = payment_intent_id

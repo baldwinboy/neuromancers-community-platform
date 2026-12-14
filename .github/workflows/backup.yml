@@ -37,6 +37,7 @@ jobs:
         run: |
           REQUIRED_SECRETS=(
             "HETZNER_SSH_HOST"
+            "HETZNER_SSH_KNOWN_HOSTS"
             "HETZNER_SSH_PRIVATE_KEY"
             "HETZNER_SSH_USER"
             "TS_OAUTH_CLIENT_ID"
@@ -54,7 +55,7 @@ jobs:
               continue
             fi
 
-            if [[ "$key" == "HETZNER_SSH_PRIVATE_KEY" ]]; then
+            if [[ "$key" == "HETZNER_SSH_PRIVATE_KEY" || "$key" == "HETZNER_SSH_KNOWN_HOSTS" ]]; then
               while IFS= read -r line; do
                 echo "::add-mask::$line"
               done <<< "$value"
@@ -80,6 +81,19 @@ jobs:
           oauth-client-id: ${{ steps.inject-secrets.outputs.TS_OAUTH_CLIENT_ID }}
           oauth-secret: ${{ steps.inject-secrets.outputs.TS_OAUTH_CLIENT_SECRET }}
           tags: ${{ steps.inject-secrets.outputs.TAILSCALE_TAG }}
+      - name: Pin the host SSH key
+        env:
+          HETZNER_SSH_KNOWN_HOSTS: ${{ steps.inject-secrets.outputs.HETZNER_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$HETZNER_SSH_KNOWN_HOSTS" ]]; then
+            echo "::error::HETZNER_SSH_KNOWN_HOSTS must contain the pinned known_hosts line"
+            exit 1
+          fi
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$HETZNER_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
       - name: Create SSH key file for Ansible
         env:
           HETZNER_SSH_PRIVATE_KEY: ${{ steps.inject-secrets.outputs.HETZNER_SSH_PRIVATE_KEY }}
@@ -90,8 +104,6 @@ jobs:
         run: ansible-galaxy collection install -r infra/galaxy/requirements.yml --force
       - name: Play Ansible Playbook
         shell: bash
-        env:
-          ANSIBLE_HOST_KEY_CHECKING: "false"
         run: |
           EXTRA="bws_access_token=$BWS_ACCESS_TOKEN"
 

@@ -278,7 +278,7 @@ PAGE_FEEDS: tuple[FeedSpec, ...] = (
         header="{{ my_bookings.meeting.title }}",
         text="{{ my_bookings.status }} — {{ my_bookings.total_amount }} "
         "{{ my_bookings.currency }}",
-        url="{{ my_bookings.url }}",
+        url="/my-bookings/",
         receipt=True,
         layout=LIST,
         max_lines=None,
@@ -320,7 +320,7 @@ PAGE_FEEDS: tuple[FeedSpec, ...] = (
         header="{{ host_bookings.meeting.title }}",
         text="{{ host_bookings.status }} — {{ host_bookings.total_amount }} "
         "{{ host_bookings.currency }}",
-        url="{{ host_bookings.url }}",
+        url="/provider-bookings/",
         layout=LIST,
         max_lines=None,
     ),
@@ -330,7 +330,7 @@ PAGE_FEEDS: tuple[FeedSpec, ...] = (
         title="My Refunds",
         header="{{ my_refunds.reason }}",
         text="{{ my_refunds.status }}",
-        url="{{ my_refunds.url }}",
+        url="/my-bookings/",
         layout=LIST,
         max_lines=None,
     ),
@@ -425,7 +425,7 @@ PAGE_FEEDS: tuple[FeedSpec, ...] = (
         title="Host Requests",
         header="{{ host_request.status }}",
         text="{{ host_request.requested_start_time }}",
-        url="",
+        url="/provider-bookings/",
         actions=(
             ("bookings.approve", "Approve", "{{ host_request.pk }}"),
             ("bookings.reject", "Reject", "{{ host_request.pk }}"),
@@ -439,7 +439,7 @@ PAGE_FEEDS: tuple[FeedSpec, ...] = (
         title="Host Refunds",
         header="{{ host_refund.reason }}",
         text="{{ host_refund.status }}",
-        url="",
+        url="/provider-bookings/",
         layout=LIST,
         max_lines=None,
     ),
@@ -538,6 +538,7 @@ def seed_page_feeds(*, force: bool = False) -> None:
             if spec.filters or spec.name in RECONCILED_FEED_NAMES:
                 feed.filters = stream_data(list(spec.filters))
             feed.save()
+    Feed.objects.filter(name__in=RETIRED_FEED_NAMES).delete()
 
 
 def spec_values(spec: FeedSpec | AccountFeedSpec) -> dict[str, Any]:

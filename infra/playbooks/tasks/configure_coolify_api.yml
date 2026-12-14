@@ -12,6 +12,7 @@
     coolify_api_token: "{{ coolify_admin_token | default(lookup('ansible.builtin.env', 'COOLIFY_ADMIN_TOKEN', default=undef())) }}"
   when: coolify_health.status == 200
   failed_when: coolify_api_token is undefined
+  no_log: true
 
 # Get the Coolify host server as JSON
 - name: List Coolify servers
@@ -23,6 +24,7 @@
     status_code: 200
     return_content: true
   register: coolify_server_list
+  no_log: true
 
 - name: Get Coolify host server object
   ansible.builtin.set_fact:
@@ -111,6 +113,7 @@
     regenerate: full_idempotence
   register: coolify_ssh_key
   when: coolify_server != ''
+  no_log: true
 
 - name: Authorize SSH public key for root login
   ansible.posix.authorized_key:
@@ -124,6 +127,7 @@
     src: "{{ coolify_ssh_key.filename }}"
   register: coolify_private_key
   when: coolify_server != ''
+  no_log: true
 
 - name: List Coolify private keys
   ansible.builtin.uri:
@@ -135,6 +139,7 @@
     return_content: true
   register: coolify_key_list
   when: coolify_server != ''
+  no_log: true
 
 - name: Find the existing Coolify host key
   ansible.builtin.set_fact:
@@ -161,6 +166,7 @@
   when:
     - coolify_server != ''
     - coolify_existing_key != ''
+  no_log: true
 
 - name: Create Coolify host private key
   ansible.builtin.uri:
@@ -179,6 +185,7 @@
   when:
     - coolify_server != ''
     - coolify_existing_key == ''
+  no_log: true
 
 - name: Set Coolify host private key UUID
   ansible.builtin.set_fact:

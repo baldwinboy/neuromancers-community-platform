@@ -205,9 +205,10 @@ Seeding and migration notes
   changes are retained unless ``seed_pages --force`` is used.
 * The main menu is code-owned and rebuilt on every ``seed_pages`` run.
 * Deployment runs ``manage.py bootstrap``, which applies migrations and runs
-  ``seed_pages``, ``seed_dashboard --force``, ``seed_email_templates --force``
-  and the other code-owned seeds. The email seed refreshes the reusable email
-  header/footer snippets and every seeded template.
+  ``seed_app`` (including ``seed_pages``, ``seed_dashboard --force``,
+  ``seed_email_templates --force`` and the other code-owned seeds). The email
+  seed refreshes the reusable email header/footer snippets and every seeded
+  template.
 * The preference migration copies legacy opt-outs to both channels off.
   Rollback can only rebuild entries where both channels are false; website-only
   and email-only choices are lost.

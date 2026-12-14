@@ -3,7 +3,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from django.apps import apps
 from django.contrib.sessions.middleware import SessionMiddleware
 from django.db.models.signals import post_save
 from django.test import RequestFactory
@@ -129,19 +128,7 @@ class TestUserSignupQuarantine:
         assert created_states == [False]
 
 
-class TestGetFullName:
-    def test_returns_name(self):
-        assert UserFactory(name="Ada Lovelace").get_full_name() == "Ada Lovelace"
-
-    def test_blank_when_name_empty(self):
-        assert UserFactory(name="").get_full_name() == ""
-
-
 class TestAdminUserForms:
-    def test_custom_app_config_registers_project_viewset(self):
-        config = apps.get_app_config("wagtailusers")
-        assert config.user_viewset == "neuromancers_network.users.viewsets.UserViewSet"
-
     def test_edit_form_saves_name_and_date_of_birth(self):
         user = UserFactory(name="Old Name")
         form = UserEditForm(

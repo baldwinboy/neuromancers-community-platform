@@ -16,12 +16,6 @@ pytestmark = pytest.mark.django_db
 
 #: Shell pages legitimately have no body (SEED-6).
 EMPTY_BODY_SLUGS = {
-    "care-provider-agreement",
-    # Form pages whose editorial content is the rendered page title + form.
-    "create-session",
-    "edit-session",
-    "request-refund",
-    "write-review",
     # Search results are rendered by the page template, not the body.
     "search",
 }
