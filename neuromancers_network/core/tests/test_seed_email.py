@@ -65,6 +65,18 @@ def _render_context(user):
     return context
 
 
+def test_seeding_removes_stale_keyed_templates(seeded):
+    stale = EmailTemplate.objects.create(name="Retired", template_key="retired_event")
+    admin_owned = EmailTemplate.objects.create(name="Admin copy", template_key="")
+    admin_unkeyed = EmailTemplate.objects.create(name="Admin unkeyed")
+
+    seed_email_templates(force=True)
+
+    assert not EmailTemplate.objects.filter(pk=stale.pk).exists()
+    assert EmailTemplate.objects.filter(pk=admin_owned.pk).exists()
+    assert EmailTemplate.objects.filter(pk=admin_unkeyed.pk).exists()
+
+
 def test_every_seeded_template_uses_reusables_and_renders(seeded):
     theme = DaisyUITheme.objects.get(name="neuromancers")
     templates = EmailTemplate.objects.filter(template_key__in=_expected_keys())

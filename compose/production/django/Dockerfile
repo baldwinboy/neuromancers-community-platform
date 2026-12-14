@@ -126,6 +126,10 @@ LABEL org.opencontainers.image.revision=${GIT_COMMIT_SHA}
 
 ENV PATH="${APP_HOME}/.venv/bin:$PATH"
 
+# Management commands (bootstrap, Celery, checks) must never fall back to the
+# developer settings, which import dev-only packages absent from this image.
+ENV DJANGO_SETTINGS_MODULE=config.settings.production
+
 EXPOSE 5000
 
 USER django

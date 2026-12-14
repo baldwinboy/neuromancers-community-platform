@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 
-from django.db import DatabaseError
+from django.core.cache import cache
 from django.db.models.signals import post_delete
 from django.db.models.signals import post_save
 from django.utils import timezone
@@ -33,11 +33,13 @@ SUBSCRIPTION_EVENTS = [
 
 
 def _peer_plan_price_ids() -> set[str]:
-    try:
-        settings_obj = PeerRequirementsSettings.load()
-    except DatabaseError:
-        logger.debug("PeerRequirementsSettings unavailable", exc_info=True)
-        return set()
+    """Return the configured peer-plan price ids.
+
+    A settings read failure must fail the Stripe event so dj-stripe retries it.
+    Returning an empty set would look like "this is not a peer plan" and would
+    delete the member's :class:`PeerSubscription`.
+    """
+    settings_obj = PeerRequirementsSettings.load()
     return set(settings_obj.peer_plan_price_ids or [])
 
 
@@ -59,7 +61,7 @@ def _subscription_price_ids(data: dict) -> set[str]:
 
 
 @djstripe_receiver(SUBSCRIPTION_EVENTS)
-def sync_peer_subscription(sender, event, **kwargs):
+def sync_peer_subscription(sender, event, **kwargs):  # noqa: C901, PLR0911
     """Create/update/remove a ``PeerSubscription`` from a Stripe event."""
     data = event.data.get("object", {})
     subscription_id = data.get("id")
@@ -85,10 +87,25 @@ def sync_peer_subscription(sender, event, **kwargs):
 
     status = data.get("status")
     removed = event.type == "customer.subscription.deleted" or status == "canceled"
-    is_peer_plan = bool(_subscription_price_ids(data) & _peer_plan_price_ids())
-
-    if removed or not is_peer_plan:
+    if removed:
+        # A deleted subscription is gone regardless of the configured plan
+        # prices; the local row must not outlive it.
         _remove_peer_subscription(existing, payment_profile)
+        cache.delete(f"subscription.checkout:{payment_profile.pk}")
+        return
+
+    configured_price_ids = _peer_plan_price_ids()
+    if not configured_price_ids:
+        logger.error(
+            "Peer plan price IDs are not configured; leaving subscription %s untouched",
+            subscription_id,
+        )
+        return
+    is_peer_plan = bool(_subscription_price_ids(data) & configured_price_ids)
+
+    if not is_peer_plan:
+        _remove_peer_subscription(existing, payment_profile)
+        cache.delete(f"subscription.checkout:{payment_profile.pk}")
         return
 
     if status in {SubscriptionStatus.past_due, SubscriptionStatus.unpaid}:
@@ -106,6 +123,7 @@ def sync_peer_subscription(sender, event, **kwargs):
             subscription=stripe_subscription,
             paused_at=now if paused else None,
         )
+        cache.delete(f"subscription.checkout:{payment_profile.pk}")
         return
 
     updates: list[str] = []
@@ -121,6 +139,7 @@ def sync_peer_subscription(sender, event, **kwargs):
         updates.append("paused_at")
     if updates:
         existing.save(update_fields=[*updates, "updated_at"])
+    cache.delete(f"subscription.checkout:{payment_profile.pk}")
 
 
 @djstripe_receiver(["invoice.payment_succeeded", "invoice.paid"])

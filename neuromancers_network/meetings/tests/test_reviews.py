@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 from django.test import RequestFactory
 
+from neuromancers_network.meetings.forms_pages import FormSubmissionError
 from neuromancers_network.meetings.forms_pages import ReviewFormPage
 from neuromancers_network.meetings.models import MeetingRequest
 from neuromancers_network.meetings.models import MeetingRequestStatus
@@ -104,17 +105,64 @@ class TestReviewApprovalFlow:
         profile.accepts_reviews = False
         profile.save(update_fields=["accepts_reviews"])
 
-        review = self._page(seeker).create_instance_from_submission(
-            SimpleNamespace(
-                cleaned_data={
-                    "meeting_request": request_row.pk,
-                    "rating": 5,
-                    "comment": "No thanks",
-                },
-            ),
-        )
+        with pytest.raises(FormSubmissionError, match="does not accept"):
+            self._page(seeker).create_instance_from_submission(
+                SimpleNamespace(
+                    cleaned_data={
+                        "meeting_request": request_row.pk,
+                        "rating": 5,
+                        "comment": "No thanks",
+                    },
+                ),
+            )
 
-        assert review is None
+        assert not Review.objects.filter(meeting_request=request_row).exists()
+
+    def test_duplicate_review_is_rejected(self):
+        request_row, _peer, seeker = _completed_request()
+        _review(request_row)
+        page = self._page(seeker)
+
+        with pytest.raises(FormSubmissionError, match="already reviewed"):
+            page.create_instance_from_submission(
+                SimpleNamespace(
+                    cleaned_data={
+                        "meeting_request": request_row.pk,
+                        "rating": 1,
+                        "comment": "Second",
+                    },
+                ),
+            )
+
+        assert Review.objects.filter(meeting_request=request_row).count() == 1
+
+    def test_non_numeric_request_id_is_rejected(self):
+        with pytest.raises(FormSubmissionError, match="completed session"):
+            self._page(UserFactory()).create_instance_from_submission(
+                SimpleNamespace(
+                    cleaned_data={
+                        "meeting_request": "not-a-pk",
+                        "rating": 5,
+                        "comment": "Broken",
+                    },
+                ),
+            )
+
+    def test_someone_elses_request_cannot_be_reviewed(self):
+        request_row, _peer, _seeker = _completed_request()
+
+        with pytest.raises(FormSubmissionError, match="completed session"):
+            self._page(UserFactory()).create_instance_from_submission(
+                SimpleNamespace(
+                    cleaned_data={
+                        "meeting_request": request_row.pk,
+                        "rating": 5,
+                        "comment": "Not mine",
+                    },
+                ),
+            )
+
+        assert not Review.objects.filter(meeting_request=request_row).exists()
 
 
 class TestReviewBulkActions:

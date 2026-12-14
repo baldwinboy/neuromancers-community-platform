@@ -118,9 +118,9 @@ Bootstrap is split by environment:
 
 | Context | Entry point | What runs |
 |---------|-------------|-----------|
-| Local development | `compose/local/django/start` | `migrate`, `ensure_superuser`, seeds, then `runserver_plus`. |
+| Local development | `compose/local/django/start` | `migrate`, `seed_app`, `ensure_superuser --require`, then `runserver_plus`. |
 | Production web | `compose/production/django/start` | Gunicorn; static assets were collected at image build. |
-| Production init | `compose/production/django/start-init` → `manage.py bootstrap` | `migrate`, `seed_themes`, `seed_pages`, `seed_error_pages`, `seed_cookies`, `seed_periodic_tasks`, `ensure_superuser`, `seed_help_guide --force`, `seed_dashboard --force`, `seed_email_templates --force`, `validate_detail_pages`. |
+| Production init | `compose/production/django/start-init` → `manage.py bootstrap` | `migrate`, `seed_app`, `ensure_superuser --require`, then the bootstrap state is marked complete. |
 
 The production image runs `collectstatic` and `compilemessages` in the build
 stage with `config.settings.build`, which needs no runtime secrets. The web
@@ -133,11 +133,12 @@ and fails the deploy when bootstrap does not complete. On a fresh database,
 run the init synchronously once before the first deployment (see
 [operator guide](../infra/operator-guide.md#fresh-database-exception)).
 
-`seed_help_guide --force` refreshes code-owned Admin Guide rows.
-`seed_dashboard --force` refreshes the seeded Dashboard body and
-account feed definitions. `seed_email_templates --force` refreshes the
-code-owned email header/footer snippets and every seeded template.
-`seed_pages` is non-force and only creates missing pages, menus, and feeds.
+`seed_app` is the single code-owned content pipeline for local startup,
+production bootstrap and `reset_content`. It converges themes, pages, forms,
+feeds, menus, error pages, cookies, auth pages, help rows, the Dashboard body
+and email templates to the committed values, and validates detail pages.
+Admin edits to those code-owned objects are overwritten; user-owned data is
+never touched. `seed_pages` remains available for targeted, non-force runs.
 `seed_themes`, `seed_error_pages`, `seed_cookies` and `seed_periodic_tasks`
 reconcile the remaining code-owned content, and `validate_detail_pages`
 checks the detail-page structure after seeding.

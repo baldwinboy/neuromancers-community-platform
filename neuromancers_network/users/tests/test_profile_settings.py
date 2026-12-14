@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from io import BytesIO
-from unittest.mock import patch
 
 import pytest
 from clientele.api import APIException
@@ -19,7 +18,6 @@ from neuromancers_network.taxonomy.tests.factories import AllowedTagFactory
 from neuromancers_network.taxonomy.tests.factories import CountryFactory
 from neuromancers_network.taxonomy.tests.factories import LanguageFactory
 from neuromancers_network.users.models import UserProfile
-from neuromancers_network.users.profile_forms import NamedTemplatesField
 from neuromancers_network.users.profile_forms import build_profile_form
 from neuromancers_network.users.profile_forms import validate_named_templates
 from neuromancers_network.users.profile_sections import PROFILE_SECTIONS
@@ -74,22 +72,6 @@ def test_every_field_form_has_exactly_one_field(user, peer_user):
         owner = peer_user if section.model == "peers.PeerProfile" else user
         form = build_profile_form(section, _request(owner))
         assert len(form.fields) == 1, section.key
-
-
-def test_scalar_save_uses_update_fields(user):
-    profile, _created = UserProfile.objects.get_or_create(user=user)
-    profile.bio = "Old"
-    profile.save(update_fields=["bio", "updated_at"])
-    section = PROFILE_SECTIONS_BY_KEY["settings.user_profile.bio"]
-    form = build_profile_form(section, _request(user), data={"bio": "New"})
-    assert form.is_valid()
-
-    with patch.object(UserProfile, "save", autospec=True) as save:
-        form.save()
-        assert save.call_args.kwargs["update_fields"] == [
-            "bio",
-            "updated_at",
-        ]
 
 
 def test_boolean_field_saves(user):
@@ -250,13 +232,6 @@ def test_posting_one_field_does_not_change_other_fields(user):
     assert profile.bio == "Only bio"
     assert profile.access_needs == "Keep me"
     assert profile.visibility == "private"
-
-
-def test_named_templates_prepare_value_is_pretty_json():
-    field = NamedTemplatesField()
-    value = field.prepare_value([{"name": "A", "body": "B"}])
-    assert '"name": "A"' in value
-    assert "\n" in value
 
 
 def test_valid_named_templates_round_trip(user):

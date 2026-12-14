@@ -6,6 +6,7 @@ import os
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
+from django.core.management.base import CommandError
 
 from neuromancers_network.users.services import sync_email_address
 from neuromancers_network.users.utils import normalize_email
@@ -19,7 +20,18 @@ class Command(BaseCommand):
         "superuser exists. Safe to run on every deployment."
     )
 
+    def add_arguments(self, parser) -> None:
+        parser.add_argument(
+            "--require",
+            action="store_true",
+            help=(
+                "Fail when no superuser exists and the credentials are not "
+                "configured. Use this for production bootstrap."
+            ),
+        )
+
     def handle(self, *args, **options):
+        require = bool(options.get("require", False))
         user_model = get_user_model()
         if user_model.objects.filter(is_superuser=True).exists():
             self.stdout.write("A superuser already exists; nothing to do.")
@@ -33,10 +45,13 @@ class Command(BaseCommand):
         )
         password = os.environ.get("DJANGO_SUPERUSER_PASSWORD", "")
         if not username or not password:
-            self.stdout.write(
+            message = (
                 "DJANGO_SUPERUSER_USERNAME and DJANGO_SUPERUSER_PASSWORD are "
-                "not set; skipping superuser creation.",
+                "not set and no superuser exists."
             )
+            if require:
+                raise CommandError(message)
+            self.stdout.write(f"{message} Skipping superuser creation.")
             return
 
         user, _ = user_model.objects.get_or_create(

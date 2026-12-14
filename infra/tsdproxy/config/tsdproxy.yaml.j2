@@ -2,9 +2,9 @@ defaultProxyProvider: default
 tailscale:
   providers:
     default:
-      tags: "__TAILSCALE_TAG__"
+      tags: "{{ tailscale_tag }}"
       services: true # Tailscale VIP Services: one shared node, per-proxy FQDN + cert
-      hostname: "__TS_STAGE__-services" # Name of the shared Tailscale machine
+      hostname: "{{ tailscale_stage }}-services" # Name of the shared Tailscale machine
       autoApproveDevices: true # Auto-approve device registration (OAuth only)
       autoProvisionAcl: true # Ensure tags exist in ACL tagOwners (needs policy:write)
       preventDuplicates: true # Remove stale offline duplicates before creating nodes

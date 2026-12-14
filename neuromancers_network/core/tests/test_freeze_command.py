@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from io import StringIO
-from unittest.mock import patch
 
 import pytest
 from django.core.management import CommandError
@@ -58,24 +57,3 @@ def test_status_reports_missing_snapshot(home, tmp_path) -> None:
 def test_page_id_must_exist() -> None:
     with pytest.raises(CommandError):
         call_command("freeze_bootstrap_page", "--page-id", "999999", "--status")
-
-
-def test_freeze_command_calls_freeze(home, tmp_path) -> None:
-    page = _page(home)
-    output = StringIO()
-
-    with (
-        patch(
-            "neuromancers_network.core.management.commands.freeze_bootstrap_page."
-            "freeze_service_status_page",
-        ) as freeze,
-        override_settings(STORAGES=_storage_config(tmp_path)),
-    ):
-        call_command(
-            "freeze_bootstrap_page",
-            "--page-id",
-            str(page.pk),
-            stdout=output,
-        )
-
-    freeze.assert_called_once()

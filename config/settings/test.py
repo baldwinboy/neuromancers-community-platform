@@ -48,3 +48,14 @@ BOOTSTRAP_FREEZE_ENABLED = False
 MEDIA_URL = "http://media.testserver/"
 # Your stuff...
 # ------------------------------------------------------------------------------
+
+# Demo data is a test/local tool; tests may still override this to False.
+DEMO_DATA_ENABLED = True
+
+# Tests should not execute background indexing tasks on every model/page save.
+# Search tests that assert automatic indexing opt into ImmediateBackend.
+TASKS = {
+    "default": {
+        "BACKEND": "django_tasks.backends.dummy.DummyBackend",
+    },
+}

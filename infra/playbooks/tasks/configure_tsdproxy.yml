@@ -1,8 +1,7 @@
-# Deploy tsdproxy configuration from the repo to the host.
+# Render tsdproxy configuration from the repo onto the host.
 #
-# Repo files use the .yml extension while tsdproxy expects /config/tsdproxy.yaml
-# (and the list filename declared in tsdproxy.yml is /config/critical.yaml), so
-# the copy's `dest` performs the .yml -> .yaml rename.
+# The templates are rendered directly to the filenames tsdproxy expects
+# (/config/tsdproxy.yaml and the list file /config/critical.yaml).
 ---
 - name: Ensure tsdproxy directories exist
   ansible.builtin.file:
@@ -14,33 +13,16 @@
     - /etc/tsdproxy/config
     - /etc/tsdproxy/data
 
-- name: Deploy tsdproxy config (repo .yml -> host .yaml)
-  ansible.builtin.copy:
-    src: ../../tsdproxy/config/tsdproxy.yml
+- name: Deploy tsdproxy config
+  ansible.builtin.template:
+    src: ../../tsdproxy/config/tsdproxy.yaml.j2
     dest: /etc/tsdproxy/config/tsdproxy.yaml
     mode: "0644"
   become: true
 
-- name: Deploy tsdproxy list config (repo .yml -> host .yaml)
-  ansible.builtin.copy:
-    src: ../../tsdproxy/config/critical.yml
+- name: Deploy tsdproxy list config
+  ansible.builtin.template:
+    src: ../../tsdproxy/config/critical.yaml.j2
     dest: /etc/tsdproxy/config/critical.yaml
     mode: "0644"
   become: true
-
-- name: Render tsdproxy placeholders
-  ansible.builtin.replace:
-    path: "{{ item.path }}"
-    regexp: "{{ item.regexp }}"
-    replace: "{{ item.replace }}"
-  become: true
-  loop:
-    - path: /etc/tsdproxy/config/tsdproxy.yaml
-      regexp: "__TAILSCALE_TAG__"
-      replace: "{{ tailscale_tag }}"
-    - path: /etc/tsdproxy/config/tsdproxy.yaml
-      regexp: "__TS_STAGE__"
-      replace: "{{ tailscale_stage }}"
-    - path: /etc/tsdproxy/config/critical.yaml
-      regexp: "__TS_STAGE__"
-      replace: "{{ tailscale_stage }}"

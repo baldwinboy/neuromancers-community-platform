@@ -1,13 +1,18 @@
+import hashlib
 from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
 from allauth.account.signals import email_changed
 from django.core.exceptions import ValidationError
+from django.db import DatabaseError
 from django.utils import timezone
 
 from neuromancers_network.core.models import AccountAuditLog
+from neuromancers_network.core.models import AccountSettings
 from neuromancers_network.inbox.models import NotificationEventLog
+from neuromancers_network.moderation.identity import is_identity_blocked
+from neuromancers_network.moderation.models import DeletedIdentity
 from neuromancers_network.users.cooldown import cooldown_remaining
 from neuromancers_network.users.cooldown import ensure_email_change_allowed
 from neuromancers_network.users.cooldown import ensure_username_change_allowed
@@ -35,6 +40,34 @@ class TestCooldownRemaining:
         old = timezone.now() - timedelta(days=40)
 
         assert cooldown_remaining(old, 30) is None
+
+
+class TestCooldownSettingsFailure:
+    def test_username_cooldown_fails_closed(self, monkeypatch):
+        def unavailable(cls):
+            message = "settings unavailable"
+            raise DatabaseError(message)
+
+        monkeypatch.setattr(AccountSettings, "load", classmethod(unavailable))
+        user = UserFactory(username_changed_at=timezone.now())
+
+        with pytest.raises(ValidationError) as exc:
+            ensure_username_change_allowed(user)
+
+        assert exc.value.code == "username_cooldown"
+
+
+class TestDeletedIdentityMatching:
+    def test_legacy_unkeyed_hash_still_blocks_re_registration(self):
+        email = "Legacy@Example.com"
+        DeletedIdentity.objects.create(
+            email_hash=hashlib.sha256(email.lower().encode()).hexdigest(),
+            username_hash=hashlib.sha256(b"legacyuser").hexdigest(),
+            purge_after=timezone.now() + timedelta(days=30),
+        )
+
+        assert is_identity_blocked(email=email) is True
+        assert is_identity_blocked(username="legacyuser") is True
 
 
 class TestEnsureUsernameChangeAllowed:

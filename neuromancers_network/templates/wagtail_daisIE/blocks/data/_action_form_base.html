@@ -18,7 +18,7 @@
     <input type="hidden" name="daisie_message_icon" value="{{ message_icon }}" />
     <input type="hidden" name="daisie_message_tags" value="{{ message_tags }}" />
     <input type="hidden" name="daisie_message_level" value="{{ message_level }}" />
-    {# daisIE 4.0 resolves preset action fields into form_fields; value.fields
+    {# daisIE 5.0 resolves preset action fields into form_fields; value.fields
        only contains editor-added overrides. #}
     {% if form_fields %}
       <div class="{{ fields_css }}">

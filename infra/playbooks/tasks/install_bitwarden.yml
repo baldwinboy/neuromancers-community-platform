@@ -1,40 +1,11 @@
-# Install or update the Bitwarden Secrets Manager CLI
+# Install or update the Bitwarden Secrets Manager CLI.
+#
+# The resolve/install logic lives in infra/scripts/install-bws.sh so the
+# Ansible playbooks and .github/actions/install-bws install the same release.
 ---
-- name: Read the installed Bitwarden CLI version
-  ansible.builtin.command: bws --version
-  register: bitwarden_installed
-  failed_when: false
-  changed_when: false
-
-# The sdk-sm repository publishes SDK releases with other prefixes
-# (for example python-v*), so select the newest bws-v* release explicitly.
-- name: Resolve the latest Bitwarden CLI release
-  ansible.builtin.shell: |
-    set -euo pipefail
-    curl -fsSL 'https://api.github.com/repos/bitwarden/sdk-sm/releases?per_page=30' \
-      | jq -r '[.[] | select(.tag_name | startswith("bws-v"))][0].tag_name // empty'
-  register: bitwarden_latest_tag
-  changed_when: false
-
-- name: Assert the latest Bitwarden CLI release resolved
-  ansible.builtin.assert:
-    that:
-      - (bitwarden_latest_tag.stdout | trim) is match('^bws-v[0-9]+\.[0-9]+\.[0-9]+$')
-    fail_msg: "Could not resolve the latest bws-v* release from bitwarden/sdk-sm."
-
-- name: Install Bitwarden CLI when missing or outdated
-  ansible.builtin.shell: |
-    set -euo pipefail
-    tag="$BWS_TAG"
-    version="${tag#bws-v}"
-    url="https://github.com/bitwarden/sdk-sm/releases/download/${tag}/bws-x86_64-unknown-linux-gnu-${version}.zip"
-    curl -fsSL -o /tmp/bws.zip "$url"
-    unzip -o /tmp/bws.zip -d /usr/local/bin
-    rm -f /tmp/bws.zip
-    chmod +x /usr/local/bin/bws
-  environment:
-    BWS_TAG: "{{ bitwarden_latest_tag.stdout | trim }}"
-  when: >-
-    bitwarden_installed.rc != 0
-    or (bitwarden_installed.stdout | trim) is not
-    search(bitwarden_latest_tag.stdout | trim | regex_escape)
+- name: Install or update the Bitwarden CLI
+  ansible.builtin.script:
+    cmd: "{{ playbook_dir }}/../scripts/install-bws.sh"
+    executable: /bin/bash
+  register: bitwarden_install
+  changed_when: "'BWS_STATUS=changed' in bitwarden_install.stdout"

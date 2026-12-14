@@ -19,6 +19,7 @@ from neuromancers_network.core.views.calendar import OAuthCallbackView
 from neuromancers_network.core.views.calendar import OAuthConnectView
 from neuromancers_network.core.views.consent import accept_consent
 from neuromancers_network.core.views.consent import reset_consent
+from neuromancers_network.core.views.csp import csp_report
 from neuromancers_network.core.views.newsletter import unsubscribe
 from neuromancers_network.core.views.provider_webhooks import daily_webhook
 from neuromancers_network.core.views.provider_webhooks import whereby_webhook
@@ -44,6 +45,7 @@ urlpatterns = [
     path("webhooks/whereby/", whereby_webhook, name="whereby_webhook"),
     path("consent/accept/", accept_consent, name="consent_accept"),
     path("consent/reset/", reset_consent, name="consent_reset"),
+    path("csp-report/", csp_report, name="csp_report"),
     path("webhooks/daily/", daily_webhook, name="daily_webhook"),
     # Signed account-deletion cancellation link
     path(
@@ -159,11 +161,6 @@ urlpatterns = [
         RedirectView.as_view(url="/dashboard/", permanent=True),
         name="settings_redirect",
     ),
-    path(
-        "signup/",
-        RedirectView.as_view(pattern_name="account_signup", permanent=False),
-        name="signup_shortcut",
-    ),
     # htmx fragments for meeting form pages (duration-tier repeater)
     path("meetings/", include("neuromancers_network.meetings.urls")),
     # Media
@@ -174,7 +171,7 @@ urlpatterns = [
         RevokeAllSessionsView.as_view(),
         name="usersessions_revoke_all",
     ),
-    path("account/sessions", include("allauth.usersessions.urls")),
+    path("account/sessions/", include("allauth.usersessions.urls")),
     path("", include("allauth.account.urls")),
     # Member support tickets
     path("support/", SupportTicketListView.as_view(), name="support_ticket_list"),

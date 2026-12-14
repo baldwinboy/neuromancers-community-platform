@@ -12,6 +12,7 @@ import io
 import logging
 import zipfile
 from datetime import timedelta
+from typing import TYPE_CHECKING
 
 from django.core import signing
 from django.core.files.base import ContentFile
@@ -23,6 +24,10 @@ from neuromancers_network.inbox.events import emit
 
 from .models import DataExportRequest
 from .models import ExportStatus
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +77,7 @@ BOOKING_FIELDS = [
     "created_at",
 ]
 REVIEW_FIELDS = ["id", "meeting_request_id", "rating", "comment", "created_at"]
+SUPPORT_FIELDS = ["id", "kind", "subject", "status", "created_at"]
 NOTIFICATION_FIELDS = ["id", "event_type", "title", "created_at"]
 CALENDAR_CONNECTION_FIELDS = [
     "id",
@@ -91,12 +97,37 @@ CALENDAR_CONFLICT_FIELDS = [
     "created_at",
 ]
 
-#: ``(filename, related manager, fields)`` for the multi-row CSV tables.
-RELATED_TABLES = [
+
+def _requests_involving(user):
+    """Requests the member made or received as the care provider."""
+    from django.db.models import Q  # noqa: PLC0415
+
+    from neuromancers_network.meetings.models import MeetingRequest  # noqa: PLC0415
+
+    return MeetingRequest.objects.filter(
+        Q(support_seeker=user) | Q(meeting__peer=user),
+    ).distinct()
+
+
+def _bookings_involving(user):
+    """Bookings the member made or received as the care provider."""
+    from django.db.models import Q  # noqa: PLC0415
+
+    from neuromancers_network.meetings.models import Booking  # noqa: PLC0415
+
+    return Booking.objects.filter(
+        Q(support_seeker=user) | Q(meeting__peer=user),
+    ).distinct()
+
+
+#: ``(filename, related manager or query builder, fields)`` for CSV tables.
+RELATED_TABLES: list[tuple[str, str | Callable[[Any], Any], list[str]]] = [
     ("meetings.csv", "meetings", MEETING_FIELDS),
-    ("meeting_requests.csv", "meeting_requests", REQUEST_FIELDS),
-    ("bookings.csv", "bookings", BOOKING_FIELDS),
+    ("meeting_requests.csv", _requests_involving, REQUEST_FIELDS),
+    ("bookings.csv", _bookings_involving, BOOKING_FIELDS),
     ("reviews.csv", "reviews_given", REVIEW_FIELDS),
+    ("reviews_received.csv", "reviews_received", REVIEW_FIELDS),
+    ("support_tickets.csv", "support_tickets", SUPPORT_FIELDS),
     ("notifications.csv", "notifications", NOTIFICATION_FIELDS),
     ("calendar_connections.csv", "calendar_connections", CALENDAR_CONNECTION_FIELDS),
     ("calendar_conflicts.csv", "calendar_conflicts", CALENDAR_CONFLICT_FIELDS),
@@ -189,11 +220,13 @@ def _build_zip(user) -> bytes:
                     ),
                 )
 
-            for filename, manager, fields in RELATED_TABLES:
-                archive.writestr(
-                    filename,
-                    _table_bytes(getattr(user, manager).all(), fields),
+            for filename, table, fields in RELATED_TABLES:
+                queryset = (
+                    getattr(user, table).all()
+                    if isinstance(table, str)
+                    else table(user)
                 )
+                archive.writestr(filename, _table_bytes(queryset, fields))
         buffer.seek(0)
         return buffer.read()
 

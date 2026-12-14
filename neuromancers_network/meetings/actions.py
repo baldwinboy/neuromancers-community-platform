@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
 from django.shortcuts import redirect
 from django.utils.translation import gettext_lazy as _
@@ -27,6 +28,7 @@ from neuromancers_network.meetings.models import RefundRequest
 from neuromancers_network.meetings.models.booking import (
     create_checkout_session_for_bookings,
 )
+from neuromancers_network.meetings.services import MeetingDeletionError
 from neuromancers_network.meetings.services import create_booking
 from neuromancers_network.meetings.services import create_meeting
 from neuromancers_network.meetings.services import default_terms_for
@@ -122,7 +124,10 @@ def meetings_archive(request, data):
 def meetings_delete(request, data):
     user = require_authenticated(request)
     meeting = _owned_meeting(user, data)
-    delete_meeting(meeting)
+    try:
+        delete_meeting(meeting)
+    except MeetingDeletionError as exc:
+        messages.error(request, str(exc))
     return redirect_back(request)
 
 
@@ -136,7 +141,10 @@ def meetings_unpublish_all(request, data):
 def meetings_delete_all(request, data):
     """Delete every meeting owned by the signed-in peer."""
     user = require_authenticated(request)
-    delete_all(user)
+    try:
+        delete_all(user)
+    except MeetingDeletionError as exc:
+        messages.error(request, str(exc))
     return redirect_back(request)
 
 
@@ -161,14 +169,18 @@ def bookings_request(request, data):
         or meeting.duration_minutes,
     }
     sessions = [session] if session["requested_start_time"] else []
-    create_booking(
-        meeting=meeting,
-        seeker=user,
-        sessions=sessions,
-        access_needs=access_needs,
-        peer_terms=data.get("peer_terms") or meeting.terms,
-        terms_accepted=as_bool(data.get("agree_to_terms")),
-    )
+    try:
+        create_booking(
+            meeting=meeting,
+            seeker=user,
+            sessions=sessions,
+            access_needs=access_needs,
+            peer_terms=data.get("peer_terms") or meeting.terms,
+            terms_accepted=as_bool(data.get("agree_to_terms")),
+        )
+    except (PermissionDenied, ValidationError, ValueError) as exc:
+        messages.error(request, str(exc))
+        return redirect_back(request)
     return redirect_back(request)
 
 
@@ -185,7 +197,18 @@ def bookings_checkout(request, data):
     if booking.support_seeker_id != user.pk and not user.is_moderator:
         message = "You cannot pay for this booking"
         raise PermissionDenied(message)
-    checkout_url = booking.create_checkout_session(request)
+    if booking.status != BookingStatus.PENDING or not booking.is_payable:
+        messages.error(request, _("This booking is not available to pay."))
+        return redirect_back(request)
+    try:
+        checkout_url = booking.create_checkout_session(request)
+    except ValueError as exc:
+        logger.warning("Could not start checkout for booking %s: %s", booking.pk, exc)
+        messages.error(
+            request,
+            _("We could not start checkout. Please try again or contact support."),
+        )
+        return redirect_back(request)
     return redirect(checkout_url)
 
 
@@ -370,10 +393,24 @@ def bookings_request_refund(request, data):
     if meeting_request.support_seeker_id != user.pk and not user.is_moderator:
         message = "You cannot request a refund for this booking"
         raise PermissionDenied(message)
-    meeting_request.request_refund(
-        data.get("reason", ""),
-        amount=data.get("amount") or None,
-    )
+    if (
+        meeting_request.status
+        not in {
+            MeetingRequestStatus.PAID,
+            MeetingRequestStatus.COMPLETED,
+        }
+        or not meeting_request.price_paid
+        or not meeting_request.stripe_payment_intent_id
+    ):
+        messages.error(request, _("This session has no payment to refund."))
+        return redirect_back(request)
+    try:
+        meeting_request.request_refund(
+            data.get("reason", ""),
+            amount=data.get("amount") or None,
+        )
+    except (PermissionDenied, ValidationError, ValueError) as exc:
+        messages.error(request, str(exc))
     return redirect_back(request)
 
 

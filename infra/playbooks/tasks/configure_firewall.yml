@@ -7,11 +7,6 @@
     dest: /usr/local/bin/ufw-docker
     mode: "0755"
 
-- name: Load UFW Docker script
-  ansible.builtin.command: ufw-docker install
-  args:
-    creates: /etc/systemd/system/ufw-docker.service
-
 # Set UFW rules
 - name: Set logging
   community.general.ufw:
@@ -33,14 +28,24 @@
     src: 127.0.0.1
     dest: 127.0.0.1
 
-- name: Allow SSH and CrowdSec publicly
+- name: Allow SSH publicly
   community.general.ufw:
     rule: allow
     port: "{{ item }}"
     proto: tcp
   loop:
     - "22" # SSH
-    - "{{ crowdsec_port }}"
+
+# CrowdSec's local API is bound to 127.0.0.1; a public allow rule only widens
+# the attack surface and previous inventories opened it.
+- name: Remove public access to the CrowdSec API
+  community.general.ufw:
+    rule: allow
+    port: "{{ crowdsec_port }}"
+    proto: tcp
+    delete: true
+  failed_when: false
+  notify: reload ufw
 
 - name: Allow public web ports outside production
   community.general.ufw:
@@ -49,15 +54,14 @@
     proto: tcp
   loop:
     - "80" # HTTP
-    - "8080" # HTTP
     - "443" # HTTPS
   when: git_environment | default('staging') != 'production'
   notify: reload ufw
 
 # Production is served through the Cloudflare Tunnel. Remove any legacy public
-# web allow rules so the origin accepts inbound traffic only on SSH, CrowdSec
-# and the tailnet. `ufw-docker` may still govern Docker-published ports; verify
-# the actual host state with an external scan.
+# web allow rules so the origin accepts inbound traffic only on SSH and the
+# tailnet. `ufw-docker` may still govern Docker-published ports; verify the
+# actual host state with an external scan.
 - name: Remove public web ports in production
   community.general.ufw:
     rule: allow
@@ -143,6 +147,20 @@
     state: enabled
   notify: reload ufw
 
+# ufw-docker refuses to run until UFW is active, and its install command
+# writes UFW rules rather than the systemd unit. Install the rules, then the
+# reload service that keeps container IP rules current after restarts.
+- name: Install UFW Docker rules
+  ansible.builtin.command: ufw-docker install
+  register: ufw_docker_install
+  changed_when: "'Please restart UFW' in ufw_docker_install.stderr"
+  notify: reload ufw
+
+- name: Install UFW Docker reload service
+  ansible.builtin.command: ufw-docker install-service
+  args:
+    creates: /etc/systemd/system/ufw-docker.service
+
 - name: Create Django group
   ansible.builtin.group:
     name: django
@@ -168,11 +186,10 @@
     mode: "0775"
   become: true
 
-- name: Copy Fail2Ban django-disallowedhost filter
-  ansible.builtin.copy:
-    src: ../security/django-disallowedhost.conf
-    dest: /etc/fail2ban/filter.d/django-disallowedhost.conf
-    mode: "0644"
+- name: Remove legacy Fail2Ban django-disallowedhost filter
+  ansible.builtin.file:
+    path: /etc/fail2ban/filter.d/django-disallowedhost.conf
+    state: absent
   become: true
 
 - name: Deploy Fail2Ban jail config
@@ -208,6 +225,16 @@
     backup: yes
   become: true
   notify: restart crowdsec
+
+- name: Configure CrowdSec firewall bouncer port
+  lineinfile:
+    path: /etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml
+    regexp: '^api_url: http://127\.0\.0\.1:'
+    line: "api_url: http://127.0.0.1:{{ crowdsec_port }}/"
+    state: present
+    backup: yes
+  become: true
+  notify: restart crowdsec-firewall-bouncer
 
 - name: Fix CrowdSec config file permissions
   ansible.builtin.file:
@@ -274,7 +301,9 @@
 - name: Install CrowdSec collections for Coolify
   ansible.builtin.command: cscli collections install crowdsecurity/traefik crowdsecurity/caddy
   register: crowdsec_collections
-  changed_when: "'already installed' not in (crowdsec_collections.stderr | default(''))"
+  changed_when: >-
+    'Nothing to install or remove.' not in crowdsec_collections.stdout
+    and 'already installed' not in (crowdsec_collections.stderr | default(''))
   notify: restart crowdsec
 
 - name: Ensure CrowdSec is enabled and running

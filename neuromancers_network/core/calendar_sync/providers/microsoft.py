@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import logging
 import urllib.parse
 from typing import Any
 
@@ -26,6 +27,8 @@ SCOPES = (
     "openid profile email offline_access https://graph.microsoft.com/Calendars.Read"
 )
 _MAX_PAGES = 20
+
+logger = logging.getLogger(__name__)
 
 
 def _tenant(settings_obj: Any) -> str:
@@ -117,6 +120,39 @@ def fetch_account_email(tokens: TokenBundle) -> str:
         headers={"Authorization": f"Bearer {tokens.access_token}"},
     )
     return str(payload.get("email") or payload.get("preferred_username") or "")
+
+
+def revoke(connection: Any) -> None:
+    """Revoke the Microsoft sign-in sessions associated with the connection."""
+    import urllib.request  # noqa: PLC0415
+
+    from neuromancers_network.core.models import IntegrationSettings  # noqa: PLC0415
+
+    token = connection.access_token
+    if connection.refresh_token:
+        # The stored access token is usually expired by the time a member
+        # disconnects; exchange the refresh token for a live one. Revocation
+        # stays best-effort, so fall back to the stored token on failure.
+        try:
+            token = refresh(
+                IntegrationSettings.load(),
+                refresh_token=connection.refresh_token,
+            ).access_token
+        except Exception:
+            logger.warning(
+                "Could not refresh the Microsoft token before revoking sessions",
+                exc_info=True,
+            )
+    if not token:
+        return
+    request = urllib.request.Request(
+        "https://graph.microsoft.com/v1.0/me/revokeSignInSessions",
+        data=b"",
+        method="POST",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    with urllib.request.urlopen(request, timeout=15) as response:  # noqa: S310
+        response.read()
 
 
 def _parse_graph_time(value: dict) -> dt.datetime:

@@ -4,6 +4,7 @@ import pytest
 from django.contrib.auth.models import AnonymousUser
 from django.http import Http404
 from django.test import RequestFactory
+from django.utils import timezone
 from wagtail.models import Page
 
 from neuromancers_network.core.models import HomePage
@@ -135,15 +136,61 @@ class TestDetailContextBinding:
         assert context["review"] == review
         assert "meeting" not in context
 
-    def test_user_profile_detail_binds_profile(self):
+    def test_user_profile_detail_binds_profile_for_member_viewer(self):
         _home()
         user = UserFactory()
         profile, _created = UserProfile.objects.get_or_create(user=user)
         page = UserProfilePage.objects.get(source_object_id=user.pk).specific
 
-        context = page.get_context(_request())
+        context = page.get_context(_request(UserFactory()))
 
         assert context["user_profile"] == profile
+
+    def test_user_profile_detail_hides_members_profile_from_anonymous(self):
+        _home()
+        user = UserFactory()
+        UserProfile.objects.get_or_create(user=user)
+        page = UserProfilePage.objects.get(source_object_id=user.pk).specific
+
+        context = page.get_context(_request())
+
+        assert context["user_profile"] is None
+
+    def test_user_profile_detail_private_is_visible_to_owner_and_moderator(self):
+        _home()
+        user = UserFactory()
+        profile, _created = UserProfile.objects.get_or_create(user=user)
+        profile.visibility = "private"
+        profile.save(update_fields=["visibility"])
+        page = UserProfilePage.objects.get(source_object_id=user.pk).specific
+
+        assert page.get_context(_request(UserFactory()))["user_profile"] is None
+        assert page.get_context(_request(user))["user_profile"] == profile
+        assert (
+            page.get_context(_request(UserFactory(is_staff=True)))["user_profile"]
+            == profile
+        )
+
+    def test_user_profile_detail_hides_blocked_and_deactivated_profiles(self):
+        _home()
+        user = UserFactory()
+        profile, _created = UserProfile.objects.get_or_create(user=user)
+        page = UserProfilePage.objects.get(source_object_id=user.pk).specific
+        blocked_viewer = UserFactory()
+        from neuromancers_network.moderation.models import UserBlock  # noqa: PLC0415
+
+        UserBlock.objects.create(blocker=blocked_viewer, blocked=user)
+        assert page.get_context(_request(blocked_viewer))["user_profile"] is None
+
+        user.is_active = False
+        user.deactivated_at = timezone.now()
+        user.save(update_fields=["is_active", "deactivated_at"])
+        assert page.get_context(_request(UserFactory()))["user_profile"] is None
+        assert page.get_context(_request(user))["user_profile"] == profile
+        assert (
+            page.get_context(_request(UserFactory(is_staff=True)))["user_profile"]
+            == profile
+        )
 
     def test_user_profile_page_renders(self):
         _home()

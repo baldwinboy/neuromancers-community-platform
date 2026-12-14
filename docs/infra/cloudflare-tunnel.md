@@ -114,7 +114,8 @@ There is no Site data migration. The seed reconciles the record on every
 ## Closing public web ports
 
 After the tunnel has passed production verification, apply the firewall change.
-The production allow list keeps only `22`, CrowdSec and the tailnet.
+The production allow list keeps only `22` and the tailnet; the CrowdSec API
+stays bound to localhost.
 
 Verify against the **origin IP**, not the Cloudflare hostname:
 

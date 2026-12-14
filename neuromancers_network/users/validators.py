@@ -7,14 +7,22 @@ the settings row changes.
 
 from __future__ import annotations
 
+import logging
 import re
 
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.db import DatabaseError
 from django.utils.translation import gettext_lazy as _
+
+logger = logging.getLogger(__name__)
 
 CACHE_KEY = "neuromancers_network.blocked_usernames"
 CACHE_TTL = 300
+
+
+class ModerationUnavailableError(RuntimeError):
+    """The moderation blocklist could not be read."""
 
 
 def _moderation_config():
@@ -22,8 +30,13 @@ def _moderation_config():
 
     try:
         return ModerationSettings.load()
-    except Exception:  # noqa: BLE001 - table may not exist yet
-        return None
+    except DatabaseError as exc:
+        logger.warning(
+            "ModerationSettings unavailable; refusing to bypass the blocklist",
+            exc_info=True,
+        )
+        message = "The username blocklist is temporarily unavailable."
+        raise ModerationUnavailableError(message) from exc
 
 
 def blocked_usernames() -> list[str]:
@@ -34,7 +47,7 @@ def blocked_usernames() -> list[str]:
 
     config = _moderation_config()
     entries: list[str] = []
-    if config is not None and config.username_blocklist:
+    if config.username_blocklist:
         entries = [
             line.strip()
             for line in config.username_blocklist.splitlines()
@@ -56,17 +69,29 @@ def validate_username_not_blocked(value: str | None) -> None:
     if not value:
         return
 
-    config = _moderation_config()
-    if config is None:
-        return
+    try:
+        config = _moderation_config()
+        entries = blocked_usernames()
+    except ModerationUnavailableError as exc:
+        raise ValidationError(
+            _("We could not check this username right now. Please try again."),
+            code="moderation_unavailable",
+        ) from exc
 
     candidate = value if config.username_case_sensitive else value.lower()
-    for entry in blocked_usernames():
-        matched = (
-            re.fullmatch(entry, candidate)
-            if config.username_blocklist_use_regex
-            else candidate == entry
-        )
+    for entry in entries:
+        try:
+            matched = (
+                re.fullmatch(entry, candidate)
+                if config.username_blocklist_use_regex
+                else candidate == entry
+            )
+        except re.error as exc:
+            logger.exception("Invalid username blocklist regex %r", entry)
+            raise ValidationError(
+                _("We could not check this username right now. Please try again."),
+                code="moderation_unavailable",
+            ) from exc
         if matched:
             raise ValidationError(
                 _("This username is not allowed."),

@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 
+from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import ngettext
 from wagtail import hooks
 from wagtail.admin.filters import WagtailFilterSet
 from wagtail.admin.panels import FieldPanel
@@ -24,6 +27,8 @@ from neuromancers_network.moderation.models import SupportTicket
 from neuromancers_network.moderation.models import UserBlock
 from neuromancers_network.moderation.services import purge_account
 from neuromancers_network.moderation.services import send_deletion_cancel_email
+
+logger = logging.getLogger(__name__)
 
 
 class AccountDeletionFilterSet(WagtailFilterSet):
@@ -71,10 +76,35 @@ class PurgeAccountsBulkAction(ConfirmBulkAction):
     @classmethod
     def execute_action(cls, objects, **kwargs):
         purged = 0
+        failed = 0
         for deletion in objects:
-            purge_account(deletion.user)
+            try:
+                with transaction.atomic():
+                    purge_account(deletion.user)
+            except Exception:
+                logger.exception(
+                    "Failed to purge account deletion %s for user %s",
+                    deletion.pk,
+                    deletion.user_id,
+                )
+                failed += 1
+                continue
             purged += 1
-        return purged, 0
+        return purged, failed
+
+    def get_success_message(self, num_parent_objects, num_child_objects):
+        total = num_parent_objects + num_child_objects
+        if num_child_objects:
+            return ngettext(
+                "%(purged)d account purged. %(failed)d failed; check the logs.",
+                "%(purged)d accounts purged. %(failed)d failed; check the logs.",
+                total,
+            ) % {"purged": num_parent_objects, "failed": num_child_objects}
+        return ngettext(
+            "%(purged)d account purged",
+            "%(purged)d accounts purged",
+            total,
+        ) % {"purged": num_parent_objects}
 
 
 class ResendDeletionCancelLinkBulkAction(ConfirmBulkAction):

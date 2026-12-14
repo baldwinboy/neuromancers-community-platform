@@ -465,11 +465,20 @@ def emit_meeting_unpublished(sender, instance, name, source, target, **kwargs):
     if name != "unpublish":
         return
     try:
+        requests = list(instance.requests.select_related("support_seeker").all())
+        bookings = list(
+            instance.bookings.select_related("support_seeker").all(),
+        )
+        recipients = {instance.peer}
+        recipients.update(request.support_seeker for request in requests)
+        recipients.update(booking.support_seeker for booking in bookings)
         emit(
             "meeting_unpublished",
             payload={
                 "actor_user_id": user_id(instance.peer),
-                "recipient_user_ids": [user_id(instance.peer)],
+                "recipient_user_ids": [
+                    user_id(user) for user in recipients if user is not None
+                ],
                 "object_type": "meeting",
                 "object_id": instance.pk,
                 "meta": {

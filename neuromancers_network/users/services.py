@@ -96,10 +96,7 @@ def _cancel_bookings_for_peer(user) -> None:
     """Cancel the departing peer's active bookings and refund paid sessions."""
     from neuromancers_network.meetings.services import cancel_and_refund_for_peer  # noqa: PLC0415
 
-    try:
-        cancel_and_refund_for_peer(user)
-    except Exception:
-        logger.exception("Failed to cancel bookings for user %s", user.pk)
+    cancel_and_refund_for_peer(user)
 
 
 def _set_calendar_token_active(user, *, active: bool) -> None:
@@ -135,6 +132,12 @@ def deactivate_account(user, *, actor=None, request=None, reason: str = "") -> N
 
     if user.deactivated_at is not None:
         end_sessions_for_user(user, request=request)
+        # Repair a previous attempt that saved the flags but failed before
+        # withdrawing content or requesting refunds.
+        _unpublish_meetings(user)
+        _cancel_bookings_for_peer(user)
+        _set_calendar_token_active(user, active=False)
+        _delete_calendar_connections(user)
         return
 
     user.is_active = False

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import DatabaseError
 from django.utils import timezone
 
 from neuromancers_network.meetings.models import MeetingStatus
@@ -161,3 +162,26 @@ class TestPauseWebhook:
 
         subscription.refresh_from_db()
         assert subscription.paused_at is None
+
+    def test_settings_failure_does_not_delete_the_subscription(self, monkeypatch):
+        peer = make_peer()
+        subscription = peer.payment_profile.peer_subscription
+        self._patch_sync(monkeypatch, peer)
+
+        def unavailable(cls):
+            message = "settings unavailable"
+            raise DatabaseError(message)
+
+        monkeypatch.setattr(
+            PeerRequirementsSettings,
+            "load",
+            classmethod(unavailable),
+        )
+
+        with pytest.raises(DatabaseError):
+            signals.sync_peer_subscription(
+                sender=None,
+                event=self._event(peer, pause_collection=None),
+            )
+
+        assert type(subscription).objects.filter(pk=subscription.pk).exists()

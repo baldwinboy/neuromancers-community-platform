@@ -13,6 +13,9 @@ def store_document(*, page, form, field, file, request=None) -> str:
     Matches the daisIE upload-handler contract: called once per uploaded file
     with keyword-only ``page``, ``form``, ``field``, ``file`` and ``request``.
     """
+    from neuromancers_network.core.validators import validate_document  # noqa: PLC0415
+
+    validate_document(file)
     name = PurePosixPath(file.name).name
     stored = default_storage.save(f"form-uploads/{name}", file)
     return default_storage.url(stored)

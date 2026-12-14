@@ -41,6 +41,10 @@ FORM_BODY_SLUGS: frozenset[str] = frozenset(
         "care-provider-application-received",
         "booking",
         "contact",
+        "create-session",
+        "edit-session",
+        "request-refund",
+        "write-review",
     },
 )
 
@@ -60,7 +64,72 @@ class FieldSpec:
     help_text: str = ""
     choices: tuple[str, ...] = ()
     model_field: str = ""
+    default_value: str = ""
 
+
+MEETING_FORM_FIELDS: tuple[FieldSpec, ...] = (
+    FieldSpec("title", "Title", "singleline", required=True),
+    FieldSpec("description", "Description", "multiline", required=True),
+    FieldSpec(
+        "meeting_type",
+        "Meeting type",
+        "dropdown",
+        required=True,
+        choices=("1:1", "group"),
+        default_value="1:1",
+    ),
+    FieldSpec(
+        "pricing_type",
+        "Pricing type",
+        "dropdown",
+        required=True,
+        choices=("per_hour", "fixed", "sliding_scale", "duration_tiers"),
+        default_value="fixed",
+    ),
+    FieldSpec("price", "Price", "number", required=False),
+    FieldSpec(
+        "currency",
+        "Currency",
+        "singleline",
+        required=True,
+        default_value="GBP",
+    ),
+    FieldSpec(
+        "approval_policy",
+        "Approval policy",
+        "dropdown",
+        required=True,
+        choices=("approval_required", "pay_before_join", "pay_after_join"),
+        default_value="pay_after_join",
+    ),
+    FieldSpec(
+        "refund_requires_approval",
+        "Refund requires approval",
+        "checkbox",
+        required=False,
+        default_value="True",
+    ),
+    FieldSpec("terms", "Terms", "multiline", required=False),
+    FieldSpec("meeting_link", "Meeting link", "url", required=False),
+    FieldSpec("scheduled_at", "Start time", "datetime", required=False),
+    FieldSpec("duration_minutes", "Duration (minutes)", "number", required=False),
+    FieldSpec(
+        "max_participants",
+        "Maximum participants",
+        "number",
+        required=False,
+        default_value="200",
+    ),
+    FieldSpec("tags", "Tags", "autocomplete", required=False),
+    FieldSpec("duration_tiers", "Duration tiers", "duration_tiers", required=False),
+)
+
+#: The edit page also carries the meeting pk so a POST without a query string
+#: can still resolve the instance.
+MEETING_EDIT_FIELDS: tuple[FieldSpec, ...] = (
+    FieldSpec("meeting", "Meeting", "hidden", required=True),
+    *MEETING_FORM_FIELDS,
+)
 
 BOOKING_FIELDS: tuple[FieldSpec, ...] = (
     FieldSpec(
@@ -108,6 +177,7 @@ def _ensure_fields(page, specs: Iterable[FieldSpec], *, force: bool) -> None:
             help_text=spec.help_text,
             choices="\n".join(spec.choices),
             model_field=spec.model_field,
+            default_value=spec.default_value,
         )
 
 
@@ -209,11 +279,19 @@ def seed_application_pages(home, *, force: bool) -> None:
     app = app.specific
     received = received.specific
 
+    fields_missing = not app.form_fields.exists()
+    body_missing = not app.body
     _ensure_fields(app, _application_field_specs(application_spec), force=force)
     _ensure_body(app, _application_body(application_spec), force=force)
-    app.submit_label = application_spec["submit_label"]
-    app.success_redirect_page = received
-    app.save_revision().publish()
+    changed = force or fields_missing or body_missing
+    if app.submit_label != application_spec["submit_label"]:
+        app.submit_label = application_spec["submit_label"]
+        changed = True
+    if app.success_redirect_page_id != received.pk:
+        app.success_redirect_page = received
+        changed = True
+    if changed:
+        app.save_revision().publish()
 
     _ensure_body(received, _success_body(success_spec), force=force)
 
@@ -265,11 +343,89 @@ def seed_contact_form(home, *, force: bool) -> None:
     )
 
 
+def seed_meeting_forms(home, *, force: bool) -> None:
+    """Reconcile the provider-facing meeting, refund and review forms."""
+    for slug, title in (
+        ("create-session", "Create a session"),
+        ("edit-session", "Edit a session"),
+        ("request-refund", "Request a refund"),
+        ("write-review", "Write a review"),
+    ):
+        page = _child(home, slug)
+        if page is None:
+            message = f"{title} page must exist before seeding its fields."
+            raise FormSeedError(message)
+        page = page.specific
+        if slug == "create-session":
+            _ensure_fields(page, MEETING_FORM_FIELDS, force=force)
+            _ensure_body(
+                page,
+                [content_column([header(title)])],
+                force=force,
+            )
+        elif slug == "edit-session":
+            if page.instance_model != "editable_meeting":
+                page.instance_model = "editable_meeting"
+                page.save_revision().publish()
+            _ensure_fields(page, MEETING_EDIT_FIELDS, force=force)
+            _ensure_body(
+                page,
+                [content_column([header(title)])],
+                force=force,
+            )
+        elif slug == "request-refund":
+            _ensure_fields(
+                page,
+                (
+                    FieldSpec(
+                        "meeting_request",
+                        "Booking",
+                        "hidden",
+                        required=True,
+                    ),
+                    FieldSpec("reason", "Reason", "multiline", required=True),
+                    FieldSpec(
+                        "amount",
+                        "Amount (optional)",
+                        "number",
+                        required=False,
+                    ),
+                ),
+                force=force,
+            )
+            _ensure_body(
+                page,
+                [content_column([header(title)])],
+                force=force,
+            )
+        else:
+            _ensure_fields(
+                page,
+                (
+                    FieldSpec(
+                        "meeting_request",
+                        "Booking",
+                        "hidden",
+                        required=True,
+                    ),
+                    FieldSpec("rating", "Rating (1-5)", "number", required=True),
+                    FieldSpec("comment", "Comment", "multiline", required=False),
+                ),
+                force=force,
+            )
+            _ensure_body(
+                page,
+                [content_column([header(title)])],
+                force=force,
+            )
+
+
 def seed_form_pages(home, *, force: bool = False) -> None:
     """Reconcile every form page this module owns."""
     seed_application_pages(home, force=force)
     seed_booking_form(home, force=force)
     seed_contact_form(home, force=force)
+    seed_meeting_forms(home, force=force)
 
 
 def seed_forms(*, force: bool = False) -> None:

@@ -381,7 +381,11 @@
 
     # Get secrets from Bitwarden
     - name: Resolve secrets from Bitwarden Secrets Manager
-      ansible.builtin.shell: bws secret list | jq -r '[.[] | {key:.key,value:.value,is_preview:false,is_literal:true}]'
+      ansible.builtin.shell: |
+        set -euo pipefail
+        bws secret list | jq -r '[.[] | {key:.key,value:.value,is_preview:false,is_literal:true}]'
+      args:
+        executable: /bin/bash
       environment:
         BWS_ACCESS_TOKEN: "{{ bws_access_token }}"
       register: bws_secrets_raw
@@ -446,6 +450,8 @@
           --filter "label=com.docker.compose.project=${PROJECT_UUID}" \
           --filter 'label=com.docker.compose.volume=postgres-data' | sed -n '1p')"
         echo "${name:-${PROJECT_UUID}_postgres-data}"
+      args:
+        executable: /bin/bash
       environment:
         PROJECT_UUID: "{{ coolify_application_uuid }}"
       register: postgres_volume_name
@@ -459,6 +465,7 @@
           | sed -n '1p'
       args:
         chdir: "{{ playbook_dir }}/../.."
+        executable: /bin/bash
       environment:
         GIT_SHA: "{{ git_commit_sha }}"
       delegate_to: localhost
@@ -568,7 +575,7 @@
       delay: 60
       until: >-
         ((coolify_deployment_result.json | default({})).status | default('unknown'))
-        in ['failed', 'finished', 'cancelled-by-user']
+        in ['failed', 'finished', 'cancelled-by-user', 'skipped']
       failed_when: false
       when: coolify_deployment_uuid | default('') != ''
 
@@ -703,8 +710,12 @@
       when: git_environment == 'production'
 
     - name: Assert cloudflared registered a tunnel connection
-      ansible.builtin.shell:
-        cmd: docker logs --tail 200 {{ cloudflared_container_id.stdout_lines[0] }} 2>&1 | grep -q "Registered tunnel connection"
+      ansible.builtin.shell: |
+        set -euo pipefail
+        docker logs --tail 200 {{ cloudflared_container_id.stdout_lines[0] }} 2>&1 \
+          | grep -q "Registered tunnel connection"
+      args:
+        executable: /bin/bash
       register: cloudflared_connection
       changed_when: false
       retries: 12

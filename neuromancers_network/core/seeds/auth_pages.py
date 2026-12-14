@@ -27,10 +27,20 @@ AUTH_PAGE_SPECS: tuple[tuple[str, str, str], ...] = (
 )
 
 
-def _form_body(heading: str) -> list:
+def _form_body(view: str, heading: str) -> list:
+    from wagtail_daisIE.allauth_ui.catalogue import get_allauth_field_choices  # noqa: PLC0415
+
+    fields = [name for name, _label in get_allauth_field_choices(view)]
+    if not fields:
+        message = f"No allauth fields discovered for {view!r}."
+        raise AuthPageSeedError(message)
+
+    # Explicit placement keeps every input on the bound-field path; auth_form
+    # then renders only the hidden fields and the submit button.
     return stream_data(
         [
             header(heading),
+            *[{"type": "auth_field", "value": {"field": name}} for name in fields],
             {
                 "type": "auth_form",
                 "value": {
@@ -79,8 +89,16 @@ def seed_auth_pages(*, force: bool = False) -> None:
         page.header_menu = navigation
         page.footer_menu = footer
         if force or not page.body:
-            page.body = _form_body(heading) if kind == "form" else _text_body(heading)
+            page.body = (
+                _form_body(view, heading) if kind == "form" else _text_body(heading)
+            )
         page.save()
+
+    # Views outside the code-owned set must fall back to the stock allauth
+    # template, even if an earlier seed activated an override for them.
+    AllauthPageOverride.objects.exclude(
+        view__in=[spec[0] for spec in AUTH_PAGE_SPECS],
+    ).update(is_active=False)
 
 
 __all__ = ["AUTH_PAGE_SPECS", "AuthPageSeedError", "seed_auth_pages"]

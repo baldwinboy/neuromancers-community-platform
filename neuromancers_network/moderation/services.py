@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 
+from django.db import DatabaseError
 from django.db import transaction
 from django.utils import timezone
 
@@ -30,7 +31,11 @@ def _account_settings():
 
     try:
         return AccountSettings.load()
-    except Exception:  # noqa: BLE001 - settings table may not exist yet
+    except DatabaseError:
+        logger.warning(
+            "AccountSettings unavailable; using conservative defaults",
+            exc_info=True,
+        )
         return None
 
 
@@ -172,31 +177,34 @@ def send_deletion_cancel_email(
 
 
 def _cancel_stripe_subscription(user) -> None:
-    """Cancel the peer's platform subscription before the account is erased."""
+    """Cancel the peer's platform subscription before the account is erased.
+
+    A Stripe failure propagates so the deletion request stays pending. Erasing
+    the account while billing continues is worse than retrying the purge.
+    """
     profile = getattr(user, "payment_profile", None)
     if profile is None:
         return
     peer_subscription = getattr(profile, "peer_subscription", None)
     if peer_subscription is None or not peer_subscription.subscription_id:
         return
-    from neuromancers_network.payments.services import cancel_subscription  # noqa: PLC0415
+    from neuromancers_network.payments.services import _cancel_active_subscription  # noqa: PLC0415
 
-    try:
-        cancel_subscription(profile, at_period_end=False)
-    except Exception:
-        logger.exception("Failed to cancel Stripe subscription for user %s", user.pk)
+    _cancel_active_subscription(profile)
 
 
 def _disconnect_stripe(user) -> None:
+    """Disconnect the peer's Stripe account before the account is erased.
+
+    A failure propagates so the deletion request stays pending rather than
+    anonymising a user whose connected account is still live.
+    """
     profile = getattr(user, "payment_profile", None)
     if profile is None or not profile.stripe_connect_account_id_id:
         return
     from neuromancers_network.payments.services import disconnect_stripe_account  # noqa: PLC0415
 
-    try:
-        disconnect_stripe_account(profile)
-    except Exception:
-        logger.exception("Failed to disconnect Stripe for user %s", user.pk)
+    disconnect_stripe_account(profile)
 
 
 def _anonymize(user) -> None:
@@ -235,6 +243,9 @@ def _anonymize(user) -> None:
 
     # allauth stores verified addresses separately; clear them too.
     user.emailaddress_set.all().delete()
+
+    # Delete the remote avatar before the local reference is cleared.
+    _delete_remote_avatar(user)
 
     profile = getattr(user, "user_profile", None)
     if profile is not None:
@@ -286,6 +297,7 @@ def _anonymize(user) -> None:
             ],
         )
 
+    _redact_user_content(user)
     _scrub_payment_customer(user)
 
     from neuromancers_network.core.models import CalendarConnection  # noqa: PLC0415
@@ -293,19 +305,131 @@ def _anonymize(user) -> None:
     CalendarConnection.objects.filter(user=user).delete()
 
 
+def _redact_user_content(user) -> None:
+    """Redact free text owned by *user* while retaining financial records."""
+    from neuromancers_network.meetings.models import Booking  # noqa: PLC0415
+    from neuromancers_network.meetings.models import Meeting  # noqa: PLC0415
+    from neuromancers_network.meetings.models import MeetingRequest  # noqa: PLC0415
+    from neuromancers_network.meetings.models import Review  # noqa: PLC0415
+    from neuromancers_network.meetings.models import ReviewStatus  # noqa: PLC0415
+    from neuromancers_network.moderation.models import SupportMessage  # noqa: PLC0415
+    from neuromancers_network.moderation.models import SupportTicket  # noqa: PLC0415
+    from neuromancers_network.peers.models import PeerApplicationSubmission  # noqa: PLC0415
+
+    SupportTicket.objects.filter(reporter=user).update(
+        message="",
+        subject="",
+        subject_url="",
+        submitter_name="",
+        submitter_email="",
+    )
+    SupportMessage.objects.filter(author=user).update(body="")
+    PeerApplicationSubmission.objects.filter(submitted_by=user).update(answers={})
+    Review.objects.filter(reviewer=user).update(comment="")
+    Review.objects.filter(peer=user).update(status=ReviewStatus.HIDDEN)
+    MeetingRequest.objects.filter(support_seeker=user).update(
+        seeker_terms="",
+        access_needs="",
+    )
+    MeetingRequest.objects.filter(meeting__peer=user).update(peer_terms="")
+    Booking.objects.filter(support_seeker=user).update(access_needs="")
+    Meeting.objects.filter(peer=user).update(description="", terms="")
+
+    from neuromancers_network.moderation.models import AccountDeletionRequest  # noqa: PLC0415
+    from neuromancers_network.moderation.models import DataExportRequest  # noqa: PLC0415
+
+    AccountDeletionRequest.objects.filter(user=user).update(reason="")
+    for export in DataExportRequest.objects.filter(user=user):
+        if export.file:
+            export.file.delete(save=False)
+        export.delete()
+
+    # Notifications are user-facing copies; the durable financial records stay.
+    from neuromancers_network.inbox.models import Notification  # noqa: PLC0415
+
+    Notification.objects.filter(recipient=user).delete()
+
+
+def _delete_remote_avatar(user) -> None:
+    """Delete the user's GetPronto avatar; log rather than block the purge."""
+    profile_picture_id = getattr(
+        getattr(user, "user_profile", None),
+        "profile_picture_getpronto_id",
+        "",
+    )
+    if not profile_picture_id:
+        return
+    try:
+        from getpronto.client import files__id_ as delete_getpronto_file  # noqa: PLC0415
+        from neuromancers_network.core.apis import configure_getpronto  # noqa: PLC0415
+
+        configure_getpronto()
+        delete_getpronto_file(id=profile_picture_id)
+    except Exception:
+        logger.exception(
+            "Could not delete the remote avatar for user %s",
+            user.pk,
+        )
+
+
 def _scrub_payment_customer(user) -> None:
-    """Clear PII held on the local dj-stripe customer and payment profile."""
+    """Clear PII locally and at Stripe while retaining invoice history."""
+    import stripe  # noqa: PLC0415
+
+    from neuromancers_network.core.models import StripeSettings  # noqa: PLC0415
+
     payment_profile = getattr(user, "payment_profile", None)
     if payment_profile is None:
         return
     customer = getattr(payment_profile, "stripe_customer_id", None)
     if customer is not None:
+        customer_id = customer.id
+        stripe_settings = StripeSettings.load()
+        if stripe_settings.secret_key:
+            stripe.api_key = stripe_settings.secret_key
+            try:
+                stripe.Customer.modify(
+                    customer_id,
+                    name="",
+                    email="",
+                    phone="",
+                    description="",
+                    address={
+                        "line1": "",
+                        "line2": "",
+                        "city": "",
+                        "state": "",
+                        "postal_code": "",
+                        "country": "",
+                    },
+                    shipping={
+                        "name": "",
+                        "phone": "",
+                        "address": {
+                            "line1": "",
+                            "line2": "",
+                            "city": "",
+                            "state": "",
+                            "postal_code": "",
+                            "country": "",
+                        },
+                    },
+                    metadata={"user_id": ""},
+                )
+            except stripe.InvalidRequestError as exc:
+                if getattr(exc, "code", None) != "resource_missing":
+                    raise
+            except stripe.StripeError as exc:
+                message = "Could not scrub the Stripe customer"
+                raise ValueError(message) from exc
+
         data = dict(customer.stripe_data or {})
         for key in ("name", "email", "phone", "address", "shipping", "description"):
             data.pop(key, None)
         customer.email = ""
         customer.stripe_data = data
         customer.save(update_fields=["email", "stripe_data"])
+
     payment_profile.kyc_completed = False
     payment_profile.save(update_fields=["kyc_completed", "updated_at"])
 
@@ -317,13 +441,12 @@ def purge_account(user, *, actor=None, request=None) -> None:
     original_email = user.email
     original_username = user.username
 
-    if user.is_active:
-        deactivate_account(
-            user,
-            actor=actor,
-            request=request,
-            reason="Account deleted",
-        )
+    deactivate_account(
+        user,
+        actor=actor,
+        request=request,
+        reason="Account deleted",
+    )
 
     _cancel_stripe_subscription(user)
     _disconnect_stripe(user)

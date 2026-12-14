@@ -9,15 +9,9 @@ from typing import TYPE_CHECKING
 from django.conf import settings
 from django.core.management import BaseCommand
 from django.core.management import call_command
-from wagtail_daisIE.detail_pages.validation import validate_detail_pages
 
 from neuromancers_network.core.bootstrap_state import BootstrapPhase
 from neuromancers_network.core.bootstrap_state import write_status
-from neuromancers_network.core.seeds.cookies import seed_cookies
-from neuromancers_network.core.seeds.errors import seed_error_pages
-from neuromancers_network.core.seeds.pages import seed_pages
-from neuromancers_network.core.seeds.periodic_tasks import seed_periodic_tasks
-from neuromancers_network.core.seeds.themes import seed_themes
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -49,17 +43,10 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS("Bootstrap complete."))
 
     def _seed(self) -> None:
-        # Detail-page structure must exist before creating any users.
-        seed_themes()
-        seed_pages()
-        seed_error_pages()
-        seed_cookies()
-        seed_periodic_tasks()
-        call_command("ensure_superuser")
-        call_command("seed_help_guide", force=True)
-        call_command("seed_dashboard", force=True)
-        call_command("seed_email_templates", force=True)
-        validate_detail_pages(records=True)
+        # One code-owned pipeline for local startup, bootstrap and reset. Detail
+        # pages and menus exist before the administrator account is created.
+        call_command("seed_app")
+        call_command("ensure_superuser", require=True)
 
     def _run_phase(
         self,

@@ -118,7 +118,7 @@ Those stay tailnet-only.
    removed without changing the application.
 4. **tsdproxy custom domains are the wrong tool.** TSDProxy's custom-domain
    feature supports **only Cloudflare** for DNS and requires editing
-   `infra/tsdproxy/config/critical.yml` per domain, so every domain change is a
+   `infra/tsdproxy/config/critical.yaml.j2` per domain, so every domain change is a
    code change and every migration is a rewrite. It is excellent for **private**
    tailnet access, which we keep — just not for the public endpoint.
 
@@ -289,7 +289,9 @@ or the UI. The per-solution diffs below add the create-time field; an optional
   (already installed with the Traefik/Caddy collections) can inspect traffic.
 - If a CDN/tunnel sits in front, configure `X-Forwarded-For` handling so
   CrowdSec and Fail2Ban see real visitor IPs, not the CDN's.
-- Keep the existing Fail2Ban `django-disallowedhost` jail.
+- Do not reintroduce the legacy Fail2Ban `django-disallowedhost` jail. Its
+  source log has no client IP, so it can only ban the attacker-controlled
+  `Host` header; use CrowdSec's Traefik/Caddy collections instead.
 
 ### 8.7 Observability
 
@@ -354,7 +356,7 @@ needs the container port (5000) in each domain so it knows where to route.
 ```
 
 `infra/playbooks/tasks/configure_firewall.yml` — allowed ports already contain
-80/443; remove the stale public `8080`.
+80/443; remove the stale public `8080` and CrowdSec API rules.
 
 ```diff
    loop:
@@ -362,7 +364,7 @@ needs the container port (5000) in each domain so it knows where to route.
      - "80" # HTTP
 -    - "8080" # HTTP
      - "443" # HTTPS
-     - "{{ crowdsec_port }}"
+-    - "{{ crowdsec_port }}"
 ```
 
 **DNS:** create an `A` (and optional `AAAA`) record per domain → Hetzner IP,
@@ -614,7 +616,7 @@ internet no longer needs 80/443:
      - "22" # SSH
 -    - "80" # HTTP
 -    - "443" # HTTPS
-     - "{{ crowdsec_port }}"
+-    - "{{ crowdsec_port }}"
 ```
 
 **Cloudflare dashboard:** create a tunnel, add a public hostname per domain with

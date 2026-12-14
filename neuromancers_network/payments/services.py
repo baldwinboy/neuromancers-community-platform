@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import logging
+import uuid
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 import stripe
+from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
 from djstripe.enums import SubscriptionStatus
 from djstripe.models import Account as StripeAccount
 from djstripe.models import Customer as StripeCustomer
+from djstripe.models import Refund as StripeRefund
+from djstripe.models import Session as StripeSession
 from djstripe.models import WebhookEndpoint as StripeWebhookEndpoint
 
 from neuromancers_network.core.models import StripeSettings
@@ -22,6 +27,8 @@ logger = logging.getLogger(__name__)
 DEFAULT_WEBHOOK_EVENTS = [
     "account.updated",
     "checkout.session.completed",
+    "checkout.session.async_payment_succeeded",
+    "checkout.session.async_payment_failed",
     "payment_intent.succeeded",
     "charge.refunded",
     "charge.dispute.created",
@@ -163,6 +170,16 @@ def _cancel_active_subscription(profile: PaymentProfile) -> None:
         return
     try:
         subscription = stripe.Subscription.retrieve(subscription_id)
+    except stripe.InvalidRequestError as exc:
+        if getattr(exc, "code", None) == "resource_missing":
+            logger.info("Stripe subscription %s is already gone", subscription_id)
+            return
+        logger.exception(
+            "Failed to read the Stripe subscription for profile %s",
+            profile.pk,
+        )
+        message = "Could not read the Stripe subscription"
+        raise ValueError(message) from exc
     except stripe.StripeError as exc:
         logger.exception(
             "Failed to read the Stripe subscription for profile %s",
@@ -200,6 +217,22 @@ def disconnect_stripe_account(profile: PaymentProfile) -> None:
     stripe.api_key = stripe_settings.secret_key
     try:
         balance = stripe.Balance.retrieve(stripe_account=account_id)
+    except stripe.InvalidRequestError as exc:
+        if getattr(exc, "code", None) == "resource_missing":
+            logger.info("Stripe account %s is already gone", account_id)
+            profile.stripe_connect_account_id = None
+            profile.kyc_completed = False
+            profile.save(
+                update_fields=[
+                    "stripe_connect_account_id",
+                    "kyc_completed",
+                    "updated_at",
+                ],
+            )
+            return
+        logger.exception("Failed to read Stripe balance for account %s", account_id)
+        message = "Could not verify the Stripe account balance"
+        raise ValueError(message) from exc
     except stripe.StripeError as exc:
         logger.exception("Failed to read Stripe balance for account %s", account_id)
         message = "Could not verify the Stripe account balance"
@@ -252,17 +285,38 @@ def create_subscription_checkout(profile: PaymentProfile, request) -> str:
         message = "No peer plan prices are configured"
         raise ValueError(message)
 
-    stripe.api_key = stripe_settings.secret_key
-    session = stripe.checkout.Session.create(
-        mode="subscription",
-        customer=profile.stripe_customer_id_id,  # type: ignore[attr-defined]
-        line_items=[{"price": price_id, "quantity": 1} for price_id in price_ids],
-        success_url=request.build_absolute_uri("/pay/success/"),
-        cancel_url=request.build_absolute_uri("/pay/cancelled/"),
-        metadata={"payment_profile_id": str(profile.pk)},
-    )
-    url = session.url
+    lock_key = f"subscription.checkout:{profile.pk}"
+    attempt_id = uuid.uuid4().hex
+    if not cache.add(lock_key, attempt_id, 300):
+        message = "A subscription checkout is already in progress"
+        raise ValueError(message)
+
+    try:
+        stripe.api_key = stripe_settings.secret_key
+        session = stripe.checkout.Session.create(
+            mode="subscription",
+            customer=profile.stripe_customer_id_id,  # type: ignore[attr-defined]
+            line_items=[{"price": price_id, "quantity": 1} for price_id in price_ids],
+            success_url=request.build_absolute_uri(
+                "/pay/success/?session_id={CHECKOUT_SESSION_ID}",
+            ),
+            cancel_url=request.build_absolute_uri("/pay/cancelled/"),
+            metadata={
+                "payment_profile_id": str(profile.pk),
+                "checkout_attempt": attempt_id,
+            },
+            idempotency_key=f"subscription-checkout:{profile.pk}:{attempt_id}",
+        )
+        StripeSession.sync_from_stripe_data(
+            session,
+            api_key=stripe_settings.secret_key,
+        )
+        url = session.url
+    except Exception:
+        cache.delete(lock_key)
+        raise
     if url is None:
+        cache.delete(lock_key)
         message = "Stripe did not return a checkout URL"
         raise ValueError(message)
     return url
@@ -290,8 +344,99 @@ def cancel_subscription(profile: PaymentProfile, *, at_period_end: bool) -> None
     stripe.api_key = stripe_settings.secret_key
     if at_period_end:
         stripe.Subscription.modify(subscription_id, cancel_at_period_end=True)
-    else:
+        return
+    try:
         stripe.Subscription.cancel(subscription_id)
+    except stripe.InvalidRequestError as exc:
+        if getattr(exc, "code", None) == "resource_missing":
+            logger.info("Stripe subscription %s is already gone", subscription_id)
+            return
+        raise
+
+
+def refund_booking(booking, reason: str = "") -> None:
+    """Refund a sessionless paid group booking against its payment intent.
+
+    Bookings with session requests use request-level refunds so a shared
+    Checkout payment intent is never refunded twice.
+    """
+    from django_fsm import can_proceed  # noqa: PLC0415
+
+    from neuromancers_network.analytics.services import record_activity  # noqa: PLC0415
+    from neuromancers_network.analytics.services import record_refund  # noqa: PLC0415
+    from neuromancers_network.core.audit import record_audit  # noqa: PLC0415
+    from neuromancers_network.meetings.models import BookingStatus  # noqa: PLC0415
+    from neuromancers_network.payments.charges import build_refund_kwargs  # noqa: PLC0415
+
+    if booking.status != BookingStatus.PAID:
+        message = "Only a paid booking can be refunded"
+        raise ValueError(message)
+    if booking.sessions.exists():
+        message = "Use request-level refunds for bookings with sessions"
+        raise ValueError(message)
+    if not booking.stripe_payment_intent_id:
+        message = "Booking has no payment intent to refund"
+        raise ValueError(message)
+    amount = booking.total_amount or Decimal("0")
+    amount_minor = int(amount * 100)
+    if amount_minor <= 0:
+        message = "Booking has no amount to refund"
+        raise ValueError(message)
+
+    stripe_settings = StripeSettings.load()
+    if not stripe_settings.secret_key:
+        message = "Stripe secret key is not configured"
+        raise ValueError(message)
+
+    peer_profile = getattr(booking.meeting.peer, "payment_profile", None)
+    destination = (
+        peer_profile.stripe_connect_account_id_id if peer_profile is not None else None
+    )
+    refund_kwargs = {
+        "payment_intent": booking.stripe_payment_intent_id,
+        "amount": amount_minor,
+        "idempotency_key": f"booking-refund:{booking.pk}:{amount_minor}",
+    }
+    refund_kwargs.update(
+        build_refund_kwargs(
+            stripe_settings=stripe_settings,
+            destination=destination,
+        ),
+    )
+
+    stripe.api_key = stripe_settings.secret_key
+    refund = stripe.Refund.create(**refund_kwargs)
+    StripeRefund.sync_from_stripe_data(
+        refund,
+        api_key=stripe_settings.secret_key,
+    )
+    if not can_proceed(booking.refund):
+        message = "Booking cannot transition to refunded"
+        raise ValueError(message)
+    booking.refund()
+    booking.save(update_fields=["status", "updated_at"])
+    record_refund(
+        refund_id=refund.id,
+        amount_minor=amount_minor,
+        currency=booking.currency,
+        occurred_at=booking.updated_at,
+        payer=booking.support_seeker,
+        payee=booking.meeting.peer,
+        provider_object_id=refund.id,
+    )
+    record_activity(
+        event_type="booking_refund",
+        object_type="booking",
+        object_id=booking.pk,
+        occurred_at=booking.updated_at,
+    )
+    record_audit(
+        action="booking.refund",
+        user=booking.support_seeker,
+        actor=None,
+        changes={"booking_id": booking.pk, "reason": reason},
+        reason=reason,
+    )
 
 
 def create_express_dashboard_link(profile: PaymentProfile) -> str:

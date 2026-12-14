@@ -271,6 +271,7 @@ jobs:
         run: |
           REQUIRED_SECRETS=(
             "HETZNER_SSH_HOST"
+            "HETZNER_SSH_KNOWN_HOSTS"
             "HETZNER_SSH_PRIVATE_KEY"
             "HETZNER_SSH_USER"
             "TS_OAUTH_CLIENT_ID"
@@ -293,6 +294,14 @@ jobs:
             "POSTGRES_PORT"
             "REDIS_URL"
             "DJANGO_SECRET_KEY"
+            "DJANGO_AWS_ACCESS_KEY_ID"
+            "DJANGO_AWS_SECRET_ACCESS_KEY"
+            "DJANGO_AWS_STORAGE_BUCKET_NAME"
+            "DJANGO_AWS_S3_CUSTOM_DOMAIN"
+            "AWS_REGION"
+            "DJANGO_SUPERUSER_USERNAME"
+            "DJANGO_SUPERUSER_EMAIL"
+            "DJANGO_SUPERUSER_PASSWORD"
           )
 
           if [[ "$DEPLOY_BRANCH" == "main" ]]; then
@@ -323,7 +332,7 @@ jobs:
 
             # Only export values needed by later workflow steps.
             case "$key" in
-              HETZNER_SSH_PRIVATE_KEY)
+              HETZNER_SSH_PRIVATE_KEY|HETZNER_SSH_KNOWN_HOSTS)
                 while IFS= read -r line; do
                   echo "::add-mask::$line"
                 done <<< "$value"
@@ -350,6 +359,19 @@ jobs:
           oauth-client-id: ${{ steps.inject-secrets.outputs.TS_OAUTH_CLIENT_ID }}
           oauth-secret: ${{ steps.inject-secrets.outputs.TS_OAUTH_CLIENT_SECRET }}
           tags: ${{ steps.inject-secrets.outputs.TAILSCALE_TAG }}
+      - name: Pin the host SSH key
+        env:
+          HETZNER_SSH_KNOWN_HOSTS: ${{ steps.inject-secrets.outputs.HETZNER_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$HETZNER_SSH_KNOWN_HOSTS" ]]; then
+            echo "::error::HETZNER_SSH_KNOWN_HOSTS must contain the pinned known_hosts line"
+            exit 1
+          fi
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$HETZNER_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
       - name: Create SSH key file for Ansible
         env:
           HETZNER_SSH_PRIVATE_KEY: ${{ steps.inject-secrets.outputs.HETZNER_SSH_PRIVATE_KEY }}
@@ -362,7 +384,6 @@ jobs:
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.post_reboot) }}
         shell: bash
         env:
-          ANSIBLE_HOST_KEY_CHECKING: "false"
           BWS_ACCESS_TOKEN: ${{ secrets.BWS_ACCESS_TOKEN }}
         run: |
           set -euo pipefail
@@ -394,7 +415,6 @@ jobs:
         if: ${{ hashFiles('.reboot-done') == '' }}
         shell: bash
         env:
-          ANSIBLE_HOST_KEY_CHECKING: "false"
           BWS_ACCESS_TOKEN: ${{ secrets.BWS_ACCESS_TOKEN }}
           POSTGRES_TAG: ${{ steps.image-meta.outputs.postgres_tag }}
         run: |

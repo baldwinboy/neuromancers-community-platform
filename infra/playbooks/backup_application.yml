@@ -88,6 +88,7 @@
         bws run -- /opt/scripts/backup.sh
       environment:
         BWS_ACCESS_TOKEN: "{{ bws_access_token }}"
+      no_log: true
 
     # A dump that cannot be restored is not a backup. Restore the newest dump
     # into a throwaway cluster and require the public schema to appear.
@@ -96,6 +97,8 @@
         set -euo pipefail
         find /opt/backups -maxdepth 1 -type f -name 'postgres-*.sql.gz' \
           -printf '%T@ %p\n' | sort -nr | sed -n '1p' | cut -d' ' -f2-
+      args:
+        executable: /bin/bash
       register: backup_dump
       changed_when: false
 
@@ -118,6 +121,8 @@
         set -euo pipefail
         docker ps --filter 'label=com.docker.compose.service=postgres' --format json \
           | jq -r '.Image' | sed -n '1p'
+      args:
+        executable: /bin/bash
       register: postgres_image
       changed_when: false
 
@@ -146,15 +151,28 @@
           docker logs backup-verify --tail 30 >&2 || true
           exit 1
         fi
-        gzip -dc "$dump" | docker exec -i backup-verify psql -U postgres -d verify --quiet >/dev/null
-        tables="$(docker exec backup-verify psql -U postgres -d verify -tAc \
-          "select count(*) from information_schema.tables where table_schema = 'public'")"
-        tables="${tables//[[:space:]]/}"
-        if [[ ! "$tables" =~ ^[0-9]+$ ]] || (( tables == 0 )); then
-          echo "ERROR: restore produced no tables (${tables})" >&2
+        gzip -dc "$dump" | docker exec -i backup-verify psql -U postgres -d postgres --quiet >/dev/null
+        databases="$(docker exec backup-verify psql -U postgres -d postgres -tAc \
+          "select datname from pg_database where not datistemplate and datname <> 'postgres'")"
+        tables=0
+        while IFS= read -r database; do
+          [[ -z "$database" ]] && continue
+          count="$(docker exec backup-verify psql -U postgres -d "$database" -tAc \
+            "select count(*) from information_schema.tables where table_schema = 'public'")"
+          count="${count//[[:space:]]/}"
+          if [[ ! "$count" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: could not count tables in ${database} (${count})" >&2
+            exit 1
+          fi
+          tables=$((tables + count))
+        done <<< "$databases"
+        if (( tables == 0 )); then
+          echo "ERROR: restore produced no public tables across restored databases" >&2
           exit 1
         fi
         echo "Restored ${tables} public tables from ${dump}"
+      args:
+        executable: /bin/bash
       environment:
         DUMP_FILE: "{{ backup_dump.stdout | trim }}"
         PG_IMAGE: "{{ postgres_image.stdout | trim }}"

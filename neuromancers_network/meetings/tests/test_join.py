@@ -117,6 +117,47 @@ class TestJoinTargets:
 
         assert resolve_join_target(peer, meeting_pk=meeting.pk) is None
 
+    @pytest.mark.parametrize("status", [MeetingStatus.DRAFT, MeetingStatus.ARCHIVED])
+    def test_paid_group_guest_can_still_join_unpublished(self, status):
+        _lead()
+        meeting, peer, seeker = _group()
+        meeting.status = status
+        meeting.save(validate=False)
+
+        target = resolve_join_target(seeker, meeting_pk=meeting.pk)
+
+        assert target is not None
+        assert target.is_guest
+        assert not target.is_host
+        assert resolve_join_target(peer, meeting_pk=meeting.pk) is None
+
+    def test_unpaid_group_guest_cannot_join_unpublished(self):
+        _lead()
+        meeting, _peer, _seeker = _group()
+        guest = UserFactory()
+        Booking.objects.create(
+            meeting=meeting,
+            support_seeker=guest,
+            status=BookingStatus.PENDING,
+        )
+        meeting.status = MeetingStatus.DRAFT
+        meeting.save(validate=False)
+
+        assert resolve_join_target(guest, meeting_pk=meeting.pk) is None
+
+    def test_host_with_paid_booking_cannot_join_unpublished(self):
+        _lead()
+        meeting, peer, _seeker = _group()
+        Booking.objects.create(
+            meeting=meeting,
+            support_seeker=peer,
+            status=BookingStatus.PAID,
+        )
+        meeting.status = MeetingStatus.ARCHIVED
+        meeting.save(validate=False)
+
+        assert resolve_join_target(peer, meeting_pk=meeting.pk) is None
+
     def test_window_open_and_closed(self):
         _lead(minutes=30)
         request_row, peer, _seeker = _one_to_one(offset_minutes=15)

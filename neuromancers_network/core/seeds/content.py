@@ -1,13 +1,14 @@
-"""The content seed pipeline and the wipe helpers behind ``reset_content``.
+"""The application seed pipeline and the wipe helpers behind ``reset_content``.
 
-:func:`seed_content` runs the steps in the order the roadmap documents:
+:func:`seed_app` is the single code-owned seed path for local startup,
+production bootstrap and ``reset_content``:
 
-    themes → reusable blocks → pages/forms → menus → auth pages → help →
-    email → error pages → cookies → periodic tasks, then reference/search index
-    rebuilds and detail-page validation.
+    themes → pages/forms/feeds/menus → errors → cookies → periodic tasks →
+    auth pages → help → dashboard → email → detail-page validation →
+    reference and search index rebuilds.
 
 :func:`wipe_content` removes everything those steps own and nothing else. It is
-the inverse of :func:`seed_content` and is only called from
+the inverse of :func:`seed_app` and is only called from
 ``manage.py reset_content``.
 
 Seeding steps re-create feeds and menus through the page seeder, so they share
@@ -28,7 +29,6 @@ from django.db import transaction
 from neuromancers_network.core.seeds.auth_pages import seed_auth_pages
 from neuromancers_network.core.seeds.cookies import seed_cookies
 from neuromancers_network.core.seeds.errors import seed_error_pages
-from neuromancers_network.core.seeds.pages import seed_dashboard
 from neuromancers_network.core.seeds.pages import seed_pages
 from neuromancers_network.core.seeds.periodic_tasks import seed_periodic_tasks
 from neuromancers_network.core.seeds.themes import seed_themes
@@ -84,37 +84,58 @@ def _validate_pages() -> None:
     validate_detail_pages(records=True)
 
 
-#: The documented seeding order, run with forced content.
-SEED_PIPELINE: tuple[SeedStep, ...] = (
+def _seed_dashboard() -> None:
+    from django.core.management import call_command  # noqa: PLC0415
+
+    call_command("seed_dashboard", force=True)
+
+
+#: The single application seed path, run with forced code-owned content.
+#:
+#: This is the pipeline used by local startup, production bootstrap and
+#: ``reset_content``. Steps share one transaction so a failure leaves the
+#: previous content intact.
+SEED_APP_PIPELINE: tuple[SeedStep, ...] = (
     SeedStep("themes", lambda: seed_themes(force=True)),
-    SeedStep("reusable", _clear_reusable_blocks),
     # Feeds, pages, forms and menus are created together by the page seeder.
     SeedStep("pages", lambda: seed_pages(force=True)),
-    SeedStep("dashboard", lambda: seed_dashboard(force=True)),
-    SeedStep("auth", lambda: seed_auth_pages(force=True)),
-    SeedStep("help", _seed_help),
-    SeedStep("email", _seed_email),
     SeedStep("errors", lambda: seed_error_pages(force=True)),
     SeedStep("cookies", lambda: seed_cookies(force=True)),
     SeedStep("periodic_tasks", seed_periodic_tasks),
-    SeedStep("indexes", _rebuild_indexes),
+    SeedStep("auth", lambda: seed_auth_pages(force=True)),
+    SeedStep("help", _seed_help),
+    SeedStep("dashboard", _seed_dashboard),
+    SeedStep("email", _seed_email),
     SeedStep("validation", _validate_pages),
+    SeedStep("indexes", _rebuild_indexes),
 )
 
 
-def seed_content() -> None:
-    """Run every content seed step in order.
+def seed_app() -> None:
+    """Seed every piece of code-owned application content.
 
-    Steps share one transaction so a failure leaves the previous content intact.
+    Code owns the seeded pages, forms, themes, feeds, menus, errors, cookies,
+    auth pages, help rows, dashboard body and email templates. A run therefore
+    converges those objects to the committed seed values and overwrites admin
+    edits to them. User-owned data is never touched.
     """
     with transaction.atomic():
-        for step in SEED_PIPELINE:
-            logger.info("Seeding content step %s", step.name)
+        for step in SEED_APP_PIPELINE:
+            logger.info("Seeding application content step %s", step.name)
             try:
                 step.run()
             except Exception as exc:
                 message = f"Content seed step {step.name!r} failed: {exc}"
                 raise ContentSeedError(message) from exc
+
+
+def finalize_reset() -> None:
+    """Run the reusable-block cleanup owned by a reset.
+
+    Search indexes are rebuilt by the final ``seed_app`` step so every seed
+    path (local start, bootstrap, reset) leaves the same index state.
+    """
+    _clear_reusable_blocks()
 
 
 # ---------------------------------------------------------------------------
@@ -137,6 +158,15 @@ WIPE_TARGETS: tuple[tuple[str, str], ...] = (
     ("wagtail_daisIE_feeds.Feed", "wagtail_daisIE_feeds.Feed"),
     ("wagtail_daisIE_menus.DaisyUIMenu", "wagtail_daisIE_menus.DaisyUIMenu"),
     ("wagtail_daisIE.DaisyUITheme", "wagtail_daisIE.DaisyUITheme"),
+    (
+        "wagtail_daisIE_notifications.EmailTemplate",
+        "wagtail_daisIE_notifications.EmailTemplate",
+    ),
+    (
+        "wagtail_daisIE_notifications.EmailReusableBlock",
+        "wagtail_daisIE_notifications.EmailReusableBlock",
+    ),
+    ("django_celery_beat.PeriodicTask", "django_celery_beat.PeriodicTask"),
 )
 
 

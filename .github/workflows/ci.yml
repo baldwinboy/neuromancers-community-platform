@@ -83,6 +83,7 @@ jobs:
           HETZNER_SSH_PUBLIC_KEY: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISyntaxCheckOnly"
         run: |
           set -euo pipefail
+          bash -n infra/scripts/install-bws.sh
           pip install 'ansible==15.1.*'
           ansible-galaxy collection install -r infra/galaxy/requirements.yml
           for play in \
@@ -324,6 +325,16 @@ jobs:
           exit-code: "0"
           ignore-unfixed: false
 
+      # Report HIGH for visibility, but block on fixable CRITICAL findings so
+      # an unfixed base image CVE cannot halt every deployment indefinitely.
+      - name: Enforce the application image vulnerability policy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/neuromancers-network:${{ github.sha }}
+          severity: CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+
       - name: Report postgres image vulnerabilities with Trivy
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -332,6 +343,14 @@ jobs:
           exit-code: "0"
           ignore-unfixed: false
 
+      - name: Enforce the postgres image vulnerability policy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/neuromancers-network-postgres:${{ steps.image-meta.outputs.postgres_tag }}
+          severity: CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+
       - name: Report go image vulnerabilities with Trivy
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -339,6 +358,14 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: "0"
           ignore-unfixed: false
+
+      - name: Enforce the go image vulnerability policy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/neuromancers-network-go:${{ github.sha }}
+          severity: CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
 
       - name: Verify SBOM and provenance attestations
         run: |

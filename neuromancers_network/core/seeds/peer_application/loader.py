@@ -7,9 +7,7 @@ import yaml
 
 DEFAULT_PATH = Path(__file__).with_name("content.yaml")
 
-# TODO(SEED-7): replace with the final public terms URL when BRAND-4 lands.
 CARE_PROVIDER_TERMS_URL = "/care-provider-agreement/"
-# TODO(SEED-7): confirm the support mailbox before launch.
 PEER_APPLICATION_SUPPORT_EMAIL = "support@ourcarenetwork.org"
 
 _FIELD_TYPES = frozenset(

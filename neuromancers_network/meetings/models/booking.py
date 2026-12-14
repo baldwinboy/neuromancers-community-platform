@@ -1,3 +1,5 @@
+import hashlib
+import json
 from decimal import Decimal
 
 import stripe
@@ -12,6 +14,7 @@ from djstripe.models import Session as StripeSession
 from neuromancers_network.core.models.base import Timestamped
 
 from .choices import BookingStatus
+from .choices import MeetingRequestStatus
 
 
 class Booking(FSMModelMixin, Timestamped):
@@ -69,6 +72,24 @@ class Booking(FSMModelMixin, Timestamped):
     def display_title(self) -> str:
         return f"Booking #{self.pk}"
 
+    @property
+    def payable_sessions(self):
+        """Sessions whose status may be charged at checkout."""
+        return self.sessions.filter(
+            status__in=[
+                MeetingRequestStatus.APPROVED,
+                MeetingRequestStatus.PENDING_PAYMENT,
+            ],
+        )
+
+    @property
+    def is_payable(self) -> bool:
+        if self.status != BookingStatus.PENDING:
+            return False
+        if self.sessions.exists():
+            return self.payable_sessions.exists()
+        return bool(self.total_amount and self.total_amount > 0)
+
     @transition(
         field=status,
         source=BookingStatus.PENDING,
@@ -108,9 +129,9 @@ class Booking(FSMModelMixin, Timestamped):
         Raises ``ValueError`` when a price cannot be resolved, so a cart is never
         charged zero for a misconfigured meeting.
         """
-        sessions = list(self.sessions.order_by("pk"))
+        sessions = list(self.payable_sessions.order_by("pk"))
         if not sessions:
-            price = self.meeting.price
+            price = self.total_amount or self.meeting.price
             if price is None or price <= 0:
                 message = "Booking has no amount to charge"
                 raise ValueError(message)
@@ -156,7 +177,7 @@ def _group_by_peer_currency(bookings) -> dict[tuple[int, str], list[Booking]]:
 
 def _booking_items(booking) -> list[tuple]:
     """Return ``(meeting, amount, ref)`` for each chargeable item in *booking*."""
-    sessions = list(booking.sessions.order_by("pk"))
+    sessions = list(booking.payable_sessions.order_by("pk"))
     if sessions:
         items = []
         booking_total = Decimal("0")
@@ -167,6 +188,9 @@ def _booking_items(booking) -> list[tuple]:
         booking.total_amount = booking_total
         return items
 
+    if booking.sessions.exists():
+        message = "Booking has no sessions that can be paid"
+        raise ValueError(message)
     amount = booking.total_amount or booking.compute_total()
     if not amount or amount <= 0:
         message = "Booking has no amount to charge"
@@ -219,7 +243,9 @@ def _peer_session_kwargs(peer_bookings, request, stripe_settings, adaptive_prici
 
     session_kwargs = {
         "mode": "payment",
-        "success_url": request.build_absolute_uri("/pay/success/"),
+        "success_url": request.build_absolute_uri(
+            "/pay/success/?session_id={CHECKOUT_SESSION_ID}",
+        ),
         "cancel_url": request.build_absolute_uri("/pay/cancelled/"),
         "line_items": line_items,
         "metadata": {
@@ -238,6 +264,18 @@ def _peer_session_kwargs(peer_bookings, request, stripe_settings, adaptive_prici
     return session_kwargs
 
 
+def _checkout_idempotency_key(bookings) -> str:
+    """Return a stable key for the exact contents of one cart."""
+    parts = []
+    for booking in sorted(bookings, key=lambda item: item.pk):
+        for _meeting, amount, ref in _booking_items(booking):
+            parts.append([ref, str(amount)])
+    digest = hashlib.sha256(
+        json.dumps(parts, separators=(",", ":")).encode("utf-8"),
+    ).hexdigest()
+    return f"booking-checkout:{digest}"
+
+
 def create_checkout_session_for_bookings(bookings, request) -> str:
     """Create one Checkout Session for *bookings* and return its URL.
 
@@ -254,6 +292,10 @@ def create_checkout_session_for_bookings(bookings, request) -> str:
     if not bookings:
         message = "No bookings to pay for"
         raise ValueError(message)
+    for booking in bookings:
+        if booking.status != BookingStatus.PENDING:
+            message = "Only unpaid bookings can be paid"
+            raise ValueError(message)
     groups = _group_by_peer_currency(bookings)
     if len(groups) > 1:
         message = "A checkout can only include one care provider and currency"
@@ -274,6 +316,8 @@ def create_checkout_session_for_bookings(bookings, request) -> str:
         stripe_settings,
         adaptive_pricing,
     )
+    checkout_idempotency_key = _checkout_idempotency_key(peer_bookings)
+    session_kwargs["idempotency_key"] = checkout_idempotency_key
     session = stripe.checkout.Session.create(**session_kwargs)
     StripeSession.sync_from_stripe_data(
         session,

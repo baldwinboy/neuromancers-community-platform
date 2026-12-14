@@ -298,6 +298,14 @@ def disconnect_connection(
                 "Remote Google Calendar revoke failed for connection %s",
                 connection.pk,
             )
+    elif connection.provider == CalendarProvider.MICROSOFT:
+        try:
+            microsoft.revoke(connection)
+        except Exception:  # noqa: BLE001 - revoke is best effort
+            logger.warning(
+                "Remote Microsoft Calendar revoke failed for connection %s",
+                connection.pk,
+            )
     with transaction.atomic():
         record_audit(
             action="calendar.connection.disconnect",
@@ -403,6 +411,8 @@ def sync_due_connections(*, now: dt.datetime | None = None) -> int:
             CalendarConnectionStatus.ACTIVE,
             CalendarConnectionStatus.ERROR,
         ],
+        user__is_active=True,
+        user__deactivated_at__isnull=True,
     ).filter(Q(last_synced_at__isnull=True) | Q(last_synced_at__lt=cutoff))
     count = 0
     for pk in connections.values_list("pk", flat=True):
@@ -425,6 +435,8 @@ def sync_connection(connection_id: int, *, now: dt.datetime | None = None) -> No
         CalendarConnection.objects.select_related("user")
         .filter(
             pk=connection_id,
+            user__is_active=True,
+            user__deactivated_at__isnull=True,
         )
         .first()
     )

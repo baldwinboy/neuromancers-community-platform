@@ -47,8 +47,12 @@
       {% block messages %}
         {% daisie_messages %}
       {% endblock messages %}
-      {% block content %}
-      {% endblock content %}
+      {% block content_shell %}
+        <div class="{% block content_shell_class %}{% endblock content_shell_class %}">
+          {% block content %}
+          {% endblock content %}
+        </div>
+      {% endblock content_shell %}
     </main>
     {% block footer %}
       {% daisyui_menu "Footer" %}

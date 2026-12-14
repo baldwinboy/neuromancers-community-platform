@@ -95,8 +95,14 @@ bws run -- 'ansible-playbook infra/playbooks/site.yml --inventory infra/inventor
 - `DJANGO_AWS_S3_CUSTOM_DOMAIN`
 - `DJANGO_SECRET_KEY`
 - `DJANGO_SECURE_SSL_REDIRECT`
+- `DJANGO_SECURE_HSTS_SECONDS` (optional; defaults to one year)
+- `DJANGO_SECURE_HSTS_PRELOAD` (optional; defaults to off)
 - `DJANGO_SERVER_EMAIL`
 - `DJANGO_SETTINGS_MODULE`
+- `DJANGO_SUPERUSER_EMAIL`
+- `DJANGO_SUPERUSER_PASSWORD`
+- `DJANGO_SUPERUSER_USERNAME`
+- `SENTRY_DSN` (optional; Sentry is disabled when empty)
 - `WAGTAILADMIN_NOTIFICATION_FROM_EMAIL` (optional)
 - `CANONICAL_DOMAIN` (production only)
 - `CLOUDFLARE_TUNNEL_TOKEN` (production only)
@@ -104,6 +110,7 @@ bws run -- 'ansible-playbook infra/playbooks/site.yml --inventory infra/inventor
 - `IONOS_API_KEY` (migration-only; no runtime role)
 - `RATELIMIT_TRUSTED_PROXIES` (optional override)
 - `HETZNER_SSH_HOST`
+- `HETZNER_SSH_KNOWN_HOSTS`
 - `HETZNER_SSH_PRIVATE_KEY`
 - `HETZNER_SSH_USER`
 - `POSTGRES_DB`
@@ -157,7 +164,7 @@ with a different key.
 
 1. Validate `BWS_ACCESS_TOKEN` is present in the active GitHub environment.
 2. Validate required Bitwarden keys exist before starting deploy mutation.
-	Deploy minimum includes `HETZNER_SSH_HOST`, `HETZNER_SSH_PRIVATE_KEY`, `HETZNER_SSH_USER`, `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_CLIENT_SECRET`, `TAILSCALE_TAG`, `COOLIFY_ADMIN_USERNAME`, `COOLIFY_ADMIN_EMAIL`, `COOLIFY_ADMIN_PASSWORD`, `COOLIFY_ADMIN_TOKEN`, plus the runtime keys in [Coolify Env Mapping](../infra/coolify-env-mapping.md).
+	Deploy minimum includes `HETZNER_SSH_HOST`, `HETZNER_SSH_KNOWN_HOSTS`, `HETZNER_SSH_PRIVATE_KEY`, `HETZNER_SSH_USER`, `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_CLIENT_SECRET`, `TAILSCALE_TAG`, `COOLIFY_ADMIN_USERNAME`, `COOLIFY_ADMIN_EMAIL`, `COOLIFY_ADMIN_PASSWORD`, `COOLIFY_ADMIN_TOKEN`, plus the runtime keys in [Coolify Env Mapping](../infra/coolify-env-mapping.md).
 3. Fail fast if any required key is missing or empty.
 4. Mask every extracted secret before writing to step outputs or logs, including every line of multi-line values.
 
