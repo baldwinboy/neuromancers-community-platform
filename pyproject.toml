@@ -38,7 +38,7 @@ dependencies = [
   "django-taggit==6.1.0",
   "draftail-text-utils==3.0.4",
   "faker>=40",
-  "gunicorn==26.2.0",
+  "gunicorn==27.0.1",
   "hiredis==3.5.0",
   "icalendar>=7.3.0",
   "pillow==13.0.0",
