@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -9,6 +10,7 @@ import yaml
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
+from django.db.models import ProtectedError
 
 from neuromancers_network.core.seeds.email.builders import build_allauth_spec
 from neuromancers_network.core.seeds.email.builders import build_body
@@ -21,6 +23,8 @@ if TYPE_CHECKING:
     from neuromancers_network.core.seeds.email.components import EmailComponents
 
 DATA_PATH = Path(__file__).with_name("content.yaml")
+
+logger = logging.getLogger(__name__)
 
 
 def _load_data() -> dict:
@@ -162,12 +166,48 @@ def seed_event_templates(
             template=template,
         )
 
-        DaisieBridgeSubscriber.objects.update_or_create(
-            event_type=key,
-            defaults={"label": label, "is_active": True},
+        subscribers = DaisieBridgeSubscriber.objects.filter(event_type=key).order_by(
+            "pk",
         )
+        subscriber = subscribers.first()
+        if subscriber is None:
+            DaisieBridgeSubscriber.objects.create(
+                event_type=key,
+                label=label,
+                is_active=True,
+            )
+        else:
+            subscriber.label = label
+            subscriber.is_active = True
+            subscriber.save(update_fields=["label", "is_active", "updated_at"])
+            subscribers.exclude(pk=subscriber.pk).update(is_active=False)
         count += 1
     return count
+
+
+def _delete_stale_templates() -> None:
+    """Remove keyed templates that this seeder no longer owns.
+
+    Templates with a blank ``template_key`` are admin-authored and are kept.
+    A template referenced by a campaign is protected; log it and leave it for
+    the campaign owner to reconcile instead of failing every startup.
+    """
+    from django.db.models import Q  # noqa: PLC0415
+    from wagtail_daisIE.allauth_emails.catalogue import get_allauth_emails  # noqa: PLC0415
+    from wagtail_daisIE.notifications.models import EmailTemplate  # noqa: PLC0415
+
+    expected = {f"allauth:{email.prefix}" for email in get_allauth_emails()}
+    expected.update(getattr(settings, "WAGTAIL_DAISIE_NOTIFICATION_BRIDGES", {}))
+    stale = EmailTemplate.objects.exclude(
+        Q(template_key="") | Q(template_key__isnull=True),
+    ).exclude(template_key__in=expected)
+    try:
+        stale.delete()
+    except ProtectedError:
+        logger.warning(
+            "Leaving stale email templates that are referenced by a campaign: %s",
+            sorted(stale.values_list("template_key", flat=True)),
+        )
 
 
 def seed_email_templates(*, force: bool = False) -> dict:
@@ -191,8 +231,19 @@ def seed_email_templates(*, force: bool = False) -> dict:
             components=components,
             dashboard_url=dashboard_url,
         )
+        _delete_stale_templates()
 
-    return {"allauth": allauth, "events": events, "reusables": 3}
+    return {
+        "allauth": allauth,
+        "events": events,
+        "reusables": len(
+            (
+                components.header,
+                components.footer,
+                components.transactional_footer,
+            ),
+        ),
+    }
 
 
 __all__ = [

@@ -19,6 +19,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 TRUSTED_PROXIES = ["172.16.0.0/12"]
 PUBLIC_VISITOR = "198.51.100.7"
 SPOOFED_CLIENT = "203.0.113.99"
+ONE_YEAR_SECONDS = 31_536_000
 
 PRODUCTION_ENV = {
     "DJANGO_SECRET_KEY": "test-secret",
@@ -57,6 +58,8 @@ print(json.dumps({
     ),
     "trusted": s.RATELIMIT_TRUSTED_PROXIES,
     "allauth": getattr(s, "ALLAUTH_TRUSTED_CLIENT_IP_HEADER", None),
+    "hsts": s.SECURE_HSTS_SECONDS,
+    "hsts_preload": s.SECURE_HSTS_PRELOAD,
 }))
 """
     result = subprocess.run(  # noqa: S603
@@ -182,3 +185,29 @@ class TestProductionSettings:
 
         assert unset["notification_email"] is None
         assert configured["notification_email"] == "alerts@example.test"
+
+    def test_hsts_is_preload_valid_and_preload_is_opt_in(self):
+        settings = _production_settings(CANONICAL_DOMAIN="app.example.test")
+
+        assert settings["hsts"] == ONE_YEAR_SECONDS
+        assert settings["hsts_preload"] is False
+
+    def test_production_imports_without_a_sentry_dsn(self):
+        env = {
+            key: value for key, value in PRODUCTION_ENV.items() if key != "SENTRY_DSN"
+        }
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "from config.settings import production as s; print(s.SENTRY_DSN)",
+            ],
+            cwd=REPO_ROOT,
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+        assert result.stdout.strip() == ""

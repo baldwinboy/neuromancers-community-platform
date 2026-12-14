@@ -18,6 +18,16 @@ from neuromancers_network.users.tests.factories import UserFactory
 pytestmark = pytest.mark.django_db
 
 
+@pytest.fixture(autouse=True)
+def immediate_tasks(settings):
+    """These tests assert automatic Wagtail indexing on save."""
+    settings.TASKS = {
+        "default": {
+            "BACKEND": "django_tasks.backends.immediate.ImmediateBackend",
+        },
+    }
+
+
 def _home() -> HomePage:
     home = HomePage.objects.first()
     if home is None:

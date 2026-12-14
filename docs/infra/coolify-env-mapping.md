@@ -52,11 +52,14 @@ internal-only and is never sent to a browser. The Celery worker joins
 - `DJANGO_AWS_S3_CUSTOM_DOMAIN` — public bucket hostname, bare host (e.g. `<bucket>.t3.tigrisfiles.io`)
 - `DJANGO_SECRET_KEY`
 - `DJANGO_SECURE_SSL_REDIRECT`
+- `DJANGO_SECURE_HSTS_SECONDS` (optional; defaults to one year)
+- `DJANGO_SECURE_HSTS_PRELOAD` (optional; defaults to off)
 - `DJANGO_SERVER_EMAIL`
 - `DJANGO_SETTINGS_MODULE`
 - `DJANGO_SUPERUSER_EMAIL`
 - `DJANGO_SUPERUSER_PASSWORD`
 - `DJANGO_SUPERUSER_USERNAME`
+- `SENTRY_DSN` (optional; Sentry is disabled when empty)
 - `POSTGRES_DB`
 - `POSTGRES_HOST`
 - `POSTGRES_PASSWORD`

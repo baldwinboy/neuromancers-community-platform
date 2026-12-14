@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from datetime import datetime
 from datetime import timedelta
 from decimal import Decimal
@@ -26,8 +25,6 @@ if TYPE_CHECKING:
 
     from .models import Meeting
 
-logger = logging.getLogger(__name__)
-
 
 def default_terms_for(peer: UserType) -> str:
     """Return the peer's default terms, or an empty string."""
@@ -40,6 +37,7 @@ def default_terms_for(peer: UserType) -> str:
 def create_meeting(*, peer: UserType, **fields) -> Meeting:
     """Create a meeting for *peer*, seeding terms from the peer's defaults."""
     from .models import Meeting  # noqa: PLC0415
+    from .models import MeetingType  # noqa: PLC0415
 
     if not is_eligible_peer(peer):
         message = "Peer is not eligible to create meetings"
@@ -49,6 +47,10 @@ def create_meeting(*, peer: UserType, **fields) -> Meeting:
     countries = fields.pop("countries", None)
     languages = fields.pop("languages", None)
     fields.setdefault("terms", default_terms_for(peer))
+    if fields.get("meeting_type") == MeetingType.GROUP and not fields.get(
+        "max_participants",
+    ):
+        fields["max_participants"] = 200
     meeting = Meeting(peer=peer, **fields)
     meeting.save()
     if tags is not None:
@@ -72,6 +74,7 @@ def publish_meeting(meeting: Meeting) -> Meeting:
         raise PermissionDenied(message)
 
     meeting.publish()
+    meeting.full_clean()
     meeting.save(validate=False, update_fields=["status", "updated_at"])
     return meeting
 
@@ -90,46 +93,93 @@ def unpublish_all(peer) -> int:
     return unpublished
 
 
-def delete_all(peer) -> int:
-    """Delete every meeting owned by *peer*. Returns the number deleted."""
-    from .models import Meeting  # noqa: PLC0415
+class MeetingDeletionError(ValueError):
+    """A meeting with financial records cannot be deleted safely."""
 
+
+def meeting_has_financial_records(meeting) -> bool:
+    """Whether deleting *meeting* would destroy financial history."""
+    from .models import Booking  # noqa: PLC0415
+    from .models import MeetingRequest  # noqa: PLC0415
+    from .models import RefundRequest  # noqa: PLC0415
+
+    return (
+        Booking.objects.filter(meeting=meeting).exists()
+        or MeetingRequest.objects.filter(meeting=meeting).exists()
+        or RefundRequest.objects.filter(meeting_request__meeting=meeting).exists()
+    )
+
+
+def delete_all(peer) -> int:
+    """Delete meetings owned by *peer* only when they have no financial records."""
+    from .models import Booking  # noqa: PLC0415
+    from .models import Meeting  # noqa: PLC0415
+    from .models import MeetingRequest  # noqa: PLC0415
+
+    if (
+        Booking.objects.filter(meeting__peer=peer).exists()
+        or MeetingRequest.objects.filter(meeting__peer=peer).exists()
+    ):
+        message = (
+            "Meetings with bookings or requests cannot be deleted. "
+            "Archive them instead."
+        )
+        raise MeetingDeletionError(message)
     meetings = Meeting.objects.filter(peer=peer)
     deleted = meetings.count()
-    cancel_and_refund_for_peer(peer)
     meetings.delete()
     return deleted
 
 
 def delete_meeting(meeting) -> None:
-    """Cancel/refund a meeting's active sessions, then delete the meeting."""
-    cancel_and_refund_for_meeting(meeting)
+    """Delete a meeting only when no booking/request/refund history exists."""
+    if meeting_has_financial_records(meeting):
+        message = (
+            "This meeting has bookings or refund history and cannot be deleted. "
+            "Archive it instead."
+        )
+        raise MeetingDeletionError(message)
     meeting.delete()
 
 
 def _cancel_and_refund_requests(requests, reason: str) -> int:
     """Cancel active requests, requesting refunds for paid ones.
 
-    Refunds follow the meeting's approval policy (auto-issued or left pending
-    for review); a Stripe failure is logged and never blocks the cancellation.
+    The whole batch runs in one transaction. If a refund cannot be requested,
+    the exception propagates and the cancellation is rolled back; reporting a
+    cancelled booking whose refund was silently skipped is not acceptable.
     Cancelling emits the existing ``booking_cancelled`` notification.
     """
+    from .models import Booking  # noqa: PLC0415
     from .models import MeetingRequestStatus  # noqa: PLC0415
 
     cancelled = 0
-    for request in requests:
-        if request.status == MeetingRequestStatus.PAID:
-            try:
+    affected_bookings: set[int] = set()
+    with transaction.atomic():
+        for request in requests.select_for_update():
+            if request.booking_id:
+                affected_bookings.add(request.booking_id)
+            if request.status == MeetingRequestStatus.PAID:
                 request.request_refund(reason)
-            except Exception:
-                logger.exception(
-                    "Failed to request refund for meeting request %s",
-                    request.pk,
-                )
-        if can_proceed(request.cancel):
-            request.cancel()
-            request.save(validate=False, update_fields=["status", "updated_at"])
-            cancelled += 1
+            if can_proceed(request.cancel):
+                request.cancel()
+                request.save(validate=False, update_fields=["status", "updated_at"])
+                cancelled += 1
+        for booking_id in affected_bookings:
+            booking = Booking.objects.select_for_update().filter(pk=booking_id).first()
+            if booking is None:
+                continue
+            if booking.sessions.exclude(
+                status__in=[
+                    MeetingRequestStatus.CANCELLED,
+                    MeetingRequestStatus.COMPLETED,
+                    MeetingRequestStatus.REJECTED,
+                ],
+            ).exists():
+                continue
+            if can_proceed(booking.cancel):
+                booking.cancel()
+                booking.save(update_fields=["status", "updated_at"])
     return cancelled
 
 
@@ -150,23 +200,68 @@ def _active_requests(**filters):
     )
 
 
+def _cancel_sessionless_bookings(bookings, reason: str) -> int:
+    """Refund or cancel paid/unpaid group bookings that have no request rows."""
+    from neuromancers_network.payments.services import refund_booking  # noqa: PLC0415
+
+    from .models import BookingStatus  # noqa: PLC0415
+
+    cancelled = 0
+    with transaction.atomic():
+        for booking in bookings.select_for_update():
+            if booking.sessions.exists():
+                continue
+            if booking.status == BookingStatus.PAID:
+                refund_booking(booking, reason)
+                cancelled += 1
+            elif booking.status == BookingStatus.PENDING and can_proceed(
+                booking.cancel,
+            ):
+                booking.cancel()
+                booking.save(update_fields=["status", "updated_at"])
+                cancelled += 1
+    return cancelled
+
+
 def cancel_and_refund_for_peer(peer) -> int:
     """Cancel a peer's active bookings and request refunds for paid sessions.
 
     Used when a peer withdraws (deactivation/deletion).
     """
-    return _cancel_and_refund_requests(
+    from .models import Booking  # noqa: PLC0415
+    from .models import BookingStatus  # noqa: PLC0415
+
+    reason = "Care provider is no longer available"
+    cancelled_requests = _cancel_and_refund_requests(
         _active_requests(meeting__peer=peer),
-        "Care provider is no longer available",
+        reason,
     )
+    cancelled_bookings = _cancel_sessionless_bookings(
+        Booking.objects.filter(meeting__peer=peer).exclude(
+            status__in=[BookingStatus.CANCELLED, BookingStatus.REFUNDED],
+        ),
+        reason,
+    )
+    return cancelled_requests + cancelled_bookings
 
 
 def cancel_and_refund_for_meeting(meeting) -> int:
     """Cancel a meeting's active bookings and request refunds for paid sessions."""
-    return _cancel_and_refund_requests(
+    from .models import Booking  # noqa: PLC0415
+    from .models import BookingStatus  # noqa: PLC0415
+
+    reason = "The meeting was cancelled"
+    cancelled_requests = _cancel_and_refund_requests(
         _active_requests(meeting=meeting),
-        "The meeting was cancelled",
+        reason,
     )
+    cancelled_bookings = _cancel_sessionless_bookings(
+        Booking.objects.filter(meeting=meeting).exclude(
+            status__in=[BookingStatus.CANCELLED, BookingStatus.REFUNDED],
+        ),
+        reason,
+    )
+    return cancelled_requests + cancelled_bookings
 
 
 def default_access_needs_for(seeker: UserType) -> str:
@@ -223,7 +318,7 @@ def _ensure_slot_available(meeting: Meeting, start, duration_minutes) -> None:
         )
 
 
-def create_booking(  # noqa: PLR0913
+def create_booking(  # noqa: C901, PLR0913
     *,
     meeting: Meeting,
     seeker: UserType,
@@ -242,6 +337,14 @@ def create_booking(  # noqa: PLR0913
     from .models import Booking  # noqa: PLC0415
     from .models import Meeting as MeetingModel  # noqa: PLC0415
     from .models import MeetingRequest  # noqa: PLC0415
+    from .models import MeetingStatus  # noqa: PLC0415
+
+    if meeting.status != MeetingStatus.PUBLISHED:
+        message = _("This meeting is not open for bookings.")
+        raise ValidationError(message)
+    if seeker.pk == meeting.peer_id:
+        message = _("You cannot book your own meeting.")
+        raise ValidationError(message)
 
     if not is_eligible_peer(meeting.peer):
         message = _("This care provider is not currently available for bookings.")
@@ -281,11 +384,22 @@ def create_booking(  # noqa: PLR0913
         booking = Booking.objects.create(**booking_kwargs)
 
         for session in sessions or []:
-            requested_start = session.get("requested_start_time")
+            requested_start = _coerce_datetime(session.get("requested_start_time"))
             requested_duration = session.get("requested_duration_minutes")
+            if requested_start is not None and requested_start <= timezone.now():
+                message = _("The requested start time must be in the future.")
+                raise ValidationError({"requested_start_time": message})
+            if requested_duration:
+                requested_duration = int(requested_duration)
+                offered = locked.offered_durations
+                if offered and requested_duration not in offered:
+                    message = _("That session duration is not offered.")
+                    raise ValidationError(
+                        {"requested_duration_minutes": message},
+                    )
             _ensure_slot_available(
                 locked,
-                _coerce_datetime(requested_start),
+                requested_start,
                 requested_duration,
             )
             request = MeetingRequest(

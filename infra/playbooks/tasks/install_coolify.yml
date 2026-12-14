@@ -16,6 +16,7 @@
     ROOT_USER_EMAIL: "{{ coolify_admin_email }}"
     ROOT_USER_PASSWORD: "{{ coolify_admin_password }}"
   when: not coolify_env.stat.exists
+  no_log: true
 
 - name: Ensure deploy SSH user is in docker group
   ansible.builtin.user:
@@ -70,6 +71,7 @@
     ROOT_USERNAME: "{{ coolify_admin_username }}"
     ROOT_USER_EMAIL: "{{ coolify_admin_email }}"
     ROOT_USER_PASSWORD: "{{ coolify_admin_password }}"
+  no_log: true
   when:
     - coolify_env.stat.exists
     - not (coolify_main_exists | default(false))

@@ -1,6 +1,5 @@
 from datetime import timedelta
 from decimal import Decimal
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -11,13 +10,14 @@ from django.db import transaction
 from django.test import RequestFactory
 from django.utils import timezone
 
+from neuromancers_network.core.models import HomePage
 from neuromancers_network.core.models import StripeSettings
-from neuromancers_network.inbox.models import NotificationEventLog
 from neuromancers_network.meetings.actions import bookings_approve
 from neuromancers_network.meetings.actions import bookings_revoke
 from neuromancers_network.meetings.actions import meetings_apply_terms_template
 from neuromancers_network.meetings.actions import meetings_delete
 from neuromancers_network.meetings.actions import refunds_approve
+from neuromancers_network.meetings.forms_pages import FormSubmissionError
 from neuromancers_network.meetings.forms_pages import MeetingEditFormPage
 from neuromancers_network.meetings.models import ApprovalPolicy
 from neuromancers_network.meetings.models import Meeting
@@ -30,6 +30,7 @@ from neuromancers_network.meetings.models import PricingType
 from neuromancers_network.meetings.models import RefundRequest
 from neuromancers_network.meetings.models import RefundStatus
 from neuromancers_network.meetings.selectors import my_meetings
+from neuromancers_network.meetings.services import MeetingDeletionError
 from neuromancers_network.meetings.services import apply_duration_tiers
 from neuromancers_network.meetings.services import cancel_and_refund_for_peer
 from neuromancers_network.meetings.services import create_booking
@@ -86,6 +87,37 @@ class TestCreateMeeting:
 
         assert meeting.terms == "Custom"
 
+    def test_group_meeting_defaults_to_the_capacity_limit(self):
+        peer = make_peer()
+        fields = meeting_fields()
+        fields.update(
+            {
+                "meeting_type": MeetingType.GROUP,
+                "scheduled_at": timezone.now() + timedelta(days=2),
+                "duration_minutes": 60,
+            },
+        )
+
+        meeting = create_meeting(peer=peer, **fields)
+
+        assert meeting.max_participants == 200  # noqa: PLR2004
+
+    def test_explicit_group_capacity_is_kept(self):
+        peer = make_peer()
+        fields = meeting_fields()
+        fields.update(
+            {
+                "meeting_type": MeetingType.GROUP,
+                "scheduled_at": timezone.now() + timedelta(days=2),
+                "duration_minutes": 60,
+                "max_participants": 25,
+            },
+        )
+
+        meeting = create_meeting(peer=peer, **fields)
+
+        assert meeting.max_participants == 25  # noqa: PLR2004
+
 
 class TestMeetingManageActions:
     def test_delete_requires_ownership(self):
@@ -121,19 +153,64 @@ class TestMyMeetings:
 
 
 class TestMeetingEditFormPage:
+    def _page(self):
+        home = HomePage.objects.first()
+        page = MeetingEditFormPage(
+            title="Edit",
+            slug="edit-form-test",
+            instance_model="editable_meeting",
+        )
+        home.add_child(instance=page)
+        return page
+
+    def test_resolves_the_owners_meeting_from_the_query_string(self):
+        meeting = make_meeting(peer=make_peer())
+        page = self._page()
+        request = RequestFactory().get(f"/edit-session/?meeting={meeting.pk}")
+        request.user = meeting.peer
+        page._daisie_request = request  # noqa: SLF001
+
+        page.get_form()
+
+        assert page._daisie_instance == meeting  # noqa: SLF001
+
+    def test_resolves_the_meeting_from_a_post_field(self):
+        meeting = make_meeting(peer=make_peer())
+        page = self._page()
+        request = RequestFactory().post("/edit-session/", {"meeting": meeting.pk})
+        request.user = meeting.peer
+        page._daisie_request = request  # noqa: SLF001
+
+        page.get_form(request.POST)
+
+        assert page._daisie_instance == meeting  # noqa: SLF001
+
+    def test_does_not_resolve_another_members_meeting(self):
+        meeting = make_meeting(peer=make_peer())
+        page = self._page()
+        request = RequestFactory().get(f"/edit-session/?meeting={meeting.pk}")
+        request.user = make_peer()
+        page._daisie_request = request  # noqa: SLF001
+
+        page.get_form()
+
+        assert page._daisie_instance is None  # noqa: SLF001
+
     def test_non_owner_cannot_update(self):
         meeting = make_meeting(peer=make_peer())
         page = MeetingEditFormPage()
         setattr(page, "_daisie_request", _request(make_peer()))  # noqa: B010
 
-        assert page.update_instance_from_submission(object(), meeting) is None
+        with pytest.raises(FormSubmissionError, match="cannot edit"):
+            page.update_instance_from_submission(object(), meeting)
 
     def test_anonymous_cannot_update(self):
         meeting = make_meeting(peer=make_peer())
         page = MeetingEditFormPage()
         setattr(page, "_daisie_request", None)  # noqa: B010
 
-        assert page.update_instance_from_submission(object(), meeting) is None
+        with pytest.raises(FormSubmissionError, match="Sign in"):
+            page.update_instance_from_submission(object(), meeting)
 
 
 def make_meeting_with_tiers():
@@ -406,59 +483,56 @@ class TestBulkMeetingServices:
         assert paid.status == MeetingRequestStatus.CANCELLED
         assert RefundRequest.objects.filter(meeting_request=paid).exists()
 
+    def test_refund_failure_aborts_cancellation(self):
+        peer = make_peer()
+        paid = _paid_request(peer, refund_requires_approval=False)
+
+        with pytest.raises(ValueError, match="Stripe secret key"):
+            cancel_and_refund_for_peer(peer)
+
+        paid.refresh_from_db()
+        assert paid.status == MeetingRequestStatus.PAID
+        assert not RefundRequest.objects.filter(meeting_request=paid).exists()
+
 
 class TestMeetingDeletion:
-    def test_delete_meeting_cancels_and_notifies(self):
+    def test_delete_meeting_with_financial_history_is_blocked(self):
         peer = make_peer()
         request = _paid_request(peer, refund_requires_approval=True)
         meeting = request.meeting
+
+        with pytest.raises(MeetingDeletionError):
+            delete_meeting(meeting)
+
+        assert Meeting.objects.filter(pk=meeting.pk).exists()
+        request.refresh_from_db()
+        assert request.status != MeetingRequestStatus.CANCELLED
+
+    def test_delete_meeting_without_history_deletes(self):
+        meeting = make_meeting(peer=make_peer())
 
         delete_meeting(meeting)
 
         assert not Meeting.objects.filter(pk=meeting.pk).exists()
-        assert NotificationEventLog.objects.filter(
-            event_type="booking_cancelled",
-            event_ref=f"meetingrequest.{request.pk}.cancel",
-        ).exists()
 
-    def test_delete_meeting_refunds_paid_request(self):
-        config = StripeSettings.load()
-        config.secret_key = "sk_test_123"  # noqa: S105
-        config.charge_type = StripeSettings.ChargeType.DESTINATION
-        config.save()
+    def test_delete_all_is_blocked_by_requests(self):
         peer = make_peer()
-        request = _paid_request(peer, refund_requires_approval=False)
-        meeting = request.meeting
+        _paid_request(peer, refund_requires_approval=True)
 
-        with (
-            patch(
-                "neuromancers_network.meetings.models.refund.stripe.Refund.create",
-            ) as create_refund,
-            patch(
-                "neuromancers_network.meetings.models.refund."
-                "StripeRefund.sync_from_stripe_data",
-            ),
-        ):
-            create_refund.return_value = SimpleNamespace(id="re_delete")
-            delete_meeting(meeting)
+        with pytest.raises(MeetingDeletionError):
+            delete_all(peer)
 
-        assert not Meeting.objects.filter(pk=meeting.pk).exists()
-        assert NotificationEventLog.objects.filter(
-            event_type="refund_refunded",
-            payload__meta__meeting_request_id=request.pk,
-        ).exists()
+        assert Meeting.objects.filter(peer=peer).exists()
 
-    def test_delete_all_cancels_active_requests(self):
+    def test_delete_all_without_history_deletes_only_that_peer(self):
         peer = make_peer()
-        request = _paid_request(peer, refund_requires_approval=True)
+        make_meeting(peer=peer, title="Keep")
+        make_meeting(peer=make_peer(), title="Other")
 
-        delete_all(peer)
+        deleted = delete_all(peer)
 
+        assert deleted == 1
         assert not Meeting.objects.filter(peer=peer).exists()
-        assert NotificationEventLog.objects.filter(
-            event_type="booking_cancelled",
-            event_ref=f"meetingrequest.{request.pk}.cancel",
-        ).exists()
 
 
 class TestMeetingSchedulingWindow:

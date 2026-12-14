@@ -69,9 +69,12 @@ from neuromancers_network.meetings.forms_pages import ReviewFormPage
 from neuromancers_network.moderation.models import SupportFormPage
 
 logger = logging.getLogger(__name__)
+_STREAM_TUPLE_ARITY = 2
 
 #: The theme every seeded page is pinned to.
 DEFAULT_THEME_NAME = "neuromancers"
+#: Explicit marker for the one home paragraph that is centred by the seed.
+HOME_CENTER_FIRST_PARAGRAPH = "Your all-in-one stop"
 
 #: Slugs that must never exist. ``support`` is a Django route registered before
 #: ``wagtail_urls`` in ``config/urls.py``, so a page with that slug is
@@ -82,15 +85,16 @@ RETIRED_SLUGS: frozenset[str] = frozenset(
 
 #: Pages whose content is owned by another story: the seeder creates the page
 #: and never writes its body.
-SHELL_SLUGS: frozenset[str] = frozenset(
-    {
-        "care-provider-agreement",
-    },
-)
+SHELL_SLUGS: frozenset[str] = frozenset()
 
 #: Slugs whose bodies come from the legal Markdown seed files.
 LEGAL_SLUGS: frozenset[str] = frozenset(
-    {"privacy-policy", "safeguarding", "terms"},
+    {
+        "care-provider-agreement",
+        "privacy-policy",
+        "safeguarding",
+        "terms",
+    },
 )
 
 #: Pages whose body is written by another module or story.
@@ -285,17 +289,55 @@ def _publish(page):
     return page
 
 
-def _apply_audience(page, spec: PageSpec) -> None:
-    page.audience = stream_data(
-        [{"type": "audience", "value": _audience(list(spec.audience))}],
+def _canonical_stream(value):
+    if isinstance(value, dict):
+        return {
+            key: _canonical_stream(item) for key, item in value.items() if key != "id"
+        }
+    if (
+        isinstance(value, tuple)
+        and len(value) == _STREAM_TUPLE_ARITY
+        and isinstance(value[0], str)
+    ):
+        return {"type": value[0], "value": _canonical_stream(value[1])}
+    if isinstance(value, (list, tuple)):
+        return [_canonical_stream(item) for item in value]
+    return value
+
+
+def _stream_matches(value, raw_blocks) -> bool:
+    raw = getattr(value, "raw_data", value)
+    current = list(raw) if raw else []
+    return _canonical_stream(current) == _canonical_stream(
+        stream_data(raw_blocks),
     )
-    page.audience_denied = spec.audience_denied if spec.audience else "403"
+
+
+def _audience_blocks(spec: PageSpec) -> list[dict]:
+    return [{"type": "audience", "value": _audience(list(spec.audience))}]
+
+
+def _audience_denied_destination_blocks(spec: PageSpec) -> list[dict]:
     if spec.audience and spec.audience_denied_destination:
-        page.audience_denied_destination = stream_data(
-            [{"type": "link_url", "value": spec.audience_denied_destination}],
-        )
-    else:
-        page.audience_denied_destination = stream_data([])
+        return [{"type": "link_url", "value": spec.audience_denied_destination}]
+    return []
+
+
+def _apply_audience(page, spec: PageSpec) -> bool:
+    changed = False
+    audience_blocks = _audience_blocks(spec)
+    if not _stream_matches(page.audience, audience_blocks):
+        page.audience = stream_data(audience_blocks)
+        changed = True
+    denied = spec.audience_denied if spec.audience else "403"
+    if page.audience_denied != denied:
+        page.audience_denied = denied
+        changed = True
+    destination_blocks = _audience_denied_destination_blocks(spec)
+    if not _stream_matches(page.audience_denied_destination, destination_blocks):
+        page.audience_denied_destination = stream_data(destination_blocks)
+        changed = True
+    return changed
 
 
 def _ensure_page(home: HomePage, spec: PageSpec, theme, *, force: bool):
@@ -316,19 +358,37 @@ def _ensure_page(home: HomePage, spec: PageSpec, theme, *, force: bool):
     if existing is None:
         page = spec.page_class(title=spec.title, slug=slug)
         home.add_child(instance=page)
-    else:
-        page = existing.specific
-        if force:
-            page.title = spec.title
-
-    if getattr(page, "submission_handler", None) is not None:
-        page.submission_handler = "peer_application"
-
-    if force or not page.get_audience_keys():
+        if getattr(page, "submission_handler", None) is not None:
+            page.submission_handler = "peer_application"
         _apply_audience(page, spec)
+        page.page_theme = theme
+        page.save()
+        return _publish(page)
 
-    page.page_theme = theme
-    page.save()
+    page = existing.specific
+    if force:
+        page.title = spec.title
+        if getattr(page, "submission_handler", None) is not None:
+            page.submission_handler = "peer_application"
+        _apply_audience(page, spec)
+        page.page_theme = theme
+        page.save()
+        return _publish(page)
+
+    changed = False
+    if (
+        getattr(page, "submission_handler", None) is not None
+        and page.submission_handler != "peer_application"
+    ):
+        page.submission_handler = "peer_application"
+        changed = True
+    if not page.get_audience_keys():
+        changed = _apply_audience(page, spec) or changed
+    if page.page_theme_id != theme.pk:
+        page.page_theme = theme
+        changed = True
+    if changed:
+        page.save()
     return _publish(page)
 
 
@@ -341,7 +401,7 @@ def _retire(home: HomePage) -> None:
             page.delete()
 
 
-def _ensure_join_the_network_page(
+def _ensure_join_the_network_page(  # noqa: C901
     home: HomePage,
     application_page,
     theme,
@@ -358,6 +418,7 @@ def _ensure_join_the_network_page(
         message = "join-the-network must be a StandardPage."
         raise SeedPageError(message)
 
+    changed = False
     if force or not page.body:
         if application_page is None:
             message = "care-provider-application must exist before join-the-network."
@@ -371,26 +432,36 @@ def _ensure_join_the_network_page(
             "{{ application_url }}",
             application_page.get_url(),
         )
-        page.body = stream_data(
-            [
-                content_column(
-                    [
-                        _rich_text_block(before_html),
-                        button,
-                        _rich_text_block(after_html),
-                    ],
-                ),
-            ],
-        )
-    page.audience = stream_data(
-        [{"type": "audience", "value": _audience(list(spec["audience"]))}],
-    )
-    page.audience_denied = "redirect"
-    page.audience_denied_destination = stream_data(
-        [{"type": "link_url", "value": "/dashboard/"}],
-    )
-    page.page_theme = theme
-    page.save_revision().publish()
+        body_blocks = [
+            content_column(
+                [
+                    _rich_text_block(before_html),
+                    button,
+                    _rich_text_block(after_html),
+                ],
+            ),
+        ]
+        if force or not _stream_matches(page.body, body_blocks):
+            page.body = stream_data(body_blocks)
+            changed = True
+    audience_blocks = [
+        {"type": "audience", "value": _audience(list(spec["audience"]))},
+    ]
+    if not _stream_matches(page.audience, audience_blocks):
+        page.audience = stream_data(audience_blocks)
+        changed = True
+    if page.audience_denied != "redirect":
+        page.audience_denied = "redirect"
+        changed = True
+    destination_blocks = [{"type": "link_url", "value": "/dashboard/"}]
+    if not _stream_matches(page.audience_denied_destination, destination_blocks):
+        page.audience_denied_destination = stream_data(destination_blocks)
+        changed = True
+    if page.page_theme_id != theme.pk:
+        page.page_theme = theme
+        changed = True
+    if force or changed or not page.live:
+        page.save_revision().publish()
     return page
 
 
@@ -413,7 +484,7 @@ def _home_body(home: HomePage) -> list[dict]:
     content = blocks[1:]
     if content and content[0].get("type") == "rich_text":
         first_value = content[0]["value"]
-        if "Your all-in-one stop" in str(first_value.get("text", "")):
+        if HOME_CENTER_FIRST_PARAGRAPH in str(first_value.get("text", "")):
             first_value["design"] = {"typography": {"text_align": "text-center"}}
 
     marquee = {
@@ -434,10 +505,17 @@ def _home_body(home: HomePage) -> list[dict]:
 
 
 def _ensure_home_body(home: HomePage, *, force: bool) -> None:
+    changed = False
     if force or not home.body:
-        home.body = stream_data(_home_body(home))
-    home.page_background = stream_data([])
-    home.save_revision().publish()
+        body_blocks = _home_body(home)
+        if force or not _stream_matches(home.body, body_blocks):
+            home.body = stream_data(body_blocks)
+            changed = True
+    if not _stream_matches(home.page_background, []):
+        home.page_background = stream_data([])
+        changed = True
+    if force or changed or not home.live:
+        home.save_revision().publish()
 
 
 def _compact(items: list[dict | None]) -> list[dict]:

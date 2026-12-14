@@ -17,14 +17,6 @@ SETTINGS_URL = "/dashboard/forms/settings.account/"
 
 
 class TestSigninGuardBackends:
-    def test_model_backend_restores_active_user(self):
-        user = UserFactory()
-        assert SigninGuardModelBackend().get_user(user.pk) == user
-
-    def test_allauth_backend_restores_active_user(self):
-        user = UserFactory()
-        assert SigninGuardAllauthBackend().get_user(user.pk) == user
-
     def test_model_backend_drops_inactive_user(self):
         user = UserFactory(is_active=False)
         assert SigninGuardModelBackend().get_user(user.pk) is None

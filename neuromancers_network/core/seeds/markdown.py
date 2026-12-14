@@ -177,6 +177,15 @@ def _append_list(
     while index < len(lines):
         match = _LIST_ITEM_RE.match(lines[index])
         if not match:
+            # A single blank line between list items is a loose list, not two
+            # lists. Two blank lines (or any other block) still separate them.
+            if (
+                not lines[index].strip()
+                and index + 1 < len(lines)
+                and _LIST_ITEM_RE.match(lines[index + 1])
+            ):
+                index += 1
+                continue
             break
         ordered = ordered or match.group(1) is not None
         items.append(f"<li>{_render_inline(match.group(2), resolve_page)}</li>")

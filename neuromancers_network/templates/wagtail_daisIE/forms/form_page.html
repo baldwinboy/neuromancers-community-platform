@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% load i18n wagtailcore_tags %}
+
+{% block title %}
+  {{ page.seo_title|default:page.title }}
+{% endblock title %}
+{% block extra_head %}
+  {{ block.super }}
+  {{ form.media }}
+{% endblock extra_head %}
+{% block content_shell_class %}mx-auto w-full max-w-7xl px-4 py-8{% endblock content_shell_class %}
+{% block content %}
+  {% include "wagtail_daisIE/forms/form_page_content.html" %}
+{% endblock content %}

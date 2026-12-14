@@ -17,6 +17,12 @@ from neuromancers_network.core.tests.calendar_factories import make_block
 from neuromancers_network.core.tests.calendar_factories import make_connection
 from neuromancers_network.core.tests.calendar_factories import make_session_for
 from neuromancers_network.inbox.models import NotificationEventLog
+from neuromancers_network.meetings.models import Booking
+from neuromancers_network.meetings.models import BookingStatus
+from neuromancers_network.meetings.models import MeetingRequest
+from neuromancers_network.meetings.models import MeetingRequestStatus
+from neuromancers_network.meetings.models import Review
+from neuromancers_network.meetings.tests.factories import create_meeting
 from neuromancers_network.moderation.export import MAX_EXPORT_ATTEMPTS
 from neuromancers_network.moderation.export import build_export_file
 from neuromancers_network.moderation.export import export_download_token
@@ -24,6 +30,7 @@ from neuromancers_network.moderation.export import request_data_export
 from neuromancers_network.moderation.export import sweep_data_exports
 from neuromancers_network.moderation.models import DataExportRequest
 from neuromancers_network.moderation.models import ExportStatus
+from neuromancers_network.peers.tests.factories import make_peer
 from neuromancers_network.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
@@ -112,6 +119,47 @@ class TestBuildExport:
         assert "open" in contents["calendar_conflicts.csv"]
         combined = " ".join(contents.values())
         assert secret not in combined
+
+    def test_provider_side_rows_are_included(self, export_storage):
+
+        provider = make_peer()
+        seeker = UserFactory()
+        meeting = create_meeting(provider)
+        request_row = MeetingRequest.objects.create(
+            meeting=meeting,
+            support_seeker=seeker,
+            status=MeetingRequestStatus.PAID,
+            price_paid="25.00",
+        )
+        booking = Booking.objects.create(
+            meeting=meeting,
+            support_seeker=seeker,
+            status=BookingStatus.PAID,
+            total_amount="25.00",
+        )
+        Review.objects.create(
+            meeting_request=request_row,
+            reviewer=seeker,
+            peer=provider,
+            rating=5,
+            comment="Received review",
+        )
+        export = DataExportRequest.objects.create(user=provider)
+
+        build_export_file(export)
+
+        export.refresh_from_db()
+        with zipfile.ZipFile(io.BytesIO(export.file.read())) as archive:
+            contents = {
+                name: archive.read(name).decode("utf-8")
+                for name in archive.namelist()
+                if name.endswith(".csv")
+            }
+        assert str(request_row.pk) in contents["meeting_requests.csv"]
+        assert str(booking.pk) in contents["bookings.csv"]
+        assert "Received review" in contents["reviews_received.csv"]
+        assert "Received review" not in contents["reviews.csv"]
+        assert str(meeting.pk) in contents["meetings.csv"]
 
     def test_ready_payload_has_absolute_download_url(self, export_storage):
         user = UserFactory()

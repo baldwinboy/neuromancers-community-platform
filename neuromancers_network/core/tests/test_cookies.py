@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import pytest
+from django.conf import settings
+from django.test import override_settings
 
+from neuromancers_network.core.consent import COOKIE_NAME as CONSENT_COOKIE_NAME
 from neuromancers_network.core.models import Cookie
 from neuromancers_network.core.models import CookieCategory
 from neuromancers_network.core.models import HomePage
@@ -11,7 +14,13 @@ from neuromancers_network.core.page_blocks import CookieRegistryBlock
 pytestmark = pytest.mark.django_db
 
 OK = 200
-SEEDED_NAMES = {"django_language", "daisie_theme", "sessionid", "csrftoken"}
+SEEDED_NAMES = {
+    settings.LANGUAGE_COOKIE_NAME,
+    settings.SESSION_COOKIE_NAME,
+    settings.CSRF_COOKIE_NAME,
+    CONSENT_COOKIE_NAME,
+    "daisie_theme",
+}
 
 
 @pytest.fixture(autouse=True)
@@ -36,6 +45,19 @@ class TestCookieRegistry:
 
         assert {row.name for row in rows} == SEEDED_NAMES
         assert all(row.category == CookieCategory.NECESSARY for row in rows)
+
+    @override_settings(
+        SESSION_COOKIE_NAME="__Secure-sessionid",
+        CSRF_COOKIE_NAME="__Secure-csrftoken",
+    )
+    def test_registry_uses_the_active_production_cookie_names(self):
+        from neuromancers_network.core.seeds.cookies import seed_cookies  # noqa: PLC0415
+
+        seed_cookies(force=True)
+
+        names = set(Cookie.objects.values_list("name", flat=True))
+        assert {"__Secure-sessionid", "__Secure-csrftoken"} <= names
+        assert CONSENT_COOKIE_NAME in names
 
     def test_block_groups_active_cookies_by_category(self):
         Cookie.objects.create(

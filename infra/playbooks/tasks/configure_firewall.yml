@@ -28,14 +28,24 @@
     src: 127.0.0.1
     dest: 127.0.0.1
 
-- name: Allow SSH and CrowdSec publicly
+- name: Allow SSH publicly
   community.general.ufw:
     rule: allow
     port: "{{ item }}"
     proto: tcp
   loop:
     - "22" # SSH
-    - "{{ crowdsec_port }}"
+
+# CrowdSec's local API is bound to 127.0.0.1; a public allow rule only widens
+# the attack surface and previous inventories opened it.
+- name: Remove public access to the CrowdSec API
+  community.general.ufw:
+    rule: allow
+    port: "{{ crowdsec_port }}"
+    proto: tcp
+    delete: true
+  failed_when: false
+  notify: reload ufw
 
 - name: Allow public web ports outside production
   community.general.ufw:
@@ -49,9 +59,9 @@
   notify: reload ufw
 
 # Production is served through the Cloudflare Tunnel. Remove any legacy public
-# web allow rules so the origin accepts inbound traffic only on SSH, CrowdSec
-# and the tailnet. `ufw-docker` may still govern Docker-published ports; verify
-# the actual host state with an external scan.
+# web allow rules so the origin accepts inbound traffic only on SSH and the
+# tailnet. `ufw-docker` may still govern Docker-published ports; verify the
+# actual host state with an external scan.
 - name: Remove public web ports in production
   community.general.ufw:
     rule: allow

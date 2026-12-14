@@ -16,6 +16,11 @@ RETENTION_DAYS="${RETENTION_DAYS:-30}"
 BACKUP_DIR="/opt/backups"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 
+if [[ ! "$RETENTION_DAYS" =~ ^[0-9]+$ ]]; then
+    echo "[$(date)] ERROR: RETENTION_DAYS must be a whole number of days." >&2
+    exit 1
+fi
+
 if [[ -z "${AWS_DEFAULT_REGION:-}" && -n "${AWS_REGION:-}" ]]; then
     export AWS_DEFAULT_REGION="$AWS_REGION"
 fi
@@ -65,6 +70,7 @@ echo "[$(date)] Uploading backups to s3://$AWS_S3_BUCKET_NAME/"
 for file in "$BACKUP_DIR"/*"$TIMESTAMP"*.gz; do
     [[ -f "$file" ]] || continue
     aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 cp "$file" "s3://$AWS_S3_BUCKET_NAME/" \
+        --sse AES256 \
         --only-show-errors
 done
 
@@ -74,14 +80,23 @@ find "$BACKUP_DIR" -type f -mtime "+$RETENTION_DAYS" -delete
 
 echo "[$(date)] Removing remote backups older than $RETENTION_DAYS days..."
 cutoff="$(date -u -d "-${RETENTION_DAYS} days" +%Y-%m-%d)"
-aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3api list-objects-v2 \
-    --bucket "$AWS_S3_BUCKET_NAME" \
-    --query "Contents[?LastModified<='${cutoff}'].Key" \
-    --output json |
-    jq -r '.[]? // empty' |
+continuation=()
+while :; do
+    page="$(aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3api list-objects-v2 \
+        --bucket "$AWS_S3_BUCKET_NAME" \
+        "${continuation[@]}" \
+        --query "{keys: Contents[?LastModified<='${cutoff}'].Key, next: NextContinuationToken}" \
+        --output json)"
     while IFS= read -r key; do
         [[ -n "$key" ]] || continue
-        aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 rm "s3://$AWS_S3_BUCKET_NAME/$key" --only-show-errors
-    done
+        aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 rm \
+            "s3://$AWS_S3_BUCKET_NAME/$key" --only-show-errors
+    done < <(jq -r '.keys[]? // empty' <<<"$page")
+    next_token="$(jq -r '.next // empty' <<<"$page")"
+    if [[ -z "$next_token" ]]; then
+        break
+    fi
+    continuation=(--continuation-token "$next_token")
+done
 
 echo "[$(date)] Backup job finished."

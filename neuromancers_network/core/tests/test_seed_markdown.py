@@ -21,6 +21,15 @@ def test_headings_paragraphs_and_lists():
     assert "<ul><li>One</li><li>Two</li></ul>" in blocks[2]["value"]["text"]
 
 
+def test_loose_ordered_lists_stay_in_one_list():
+    blocks = markdown_to_blocks("1. First item\n\n2. Second item\n")
+
+    assert len(blocks) == 1
+    html = blocks[0]["value"]["text"]
+    assert html.count("<ol>") == 1
+    assert html.count("<li>") == 2  # noqa: PLR2004
+
+
 def test_standalone_link_becomes_a_button():
     page = SimpleNamespace(get_url=lambda: "/sessions/")
     blocks = markdown_to_blocks(

@@ -4,9 +4,10 @@ set -o errexit
 set -o pipefail
 set -o nounset
 
-# Bootstrap failures are recorded in state and logged. The one-shot service
-# deliberately exits 0 so the stack stays up for inspection; the deployment
-# gate polls /api/ready and fails the deploy when bootstrap does not complete.
+# Bootstrap failures are recorded in state and logged. Exit with the bootstrap
+# status so Coolify and the deployment pipeline see the failure. The one-shot
+# service has no restart policy; the stack stays up for inspection and the
+# readiness gate fails the deployment.
 set +o errexit
 python /app/manage.py bootstrap
 status=$?
@@ -16,4 +17,4 @@ if [ "$status" -ne 0 ]; then
   >&2 echo "Bootstrap failed (exit ${status}); leaving deployment up for inspection."
 fi
 
-exit 0
+exit "$status"

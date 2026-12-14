@@ -8,6 +8,7 @@ from http import HTTPStatus
 import pytest
 from django.urls import reverse
 from django.utils import timezone
+from wagtail.models import Revision
 from wagtail.models import get_page_models
 from wagtail_daisIE.detail_pages.validation import validate_detail_pages
 from wagtail_daisIE.feeds.models import Feed
@@ -36,7 +37,6 @@ from neuromancers_network.core.models.pages import TagGeneratedPagesIndexPage
 from neuromancers_network.core.models.pages import TagIndexPage
 from neuromancers_network.core.seeds.pages import PAGE_SPECS
 from neuromancers_network.core.seeds.pages import RETIRED_SLUGS
-from neuromancers_network.core.seeds.pages import SHELL_SLUGS
 from neuromancers_network.core.seeds.pages import SeedPageError
 from neuromancers_network.core.seeds.pages import seed_pages
 from neuromancers_network.core.seeds.peer_application.loader import (
@@ -145,10 +145,66 @@ def test_seed_pages_is_idempotent(home):
     assert child_slugs(home) == before
 
 
+def test_seed_pages_unchanged_run_adds_no_revisions(home):
+    seed_themes()
+    seed_pages()
+    before = Revision.objects.count()
+
+    seed_pages()
+
+    assert Revision.objects.count() == before
+
+
+def test_non_force_seed_pages_preserves_edits_and_force_restores(home):
+    seed_themes()
+    seed_pages()
+    page = by_slug(home, "search")
+    page.title = "Admin edit"
+    page.save(update_fields=["title"])
+    contact = by_slug(home, "contact")
+    field = contact.form_fields.order_by("sort_order").first()
+    field_name = field.clean_name
+    field.label = "Admin edit"
+    field.save(update_fields=["label"])
+
+    seed_pages()
+
+    page.refresh_from_db()
+    field.refresh_from_db()
+    assert page.title == "Admin edit"
+    assert field.label == "Admin edit"
+
+    seed_pages(force=True)
+
+    page.refresh_from_db()
+    field = contact.form_fields.get(clean_name=field_name)
+    assert page.title == "Search"
+    assert field.label != "Admin edit"
+
+
 def test_ensure_home_page_is_idempotent(home):
     from neuromancers_network.core.seeds.pages import ensure_home_page  # noqa: PLC0415
 
     assert ensure_home_page().pk == home.pk
+
+
+def test_ensure_home_page_replaces_the_default_wagtail_home():
+    from wagtail.models import Page  # noqa: PLC0415
+
+    from neuromancers_network.core.seeds.pages import ensure_home_page  # noqa: PLC0415
+
+    root = Page.get_first_root_node()
+    Page.objects.filter(depth=2, slug__in=["home", "welcome-page"]).delete()
+    default = Page(title="Home", slug="home")
+    root.add_child(instance=default)
+
+    home = ensure_home_page()
+
+    default.refresh_from_db()
+    assert isinstance(home, HomePage)
+    assert home.slug == "home"
+    assert default.slug == "welcome-page"
+    assert default.live is False
 
 
 def test_retired_slugs_are_never_seeded(seeded):
@@ -296,12 +352,57 @@ def test_seed_pages_fails_without_the_default_theme(home):
         seed_pages()
 
 
-def test_shell_slugs_are_not_written(home):
+def test_care_provider_agreement_is_content_backed(home):
     seed_themes()
     seed_pages()
-    for slug in SHELL_SLUGS:
-        page = by_slug(home, slug)
-        assert not page.body, slug
+    page = by_slug(home, "care-provider-agreement")
+    assert page.body
+    assert page.body[0].block_type == "column"
+
+
+def test_meeting_and_refund_form_pages_are_seeded(seeded):
+    from neuromancers_network.meetings.forms_pages import MeetingEditFormPage  # noqa: PLC0415
+    from neuromancers_network.meetings.forms_pages import MeetingFormPage  # noqa: PLC0415
+    from neuromancers_network.meetings.forms_pages import RefundRequestFormPage  # noqa: PLC0415
+    from neuromancers_network.meetings.forms_pages import ReviewFormPage  # noqa: PLC0415
+
+    create = by_slug(seeded, "create-session")
+    edit = by_slug(seeded, "edit-session")
+    refund = by_slug(seeded, "request-refund")
+    review = by_slug(seeded, "write-review")
+    assert isinstance(create, MeetingFormPage)
+    assert isinstance(edit, MeetingEditFormPage)
+    assert isinstance(refund, RefundRequestFormPage)
+    assert isinstance(review, ReviewFormPage)
+    for page in (create, edit, refund, review):
+        assert page.body, page.slug
+        assert page.body[0].block_type == "column", page.slug
+
+    create_fields = list(
+        create.form_fields.order_by("sort_order").values_list(
+            "clean_name",
+            "field_type",
+        ),
+    )
+    assert create_fields[0] == ("title", "singleline")
+    assert ("max_participants", "number") in create_fields
+    assert ("duration_tiers", "duration_tiers") in create_fields
+
+    assert edit.instance_model == "editable_meeting"
+    edit_fields = {field.clean_name: field for field in edit.form_fields.all()}
+    assert edit_fields["meeting"].field_type == "hidden"
+    assert list(
+        refund.form_fields.order_by("sort_order").values_list(
+            "clean_name",
+            flat=True,
+        ),
+    ) == ["meeting_request", "reason", "amount"]
+    assert list(
+        review.form_fields.order_by("sort_order").values_list(
+            "clean_name",
+            flat=True,
+        ),
+    ) == ["meeting_request", "rating", "comment"]
 
 
 @pytest.fixture

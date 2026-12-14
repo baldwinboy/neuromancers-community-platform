@@ -16,8 +16,9 @@ from django.core.management.base import CommandError
 from django.db import transaction
 
 from neuromancers_network.core.seeds.content import ContentSeedError
+from neuromancers_network.core.seeds.content import finalize_reset
 from neuromancers_network.core.seeds.content import plan_wipe
-from neuromancers_network.core.seeds.content import seed_content
+from neuromancers_network.core.seeds.content import seed_app
 from neuromancers_network.core.seeds.content import wipe_content
 
 
@@ -58,7 +59,8 @@ class Command(BaseCommand):
         try:
             with transaction.atomic():
                 wipe_content()
-                seed_content()
+                seed_app()
+                finalize_reset()
         except ContentSeedError as exc:
             raise CommandError(str(exc)) from exc
 

@@ -27,7 +27,7 @@ DEBUG = env.bool("DJANGO_DEBUG", False)
 
 # Demo/test data tooling. Enabled by default; disable explicitly in production
 # with DEMO_DATA_ENABLED=false when the operations panel is not wanted.
-DEMO_DATA_ENABLED = env.bool("DEMO_DATA_ENABLED", default=True)
+DEMO_DATA_ENABLED = env.bool("DEMO_DATA_ENABLED", default=DEBUG)
 DEMO_DATA_PASSWORD = env("DEMO_DATA_PASSWORD", default="")
 # Build revision baked into the production image by CI. Exposed by /api/health
 # so a deployment can be proven to run the expected commit.
@@ -36,6 +36,11 @@ GIT_COMMIT_SHA = env("GIT_COMMIT_SHA", default="unknown")
 # writes it; the web gate, readiness endpoint, and Celery wait read it.
 BOOTSTRAP_STATE_DIR = env("BOOTSTRAP_STATE_DIR", default="/var/lib/bootstrap")
 BOOTSTRAP_GATE_ENABLED = False
+# Celery worker/beat wait this long for the one-shot bootstrap before failing.
+BOOTSTRAP_WAIT_TIMEOUT_SECONDS = env.int(
+    "BOOTSTRAP_WAIT_TIMEOUT_SECONDS",
+    default=900,
+)
 # Freeze /status/ into the private bootstrap snapshot on publish.
 BOOTSTRAP_FREEZE_ENABLED = env.bool("BOOTSTRAP_FREEZE_ENABLED", default=True)
 BOOTSTRAP_SNAPSHOT_MAX_BYTES = env.int(
@@ -217,6 +222,7 @@ AUTH_PASSWORD_VALIDATORS = [
 # https://docs.djangoproject.com/en/dev/ref/settings/#middleware
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "neuromancers_network.core.middleware.BootstrapGateMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -343,6 +349,20 @@ FIXTURE_DIRS = (str(APPS_DIR / "fixtures"),)
 
 # SECURITY
 # ------------------------------------------------------------------------------
+# Report-only first: the seeded theme and admin chrome still use inline CSS and
+# scripts. Enforce only after violations are collected and nonces are wired.
+SECURE_CSP_REPORT_ONLY = {
+    "default-src": ["'self'"],
+    "script-src": ["'self'", "'unsafe-inline'"],
+    "style-src": ["'self'", "'unsafe-inline'"],
+    "img-src": ["'self'", "data:", "https:"],
+    "font-src": ["'self'", "data:", "https:"],
+    "connect-src": ["'self'"],
+    "frame-ancestors": ["'none'"],
+    "base-uri": ["'self'"],
+    "form-action": ["'self'"],
+    "report-uri": ["/csp-report/"],
+}
 # https://docs.djangoproject.com/en/dev/ref/settings/#session-cookie-httponly
 SESSION_COOKIE_HTTPONLY = True
 # https://docs.djangoproject.com/en/dev/ref/settings/#csrf-cookie-httponly
@@ -373,7 +393,9 @@ ACCOUNT_EMAIL_SUBJECT_PREFIX = EMAIL_SUBJECT_PREFIX
 # ADMIN
 # ------------------------------------------------------------------------------
 # https://docs.djangoproject.com/en/dev/ref/settings/#admins
-ADMINS = ["hello@neuromancers.org.uk"]
+ADMINS = [
+    env("DJANGO_SERVER_EMAIL", default="hello@neuromancers.org.uk"),
+]
 # https://docs.djangoproject.com/en/dev/ref/settings/#managers
 MANAGERS = ADMINS
 
@@ -430,7 +452,14 @@ if USE_TZ:
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html#std:setting-broker_url
 CELERY_BROKER_URL = REDIS_URL
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html#redis-backend-use-ssl
-CELERY_BROKER_USE_SSL = {"ssl_cert_reqs": ssl.CERT_NONE} if REDIS_SSL else None
+CELERY_BROKER_USE_SSL = (
+    {
+        "ssl_cert_reqs": ssl.CERT_REQUIRED,
+        "ssl_ca_certs": env("REDIS_SSL_CA_CERTS", default=None),
+    }
+    if REDIS_SSL
+    else None
+)
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html#std:setting-result_backend
 CELERY_RESULT_BACKEND = REDIS_URL
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html#redis-backend-use-ssl
@@ -554,6 +583,7 @@ WAGTAIL_RESERVED_ROUTES = [
     "clients",
     "cms",
     "confirm-email",
+    "csp-report",
     "daisie",
     "device",
     "documents",
@@ -575,7 +605,9 @@ WAGTAIL_RESERVED_ROUTES = [
     "stripe",
     "signup",
     "social",
+    "subscribe",
     "token",
+    "unsubscribe",
     "userinfo",
 ]
 
@@ -588,7 +620,7 @@ WAGTAIL_DAISIE_HTMX_VERSION = 2
 # Render allauth pages (login/signup/etc.) with the DaisyUI theme overrides.
 WAGTAIL_DAISIE_ALLAUTH_UI = True
 # Chrome used to render allauth pages (read by wagtail_daisIE >= 2.0.0).
-WAGTAIL_DAISIE_ALLAUTH_BASE_TEMPLATE = "base.html"
+WAGTAIL_DAISIE_ALLAUTH_BASE_TEMPLATE = "allauth_base.html"
 WAGTAIL_DAISIE_HEADER_MENU = "Navigation"
 WAGTAIL_DAISIE_FOOTER_MENU = "Footer"
 # Content page types allowed in the generic page-tree feeds. Forms, indexes,
@@ -853,6 +885,18 @@ WAGTAIL_DAISIE_CONTEXT_MODELS = {
         "prefetch_related": ["languages", "countries", "tags"],
         "filters": _MEETING_FILTERS,
     },
+    # The edit form page binds the signed-in member's own meeting from ?pk=.
+    # A separate binding keeps the public "meeting" binding scoped to
+    # published detail pages.
+    "editable_meeting": {
+        "label": _("Editable meeting"),
+        "model": "meetings.Meeting",
+        "source": "url",
+        "lookup_field": "pk",
+        "queryset": "neuromancers_network.meetings.selectors.editable_meetings",
+        "select_related": ["peer"],
+        "prefetch_related": ["languages", "countries", "tags"],
+    },
     "peer_profile": {
         "label": _("Care provider"),
         "model": "peers.PeerProfile",
@@ -938,6 +982,7 @@ WAGTAIL_DAISIE_CONTEXT_MODELS = {
         "model": "users.UserProfile",
         "source": "url",
         "lookup_field": "user__username",
+        "queryset": "neuromancers_network.users.selectors.visible_user_profiles",
         "select_related": ["user"],
     },
     "bookmarked_peer": {
@@ -1475,6 +1520,7 @@ WAGTAIL_DAISIE_FORM_FIELD_TYPES = {
         "css": "file-input w-full",
         "is_upload": True,
         "handler": "neuromancers_network.core.uploads.store_document",
+        "validators": ["neuromancers_network.core.validators.validate_document"],
     },
     "image": {
         "label": _("Image upload"),
@@ -1491,6 +1537,10 @@ WAGTAIL_DAISIE_FORM_FIELD_TYPES = {
         "multiple": True,
         "is_upload": True,
         "handler": "neuromancers_network.core.uploads.store_document",
+        "validators": ["neuromancers_network.core.validators.validate_document"],
+        "collection_validators": [
+            "neuromancers_network.core.validators.validate_attachments",
+        ],
     },
     "autocomplete": {
         "label": _("Autocomplete"),

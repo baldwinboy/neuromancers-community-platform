@@ -71,23 +71,45 @@ def _request_target(user, request_row):
 def _meeting_target(user, meeting):
     if meeting.meeting_type != MeetingType.GROUP:
         return None
-    if meeting.status != MeetingStatus.PUBLISHED:
+    if meeting.status not in {
+        MeetingStatus.PUBLISHED,
+        MeetingStatus.ARCHIVED,
+        MeetingStatus.DRAFT,
+    }:
         return None
     if not meeting.scheduled_at or not meeting.duration_minutes:
         return None
     is_host = meeting.peer_id == user.pk
-    is_guest = (
-        Booking.objects.filter(
-            meeting=meeting,
-            support_seeker=user,
-            status__in=GROUP_GUEST_STATUSES,
-        ).exists()
-        or MeetingRequest.objects.filter(
-            meeting=meeting,
-            support_seeker=user,
-            status__in=REQUEST_GUEST_STATUSES,
-        ).exists()
-    )
+    if meeting.status == MeetingStatus.PUBLISHED:
+        is_guest = (
+            Booking.objects.filter(
+                meeting=meeting,
+                support_seeker=user,
+                status__in=GROUP_GUEST_STATUSES,
+            ).exists()
+            or MeetingRequest.objects.filter(
+                meeting=meeting,
+                support_seeker=user,
+                status__in=REQUEST_GUEST_STATUSES,
+            ).exists()
+        )
+    else:
+        # Only paid attendees keep access after a group listing is unpublished
+        # or archived. Hosts and unpaid/pending guests are refused.
+        if is_host:
+            return None
+        is_guest = (
+            Booking.objects.filter(
+                meeting=meeting,
+                support_seeker=user,
+                status=BookingStatus.PAID,
+            ).exists()
+            or MeetingRequest.objects.filter(
+                meeting=meeting,
+                support_seeker=user,
+                status=MeetingRequestStatus.PAID,
+            ).exists()
+        )
     if not (is_host or is_guest):
         return None
     return JoinTarget(

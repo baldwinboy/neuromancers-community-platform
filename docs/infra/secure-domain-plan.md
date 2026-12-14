@@ -356,7 +356,7 @@ needs the container port (5000) in each domain so it knows where to route.
 ```
 
 `infra/playbooks/tasks/configure_firewall.yml` — allowed ports already contain
-80/443; remove the stale public `8080`.
+80/443; remove the stale public `8080` and CrowdSec API rules.
 
 ```diff
    loop:
@@ -364,7 +364,7 @@ needs the container port (5000) in each domain so it knows where to route.
      - "80" # HTTP
 -    - "8080" # HTTP
      - "443" # HTTPS
-     - "{{ crowdsec_port }}"
+-    - "{{ crowdsec_port }}"
 ```
 
 **DNS:** create an `A` (and optional `AAAA`) record per domain → Hetzner IP,
@@ -616,7 +616,7 @@ internet no longer needs 80/443:
      - "22" # SSH
 -    - "80" # HTTP
 -    - "443" # HTTPS
-     - "{{ crowdsec_port }}"
+-    - "{{ crowdsec_port }}"
 ```
 
 **Cloudflare dashboard:** create a tunnel, add a public hostname per domain with

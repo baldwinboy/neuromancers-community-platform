@@ -258,6 +258,7 @@ def record_activity(*, event_type, object_type, object_id, occurred_at=None):
 
 def sync_analytics_ledgers() -> dict[str, int]:
     """Backfill ledgers from local records (idempotent)."""
+    from neuromancers_network.core.currency import base_conversion  # noqa: PLC0415
     from neuromancers_network.meetings.models import Booking  # noqa: PLC0415
     from neuromancers_network.meetings.models import MeetingRequest  # noqa: PLC0415
     from neuromancers_network.meetings.models import RefundRequest  # noqa: PLC0415
@@ -276,15 +277,23 @@ def sync_analytics_ledgers() -> dict[str, int]:
         session_id = (
             request_row.stripe_checkout_session_id or f"request-{request_row.pk}"
         )
+        paid_currency = request_row.price_paid_currency or request_row.meeting.currency
+        base_currency, base_amount, rate = base_conversion(
+            price_paid,
+            paid_currency,
+        )
         record_payment(
             session_id=session_id,
             ref=f"request:{request_row.pk}",
             amount_minor=int(price_paid * 100),
-            currency=request_row.meeting.currency,
+            currency=paid_currency,
             occurred_at=request_row.updated_at,
             payer=request_row.support_seeker,
             payee=request_row.meeting.peer,
             provider_object_id=request_row.stripe_payment_intent_id,
+            base_amount_minor=int(base_amount * 100),
+            base_currency=base_currency,
+            exchange_rate=rate,
         )
         counts["payments"] += 1
 
@@ -298,6 +307,10 @@ def sync_analytics_ledgers() -> dict[str, int]:
         if total_amount is None:
             continue
         session_id = booking.stripe_checkout_session_id or f"booking-{booking.pk}"
+        base_currency, base_amount, rate = base_conversion(
+            total_amount,
+            booking.currency,
+        )
         record_payment(
             session_id=session_id,
             ref=f"booking:{booking.pk}",
@@ -307,6 +320,9 @@ def sync_analytics_ledgers() -> dict[str, int]:
             payer=booking.support_seeker,
             payee=booking.meeting.peer,
             provider_object_id=booking.stripe_payment_intent_id,
+            base_amount_minor=int(base_amount * 100),
+            base_currency=base_currency,
+            exchange_rate=rate,
         )
         counts["payments"] += 1
 
@@ -322,7 +338,7 @@ def sync_analytics_ledgers() -> dict[str, int]:
         record_refund(
             refund_id=refund.stripe_refund_id,
             amount_minor=amount_minor,
-            currency=request_row.meeting.currency,
+            currency=request_row.price_paid_currency or request_row.meeting.currency,
             occurred_at=refund.updated_at,
             payer=request_row.support_seeker,
             payee=request_row.meeting.peer,

@@ -55,5 +55,9 @@ def seed_error_pages(*, force: bool = False) -> None:
             page.page_theme = theme
             page.save()
 
+    # Status codes are a closed set owned by the error handler; a row left
+    # behind by an older seed would shadow the current title.
+    ErrorPage.objects.exclude(status_code__in=ERROR_PAGES).delete()
+
 
 __all__ = ["ERROR_PAGES", "ErrorPageSeedError", "seed_error_pages"]

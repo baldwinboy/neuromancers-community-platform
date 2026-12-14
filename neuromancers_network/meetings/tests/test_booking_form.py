@@ -12,6 +12,8 @@ from neuromancers_network.core.models import HomePage
 from neuromancers_network.core.seeds.pages import seed_pages
 from neuromancers_network.core.seeds.themes import seed_themes
 from neuromancers_network.meetings.forms_pages import BookingFormPage
+from neuromancers_network.meetings.forms_pages import FormSubmissionError
+from neuromancers_network.meetings.models import MeetingStatus
 from neuromancers_network.meetings.tests.factories import create_meeting
 from neuromancers_network.peers.tests.factories import make_peer
 from neuromancers_network.users.tests.factories import UserFactory
@@ -102,6 +104,93 @@ def test_meeting_detail_links_to_the_booking_page(seeded):
     destinations = buttons[0].value["destination"]
     assert destinations[0].block_type == "link_dynamic"
     assert destinations[0].value == "{{ booking_url }}"
+
+
+def test_anonymous_submission_is_rejected(seeded):
+    page = _booking(seeded)
+    page._daisie_request = SimpleNamespace(user=None)  # noqa: SLF001
+
+    with pytest.raises(FormSubmissionError, match="Sign in"):
+        page.create_instance_from_submission(
+            SimpleNamespace(cleaned_data={"meeting": "1"}),
+        )
+
+
+def test_unpublished_meeting_is_rejected(seeded):
+    meeting = create_meeting(make_peer(), status=MeetingStatus.DRAFT)
+    page = _booking(seeded)
+    page._daisie_request = SimpleNamespace(user=UserFactory())  # noqa: SLF001
+
+    with pytest.raises(FormSubmissionError, match="not currently available"):
+        page.create_instance_from_submission(
+            SimpleNamespace(
+                cleaned_data={
+                    "meeting": str(meeting.pk),
+                    "requested_start_time": None,
+                    "requested_duration_minutes": None,
+                    "access_needs": "",
+                    "agree_to_terms": True,
+                },
+            ),
+        )
+
+
+def test_non_numeric_meeting_id_is_rejected(seeded):
+    page = _booking(seeded)
+    page._daisie_request = SimpleNamespace(user=UserFactory())  # noqa: SLF001
+
+    with pytest.raises(FormSubmissionError, match="not currently available"):
+        page.create_instance_from_submission(
+            SimpleNamespace(
+                cleaned_data={
+                    "meeting": "not-a-pk",
+                    "requested_start_time": None,
+                    "requested_duration_minutes": None,
+                },
+            ),
+        )
+
+
+def test_missing_meeting_is_rejected(seeded):
+    page = _booking(seeded)
+    page._daisie_request = SimpleNamespace(user=UserFactory())  # noqa: SLF001
+
+    with pytest.raises(FormSubmissionError, match="not currently available"):
+        page.create_instance_from_submission(
+            SimpleNamespace(
+                cleaned_data={
+                    "meeting": "999999",
+                    "requested_start_time": None,
+                    "requested_duration_minutes": None,
+                },
+            ),
+        )
+
+
+def test_submission_creates_the_booking_and_snapshots_terms(seeded):
+    peer = make_peer()
+    meeting = create_meeting(peer)
+    meeting.terms = "Session terms"
+    meeting.save(validate=False)
+    seeker = UserFactory()
+    page = _booking(seeded)
+    page._daisie_request = SimpleNamespace(user=seeker)  # noqa: SLF001
+
+    booking = page.create_instance_from_submission(
+        SimpleNamespace(
+            cleaned_data={
+                "meeting": str(meeting.pk),
+                "requested_start_time": None,
+                "requested_duration_minutes": None,
+                "access_needs": "Quiet room",
+                "agree_to_terms": True,
+            },
+        ),
+    )
+
+    assert booking.support_seeker == seeker
+    assert booking.meeting == meeting
+    assert booking.access_needs == "Quiet room"
 
 
 def test_terms_fall_back_to_the_meeting(seeded):

@@ -6,10 +6,19 @@
   {% trans "Payment received" %}
 {% endblock title %}
 {% block content %}
-  <section class="mx-auto max-w-2xl py-12">
-    <h1 class="text-3xl font-bold">{% trans "Payment received" %}</h1>
-    <p class="mt-4 text-base-content/80">
-      {% trans "Thank you — your payment has been received and your booking is confirmed." %}
-    </p>
+  <section class="mx-auto max-w-2xl px-4 py-12">
+    {% if payment_state == "confirmed" %}
+      <h1 class="text-3xl font-bold">{% trans "Payment received" %}</h1>
+      <p class="mt-4 text-base-content/80">{% trans "Your payment has been received and your booking is confirmed." %}</p>
+      {% if booking %}
+        <a class="btn btn-primary mt-6"
+           href="{{ booking.meeting.get_absolute_url }}">{% trans "View session" %}</a>
+      {% endif %}
+    {% else %}
+      <h1 class="text-3xl font-bold">{% trans "We are confirming your payment" %}</h1>
+      <p class="mt-4 text-base-content/80">
+        {% trans "Stripe has returned you here. We will confirm the booking as soon as the payment notification arrives." %}
+      </p>
+    {% endif %}
   </section>
 {% endblock content %}
