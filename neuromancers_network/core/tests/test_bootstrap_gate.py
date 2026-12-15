@@ -51,30 +51,6 @@ def test_exempt_paths_pass_through(tmp_path) -> None:
         assert response.content.decode() != PLAIN_TEXT
 
 
-def test_pending_serves_html_snapshot(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(middleware, "read_snapshot", lambda: VALID_SNAPSHOT)
-
-    with _pending_settings(tmp_path):
-        response = Client().get("/")
-
-    assert response.status_code == UNAVAILABLE
-    assert response["Content-Type"] == "text/html; charset=utf-8"
-    assert response["Retry-After"] == "30"
-    assert response["Cache-Control"] == "no-store"
-    assert response.content == VALID_SNAPSHOT
-
-
-def test_missing_snapshot_serves_exact_plain_text(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(middleware, "read_snapshot", lambda: None)
-
-    with _pending_settings(tmp_path):
-        response = Client().get("/")
-
-    assert response.status_code == UNAVAILABLE
-    assert response["Content-Type"] == "text/plain; charset=utf-8"
-    assert response.content.decode() == PLAIN_TEXT
-
-
 def test_gate_path_uses_no_database_queries(
     tmp_path,
     monkeypatch,

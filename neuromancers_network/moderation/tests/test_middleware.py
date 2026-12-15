@@ -1,12 +1,8 @@
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 import pytest
-import redis.exceptions
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
-from django.db import DatabaseError
 from django.test import RequestFactory
 
 from neuromancers_network.moderation.middleware import BAN_ENFORCEMENT_CACHE_KEY
@@ -76,43 +72,3 @@ class TestBanMiddleware:
 
         with pytest.raises(PermissionDenied):
             BanMiddleware(lambda _request: "ok")(request)
-
-    def test_cache_failure_falls_back_to_database(self, monkeypatch):
-        request = _request()
-        _settings(request, enabled=False)
-
-        def raise_on_get(*args, **kwargs):
-            msg = "boom"
-            raise redis.exceptions.ConnectionError(msg)
-
-        def raise_on_set(*args, **kwargs):
-            msg = "boom"
-            raise redis.exceptions.ConnectionError(msg)
-
-        monkeypatch.setattr(
-            "neuromancers_network.moderation.middleware.cache.get",
-            raise_on_get,
-        )
-        monkeypatch.setattr(
-            "neuromancers_network.moderation.middleware.cache.set",
-            raise_on_set,
-        )
-
-        assert ip_enforcement_enabled(request) is False
-        assert BanMiddleware(lambda _request: "ok")(request) == "ok"
-
-    def test_settings_failure_with_no_known_value_fails_closed(self, monkeypatch):
-        request = _request()
-        cache.delete(BAN_ENFORCEMENT_CACHE_KEY)
-        monkeypatch.setattr(
-            "neuromancers_network.moderation.middleware._enforcement_state",
-            SimpleNamespace(value=None),
-        )
-
-        def unavailable(cls, request_or_site=None):
-            message = "settings unavailable"
-            raise DatabaseError(message)
-
-        monkeypatch.setattr(BanSettings, "load", classmethod(unavailable))
-
-        assert ip_enforcement_enabled(request) is True

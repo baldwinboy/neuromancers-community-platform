@@ -25,22 +25,56 @@ class Command(BaseCommand):
     state_dir: Path
     revision: str
 
+    def add_arguments(self, parser) -> None:
+        parser.add_argument(
+            "--phase-only",
+            choices=("migrate", "seed"),
+            help=(
+                "Run a single bootstrap phase, then exit. Used by the init "
+                "script to bound per-process memory: migrate and seed run in "
+                "separate processes so their peak RSS never overlaps."
+            ),
+        )
+
     def handle(self, *args, **options) -> None:
         self.state_dir = Path(settings.BOOTSTRAP_STATE_DIR)
         self.revision = settings.GIT_COMMIT_SHA
 
-        self._run_phase(
-            BootstrapPhase.MIGRATING,
-            BootstrapPhase.FAILED_MIGRATE,
-            lambda: call_command("migrate", interactive=False),
-        )
-        self._run_phase(
-            BootstrapPhase.SEEDING,
-            BootstrapPhase.FAILED_BOOTSTRAP,
-            self._seed,
-        )
-        write_status(self.state_dir, self.revision, BootstrapPhase.COMPLETE)
-        self.stdout.write(self.style.SUCCESS("Bootstrap complete."))
+        phase_only = options.get("phase_only")
+        if phase_only is None:
+            self._run_phase(
+                BootstrapPhase.MIGRATING,
+                BootstrapPhase.FAILED_MIGRATE,
+                lambda: call_command("migrate", interactive=False),
+            )
+            self._run_phase(
+                BootstrapPhase.SEEDING,
+                BootstrapPhase.FAILED_BOOTSTRAP,
+                self._seed,
+            )
+        elif phase_only == "migrate":
+            self._run_phase(
+                BootstrapPhase.MIGRATING,
+                BootstrapPhase.FAILED_MIGRATE,
+                lambda: call_command("migrate", interactive=False),
+            )
+        elif phase_only == "seed":
+            self._run_phase(
+                BootstrapPhase.SEEDING,
+                BootstrapPhase.FAILED_BOOTSTRAP,
+                self._seed,
+            )
+        else:  # pragma: no cover - argparse restricts the choice
+            self.stderr.write(f"Unknown phase: {phase_only!r}")
+            raise SystemExit(2)
+
+        # ``COMPLETE`` marks the full pipeline finished. The flagless run and a
+        # ``--phase-only seed`` run both finish the bootstrap; a
+        # ``--phase-only migrate`` run is only the first phase and must not
+        # mark it complete.
+        if phase_only != "migrate":
+            write_status(self.state_dir, self.revision, BootstrapPhase.COMPLETE)
+            self.stdout.write(self.style.SUCCESS("Bootstrap complete."))
 
     def _seed(self) -> None:
         # One code-owned pipeline for local startup, bootstrap and reset. Detail

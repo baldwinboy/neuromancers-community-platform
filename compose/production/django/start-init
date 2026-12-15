@@ -8,13 +8,30 @@ set -o nounset
 # status so Coolify and the deployment pipeline see the failure. The one-shot
 # service has no restart policy; the stack stays up for inspection and the
 # readiness gate fails the deployment.
-set +o errexit
-python /app/manage.py bootstrap
-status=$?
-set -o errexit
+#
+# Migrate and seed run as separate bounded processes so their peak RSS never
+# overlaps. Exit 137 (SIGKILL) is an OOM kill under the container's memory
+# cgroup and is reported distinctly from a code/data failure.
 
-if [ "$status" -ne 0 ]; then
-  >&2 echo "Bootstrap failed (exit ${status}); leaving deployment up for inspection."
-fi
+run_phase() {
+  local phase="$1"
+  set +o errexit
+  python /app/manage.py bootstrap --phase-only "$phase"
+  local status=$?
+  set -o errexit
 
-exit "$status"
+  if [ "$status" -eq 0 ]; then
+    return 0
+  fi
+  if [ "$status" -eq 137 ]; then
+    >&2 echo "Bootstrap OOM-killed during ${phase} (exit 137); raise mem_limit or split the phase."
+  else
+    >&2 echo "Bootstrap failed during ${phase} (exit ${status}); leaving deployment up for inspection."
+  fi
+  exit "$status"
+}
+
+run_phase migrate
+run_phase seed
+
+echo "Bootstrap complete."
