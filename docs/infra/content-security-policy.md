@@ -1,8 +1,10 @@
-# Content Security Policy (deferred)
+# Content Security Policy (report-only)
 
 This page records the CSP design for the admin-injected scripts and daisIE
-inline assets. **CSP is documented, not enforced, in the current phase.** There
-is no `django-csp` dependency and no `Content-Security-Policy` header is set.
+inline assets. Django's built-in CSP middleware emits a
+`Content-Security-Policy-Report-Only` header with a `/csp-report/` endpoint
+(`SECURE_CSP_REPORT_ONLY` in `config/settings/base.py`). **Enforcement is not
+enabled in the current phase.**
 
 ## What emits executable content today
 
@@ -92,7 +94,8 @@ enforcement. Before turning CSP on, capture the rendered HTML and classify:
 3. Tighten `style-src` after auditing daisIE inline styles.
 4. Enforce, keeping the report endpoint.
 
-## Out of scope (this phase)
+## Current state and remaining work
 
-- No CSP middleware, header, or nonce support is implemented.
-- No CSP tests are added; this is a documentation deliverable.
+- Report-only middleware, header, report endpoint and tests are implemented.
+- Nonce support and enforcement remain deferred until report-only traffic has
+  been audited and inline sources are addressed.

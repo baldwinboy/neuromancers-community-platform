@@ -71,9 +71,10 @@ This is the same command the `django-init` service runs. Wait for exit code
 and Wagtail page-tree seeds exist before the asynchronous init path is used.
 Subsequent deployments use the normal async init path.
 
-Use the direct `manage.py bootstrap` command for validation: the
-`django-init` service intentionally exits `0` even when bootstrap fails, and the
-deployment gate's `/api/ready` check is the authoritative success signal.
+Use the direct `manage.py bootstrap` command for validation. The
+`django-init` service exits non-zero when bootstrap fails and records the
+failure in bootstrap state; the deployment gate's `/api/ready` check remains the
+authoritative success signal.
 
 ## GitHub environments
 

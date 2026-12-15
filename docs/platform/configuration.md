@@ -171,9 +171,11 @@ variants use allauth's enumeration-safe flow rather than showing an
 
 The atomised profile release adds one destructive migration
 (`users.0003_delete_profile_edit_form_page`). Take a database backup first.
-Apply `migrate`, then run `seed_dashboard --force`, then `fixtree`. The migration
-deletes `ProfileEditFormPage` page rows, revisions and form submissions
-irreversibly; a rollback recreates empty tables only.
+Normal deployment applies it through `manage.py bootstrap`, which runs
+`migrate` followed by `seed_app` (including `seed_dashboard --force`); if
+applying it manually, run `migrate`, then `seed_dashboard --force`, then
+`fixtree`. The migration deletes `ProfileEditFormPage` page rows, revisions and
+form submissions irreversibly; a rollback recreates empty tables only.
 
 ## Feature flags and settings of note
 
