@@ -288,6 +288,11 @@ LOGGING = {
             "level": "DEBUG",
             "class": "logging.handlers.RotatingFileHandler",
             "formatter": "verbose",
+            # Defer opening the file until the first emit so processes that do
+            # not mount /var/log/django (django-init, Celery) can configure
+            # logging on a read-only filesystem. The web container, which is
+            # the only one that logs DisallowedHost, still writes jail.log.
+            "delay": True,
             # 2 MB
             "maxBytes": 2 * 1024 * 1024,
             "filename": "/var/log/django/jail.log",
