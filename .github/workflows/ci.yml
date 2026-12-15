@@ -350,6 +350,7 @@ jobs:
           severity: CRITICAL
           exit-code: "1"
           ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
 
       - name: Report go image vulnerabilities with Trivy
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0

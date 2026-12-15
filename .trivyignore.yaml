@@ -1,0 +1,12 @@
+# Trivy vulnerability suppressions for the Postgres image policy.
+#
+# The pinned postgres:19 image ships gosu 1.19 built with Go 1.24.6. Trivy flags
+# CVE-2025-68121 (GO-2026-4337) from the embedded Go version string, but gosu
+# does not link crypto/tls or the vulnerable code path. Upstream documents this
+# policy and the binary-specific govulncheck result:
+# https://github.com/tianon/gosu/blob/master/SECURITY.md
+# https://github.com/tianon/gosu/issues/176
+vulnerabilities:
+  - id: CVE-2025-68121
+    paths:
+      - "usr/local/bin/gosu"

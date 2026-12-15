@@ -181,9 +181,10 @@ writable where their entrypoints require it.
 
 Supply-chain gate (BLD-7): bake publishes provenance and SBOM attestations;
 CI records build time, image size and layer count; Trivy reports HIGH/CRITICAL
-findings for django, postgres and go but does not block the build; and
-`workflow_run` deploys verify registry manifest digests against
-`image-digests.json` before Ansible.
+findings for django, postgres and go and blocks fixable CRITICAL findings. The
+Postgres policy uses `.trivyignore.yaml` to suppress only the scanner-reported
+`CVE-2025-68121` finding in the upstream `gosu` binary; `workflow_run` deploys
+verify registry manifest digests against `image-digests.json` before Ansible.
 
 ## Stage 2 — Continuous Deployment (CD)
 
