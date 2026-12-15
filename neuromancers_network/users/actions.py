@@ -38,7 +38,7 @@ def _lifecycle_target(actor, data):
 
 
 def account_deactivate(request, data):
-    """Deactivate the member's own account, or a target as a moderator."""
+    """Deactivate the user's own account, or a target as a moderator."""
     from neuromancers_network.users.services import deactivate_account  # noqa: PLC0415
 
     actor = require_authenticated(request)
@@ -49,7 +49,7 @@ def account_deactivate(request, data):
 
 
 def account_reactivate(request, data):
-    """Reactivate the member's own account, or a target as a moderator."""
+    """Reactivate the user's own account, or a target as a moderator."""
     from neuromancers_network.users.services import reactivate_account  # noqa: PLC0415
 
     actor = require_authenticated(request)
@@ -59,7 +59,7 @@ def account_reactivate(request, data):
 
 
 def account_logout(request, data):
-    """Sign the member out and return to the home page."""
+    """Sign the user out and return to the home page."""
     from allauth.account.internal.flows.logout import logout as allauth_logout  # noqa: PLC0415
     from django.shortcuts import redirect  # noqa: PLC0415
 
@@ -68,7 +68,7 @@ def account_logout(request, data):
 
 
 def account_revoke_sessions(request, data):
-    """Sign the member out of every device."""
+    """Sign the user out of every device."""
     from django.shortcuts import redirect  # noqa: PLC0415
 
     from neuromancers_network.users.sessions import end_sessions_for_user  # noqa: PLC0415
@@ -79,7 +79,7 @@ def account_revoke_sessions(request, data):
 
 
 def account_revoke_other_sessions(request, data):
-    """Sign the member out of every device except this one."""
+    """Sign the user out of every device except this one."""
 
     from neuromancers_network.users.sessions import end_other_sessions  # noqa: PLC0415
 
