@@ -25,8 +25,8 @@
   enabled; Coolify then pulls the release, backs up its instance database, and
   restarts. Ansible only reports when the running release is behind the latest
   stable release.
-- PostgreSQL majors are excluded from Dependabot and refused by the deploy
-  guard; see [Rollback Plan — PostgreSQL major upgrade](rollback-plan.md#postgresql-major-upgrade).
+- PostgreSQL majors are excluded from Dependabot; upgrade across a major via
+  [Rollback Plan — PostgreSQL major upgrade](rollback-plan.md#postgresql-major-upgrade).
 
 ## Secret model
 

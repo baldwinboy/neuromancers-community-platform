@@ -251,8 +251,7 @@ requires the previous major's binaries, which the current image does not carry,
 so run it from a tool image that ships both majors (or install the previous
 major's binaries in a one-off container). Do not run `pg_upgrade` against a
 live stack. Remove the previous major's directory once the upgrade is verified,
-so the volume contains exactly one cluster and the deploy-time check is
-unambiguous.
+so the volume contains exactly one cluster.
 
 ---
 
