@@ -176,8 +176,10 @@ pinned by digest; the reason is documented rather than switching runtimes.
 
 Runtime hardening (BLD-6): Django, Celery, Go and Gatus run read-only with
 `cap_drop: ALL`, `no-new-privileges:true` and tmpfs for `/tmp` (and `/home/django`
-where Bitwarden runs). Postgres, Redis and tsdproxy are intentionally left
-writable where their entrypoints require it.
+where Bitwarden runs). The Go service mounts `/tmp` with `exec` because the
+Tailwind CLI (Bun-compiled) extracts and mmaps its native lightningcss module
+there. Postgres, Redis and tsdproxy are intentionally left writable where their
+entrypoints require it.
 
 Supply-chain gate (BLD-7): bake publishes provenance and SBOM attestations;
 CI records build time, image size and layer count; Trivy reports HIGH/CRITICAL

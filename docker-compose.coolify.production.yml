@@ -31,7 +31,7 @@ services:
     security_opt:
       - no-new-privileges:true
     tmpfs:
-      - /tmp
+      - /tmp:exec
     networks:
       - go_internal
   django:

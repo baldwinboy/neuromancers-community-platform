@@ -1,10 +1,17 @@
-# Content Security Policy (report-only)
+# Content Security Policy (disabled)
 
-This page records the CSP design for the admin-injected scripts and daisIE
-inline assets. Django's built-in CSP middleware emits a
-`Content-Security-Policy-Report-Only` header with a `/csp-report/` endpoint
-(`SECURE_CSP_REPORT_ONLY` in `config/settings/base.py`). **Enforcement is not
-enabled in the current phase.**
+**Status: CSP is currently disabled.** The report-only policy, CSP middleware,
+`/csp-report/` endpoint and its tests have been removed (see
+`config/settings/base.py`). `X_FRAME_OPTIONS = "DENY"` remains the active
+framing/clickjacking control.
+
+The previous report-only policy produced log noise for admin-injected providers
+(fonts, scripts, embeds) without blocking anything, so it was removed to
+unblock deployment. Reintroducing a CSP — derived from DB-configured provider
+origins so admins can change content without a redeploy — is tracked in
+`ROADMAP.md`.
+
+This page is retained as historical design notes for that future work.
 
 ## What emits executable content today
 

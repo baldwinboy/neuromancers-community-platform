@@ -222,7 +222,6 @@ AUTH_PASSWORD_VALIDATORS = [
 # https://docs.djangoproject.com/en/dev/ref/settings/#middleware
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
-    "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "neuromancers_network.core.middleware.BootstrapGateMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -349,20 +348,10 @@ FIXTURE_DIRS = (str(APPS_DIR / "fixtures"),)
 
 # SECURITY
 # ------------------------------------------------------------------------------
-# Report-only first: the seeded theme and admin chrome still use inline CSS and
-# scripts. Enforce only after violations are collected and nonces are wired.
-SECURE_CSP_REPORT_ONLY = {
-    "default-src": ["'self'"],
-    "script-src": ["'self'", "'unsafe-inline'"],
-    "style-src": ["'self'", "'unsafe-inline'"],
-    "img-src": ["'self'", "data:", "https:"],
-    "font-src": ["'self'", "data:", "https:"],
-    "connect-src": ["'self'"],
-    "frame-ancestors": ["'none'"],
-    "base-uri": ["'self'"],
-    "form-action": ["'self'"],
-    "report-uri": ["/csp-report/"],
-}
+# Content Security Policy is intentionally not configured. A report-only CSP
+# produced log noise for admin-injected providers (fonts, scripts, embeds);
+# reintroducing a derived policy from DB-configured origins is tracked in
+# ROADMAP.md. X_FRAME_OPTIONS below remains the active framing control.
 # https://docs.djangoproject.com/en/dev/ref/settings/#session-cookie-httponly
 SESSION_COOKIE_HTTPONLY = True
 # https://docs.djangoproject.com/en/dev/ref/settings/#csrf-cookie-httponly
@@ -583,7 +572,6 @@ WAGTAIL_RESERVED_ROUTES = [
     "clients",
     "cms",
     "confirm-email",
-    "csp-report",
     "daisie",
     "device",
     "documents",
