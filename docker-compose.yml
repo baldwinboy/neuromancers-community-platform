@@ -63,7 +63,7 @@ services:
       - "8025:8025"
 
   redis:
-    image: docker.io/redis:8.12.2@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
+    image: docker.io/redis:8.12.2@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a
     container_name: neuromancers_network_local_redis
     volumes:
       - neuromancers_network_local_redis_data:/data
